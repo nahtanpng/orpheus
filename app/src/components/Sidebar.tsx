@@ -1,9 +1,10 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Bot, Columns3, Plus, Search } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Columns3, Plus, Search } from "lucide-react";
+import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, columnOf } from "../store/board";
+import { baseName, columnOf, sessionsOf, STATE_NAMES } from "../store/board";
 import { Logo } from "./Sprite";
 
 /** Picks a folder and registers it as a project. */
@@ -25,7 +26,8 @@ export function Sidebar() {
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
-  const view = useApp((s) => s.view.name);
+  const view = useApp((s) => s.view);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const { open, jumpOldest } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
   const turns = count("turn");
@@ -48,31 +50,69 @@ export function Sidebar() {
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <button className={`nav ${view === "board" && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
+        <button className={`nav ${view.name === "board" && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
           <Columns3 size={16} />Board<span className="n">{agents.length}</span>
         </button>
         <button className="nav" style={{ color: "var(--text)" }} onClick={jumpOldest}>
           <span className="dot turn" style={{ margin: "0 4px" }} />Your turn<span className="n turn">{turns}</span>
         </button>
-        <button className={`nav ${view === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
+        <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
           <Bot size={16} />Bots<span className="n">{bots}</span>
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span className="grp">Projects</span>
-        {projects.map((p) => (
-          <button
-            key={p}
-            title={p}
-            className={`nav ${filter === p ? "on" : ""}`}
-            aria-pressed={filter === p}
-            onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
-          >
-            <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>
-            <span className="ell">{baseName(p)}</span>
-            <span className="n">{agents.filter((a) => a.project === p).length}</span>
-          </button>
-        ))}
+        {projects.map((p) => {
+          const sessions = sessionsOf(agents, p);
+          const expanded = sessions.length > 0 && !collapsed[p];
+          return (
+            <div key={p}>
+              <div className="project">
+                <button
+                  title={p}
+                  className={`nav ${filter === p ? "on" : ""}`}
+                  aria-pressed={filter === p}
+                  onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
+                >
+                  <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>
+                  <span className="ell">{baseName(p)}</span>
+                  <span className="n">{sessions.length}</span>
+                </button>
+                {sessions.length > 0 && (
+                  <button
+                    className="fold"
+                    aria-label={`Sessions of ${baseName(p)}`}
+                    aria-expanded={expanded}
+                    onClick={() => setCollapsed({ ...collapsed, [p]: expanded })}
+                  >
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                )}
+              </div>
+              {expanded && (
+                <div className="sessions">
+                  {sessions.map((a) => {
+                    const column = columnOf(a.state);
+                    const title = a.title || "untitled";
+                    const on = view.name === "agent" && view.id === a.id;
+                    return (
+                      <button
+                        key={a.id}
+                        className={`nav ${on ? "on" : ""}`}
+                        title={`${title} · ${STATE_NAMES[column]}`}
+                        aria-current={on ? "page" : undefined}
+                        onClick={() => open({ name: "agent", id: a.id })}
+                      >
+                        <span className={`dot ${column}`} role="img" aria-label={STATE_NAMES[column]} />
+                        <span className="ell">{title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
         <button className="nav" style={{ color: "var(--faint)" }} onClick={() => void addProject()}>
           <Plus size={16} />Add project
         </button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, groupByColumn, longestWaiting, parsePatch, reduce, search, slugify } from "./board";
+import { elapsed, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -28,6 +28,12 @@ describe("board", () => {
     const all = [agent("a", "done", 1, "fix timezone"), agent("b", "needs_you", 1, "Timezone in the report")];
     expect(search(all, "timezone").map((a) => a.id)).toEqual(["b", "a"]);
     expect(search(all, "nothing")).toEqual([]);
+  });
+
+  it("lists a project's sessions newest first, whatever their state", () => {
+    const at = (id: string, created_at: number, project = "/p") => ({ ...agent(id, "idle", 1), created_at, project });
+    const list = sessionsOf([at("old", 1), at("other", 9, "/q"), { ...at("new", 2), state: "needs_you" }], "/p");
+    expect(list.map((a) => a.id)).toEqual(["new", "old"]);
   });
 
   it("applies hub events", () => {
