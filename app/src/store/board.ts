@@ -132,6 +132,29 @@ export function parsePatch(patch: string): Map<string, DiffLine[]> {
   return files;
 }
 
+/** A note on one line of the diff, to send back to the agent. */
+export interface Comment {
+  path: string;
+  /** Line number in the new file, or in the old one for a removed line. */
+  line: number;
+  removed: boolean;
+  /** The line as the diff shows it, with its `+` or `-`. */
+  code: string;
+  text: string;
+}
+
+export const sameLine = (a: Comment, b: Omit<Comment, "text" | "code">) =>
+  a.path === b.path && a.line === b.line && a.removed === b.removed;
+
+/** The message pasted into the agent's terminal. */
+export function formatReview(comments: Comment[]): string {
+  const sorted = [...comments].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+  const notes = sorted.map(
+    (c) => `${c.path}:${c.line}${c.removed ? " (removed line)" : ""}\n> ${c.code}\n${c.text.trim()}`,
+  );
+  return `Review comments on your changes. Please address each one.\n\n${notes.join("\n\n")}`;
+}
+
 export interface Data {
   agents: Record<string, Agent>;
   messages: Message[];

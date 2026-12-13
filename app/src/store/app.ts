@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, type Bot, type HubEvent, type Settings } from "../lib/ipc";
-import { type Data, longestWaiting, reduce } from "./board";
+import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
 
 export type View = { name: "board" } | { name: "agent"; id: string; tab?: "term" | "diff" } | { name: "bots"; bot?: string } | { name: "archive" } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
@@ -19,6 +19,10 @@ interface AppState extends Data {
   projects: string[];
   bots: Bot[];
   settings: Settings;
+  /** Diff comments not sent yet, by agent. */
+  reviews: Record<string, Comment[]>;
+  /** Writes, replaces or (with blank text) removes the comment of a line. */
+  comment: (id: string, comment: Comment) => void;
   view: View;
   modal: Modal;
   filter: string | null;
@@ -52,6 +56,12 @@ export const useApp = create<AppState>((set, get) => ({
   projects: [],
   bots: [],
   settings: DEFAULT_SETTINGS,
+  reviews: {},
+  comment: (id, comment) =>
+    set((s) => {
+      const others = (s.reviews[id] ?? []).filter((c) => !sameLine(c, comment));
+      return { reviews: { ...s.reviews, [id]: comment.text.trim() ? [...others, comment] : others } };
+    }),
   view: { name: "board" },
   modal: null,
   filter: null,

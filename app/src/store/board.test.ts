@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -60,5 +60,19 @@ describe("board", () => {
     expect(elapsed(0, 59_000)).toBe("now");
     expect(elapsed(0, 3_700_000)).toBe("1h");
     expect(slugify("Fix the session!")).toBe("fix-the-session");
+  });
+});
+
+describe("formatReview", () => {
+  it("orders by file and line and quotes each one", () => {
+    const text = formatReview([
+      { path: "b.ts", line: 2, removed: false, code: "+const b = 1;", text: "rename this " },
+      { path: "a.ts", line: 9, removed: true, code: "-check()", text: "keep the check" },
+    ]);
+    expect(text).toBe(
+      "Review comments on your changes. Please address each one.\n\n" +
+        "a.ts:9 (removed line)\n> -check()\nkeep the check\n\n" +
+        "b.ts:2\n> +const b = 1;\nrename this",
+    );
   });
 });
