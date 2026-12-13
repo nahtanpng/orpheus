@@ -132,6 +132,8 @@ mod tests {
             created_at: 0,
             base_branch: None,
             question: None,
+            model: None,
+            effort: None,
         }
     }
 

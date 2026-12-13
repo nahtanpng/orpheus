@@ -469,3 +469,48 @@ fn the_daemon_runs_agents_for_its_clients() {
     server.join().unwrap();
     assert!(client.call("hello", json!(null)).is_err());
 }
+
+#[test]
+fn an_exited_agent_resumes_its_conversation() {
+    let f = fixture();
+    // This fake also shows the arguments it received.
+    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+
+    let a = new_dev(&f, false);
+    assert!(f.hub.resume_agent(&a.id).is_err(), "still running");
+    let started = HookEvent {
+        session_id: Some("session-42".into()),
+        ..event("SessionStart")
+    };
+    f.hub.handle_hook(&a.id, &started);
+    f.hub.kill_agent(&a.id);
+    wait_for("the exit", || {
+        f.hub.agent(&a.id).unwrap().state == AgentState::Exited
+    });
+
+    let resumed = f.hub.resume_agent(&a.id).unwrap();
+    assert_eq!(resumed.id, a.id);
+    assert_eq!(resumed.state, AgentState::Starting);
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the resume argument", || {
+        contains(&screen, "--resume=session-42")
+    });
+    assert!(!contains(&screen, "Fix the login"));
+    f.hub.shutdown();
+}
+
+#[test]
+fn archived_agents_can_be_listed_and_restored() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    assert!(f.hub.archived().unwrap().is_empty());
+    f.hub.archive_agent(&a.id, false, false).unwrap();
+    let list = f.hub.archived().unwrap();
+    assert_eq!(list.len(), 1);
+    assert!(list[0].worktree_exists);
+    f.hub.unarchive_agent(&a.id).unwrap();
+    assert!(f.hub.archived().unwrap().is_empty());
+    assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Exited);
+    f.hub.shutdown();
+}

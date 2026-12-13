@@ -77,10 +77,18 @@ impl Store {
     }
 
     pub fn agents(&self) -> Result<Vec<Agent>> {
+        self.agents_where(false)
+    }
+
+    pub fn archived_agents(&self) -> Result<Vec<Agent>> {
+        self.agents_where(true)
+    }
+
+    fn agents_where(&self, archived: bool) -> Result<Vec<Agent>> {
         let mut q = self
             .db
-            .prepare("SELECT data FROM agents WHERE archived = 0")?;
-        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+            .prepare("SELECT data FROM agents WHERE archived = ?1")?;
+        let rows = q.query_map([archived], |r| r.get::<_, String>(0))?;
         let mut out = Vec::new();
         for row in rows {
             out.push(serde_json::from_str(&row?)?);

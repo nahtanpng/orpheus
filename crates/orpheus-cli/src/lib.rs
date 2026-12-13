@@ -138,6 +138,7 @@ fn trim_hook(source: &str, raw: &str) -> Result<Value> {
     Ok(if source == "codex" {
         json!({
             "hook_event_name": v["type"],
+            "session_id": if v["session_id"].is_string() { &v["session_id"] } else { &v["thread-id"] },
             "last_assistant_message": cut(&v["last-assistant-message"]),
         })
     } else {

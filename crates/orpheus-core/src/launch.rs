@@ -13,6 +13,8 @@ pub struct Launch<'a> {
     pub system_prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    /// Session to continue instead of starting a new one.
+    pub resume: Option<&'a str>,
     /// Script the hooks and bots use to talk to Orpheus.
     pub cli: &'a Path,
     pub data_dir: &'a Path,
@@ -101,6 +103,7 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             .context("writing the Claude settings")?;
             args.push("--settings".into());
             args.push(path.to_string_lossy().into_owned());
+            args.extend(l.resume.map(|id| format!("--resume={id}")));
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
@@ -115,6 +118,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             Ok((programs.claude.clone(), args))
         }
         AgentKind::Codex => {
+            if l.resume.is_some() {
+                args.push("resume".into());
+            }
             // JSON strings are valid TOML strings.
             let notify = json!([l.cli.to_string_lossy(), "hook", "codex"]);
             args.push("-c".into());
@@ -128,7 +134,10 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("-c".into());
                 args.push(format!("developer_instructions={}", json!(s)));
             }
-            if !l.prompt.is_empty() {
+            if let Some(id) = l.resume {
+                args.push("--".into());
+                args.push(id.into());
+            } else if !l.prompt.is_empty() {
                 args.push("--".into());
                 args.push(l.prompt.into());
             }

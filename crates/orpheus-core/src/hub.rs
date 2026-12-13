@@ -63,6 +63,13 @@ pub struct CreateAgent {
     pub cwd: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct Archived {
+    #[serde(flatten)]
+    pub agent: Agent,
+    pub worktree_exists: bool,
+}
+
 type Listener = Box<dyn Fn(HubEvent) + Send + Sync>;
 
 struct Live {
@@ -293,17 +300,74 @@ impl Hub {
             created_at: now_ms(),
             base_branch,
             question: None,
+            model: bot.as_ref().and_then(|b| b.model.clone()),
+            effort: bot.as_ref().and_then(|b| b.effort.clone()),
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
+        self.spawn_process(&agent, &req.prompt, system.as_deref(), None)?;
+        Ok(agent)
+    }
+
+    /// Starts an exited agent again, continuing its conversation.
+    pub fn resume_agent(self: &Arc<Self>, id: &str) -> Result<Agent> {
+        let mut agent = self.agent(id)?;
+        if agent.state != AgentState::Exited {
+            bail!("the agent is still running");
+        }
+        if self.running() >= MAX_LIVE_AGENTS {
+            bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
+        }
+        if !Path::new(&agent.cwd).is_dir() {
+            bail!("the folder {} no longer exists", agent.cwd);
+        }
+        let session = match agent.kind {
+            AgentKind::Shell => None,
+            _ => Some(
+                agent
+                    .session_id
+                    .clone()
+                    .context("there is no saved conversation to resume")?,
+            ),
+        };
+        // A bot deleted in the meantime resumes without its system prompt.
+        let system = agent
+            .bot
+            .as_deref()
+            .and_then(|name| bots::load(&self.config.bots_dir, name).ok())
+            .map(|b| b.system_prompt());
+        agent.state = match agent.kind {
+            AgentKind::Claude => AgentState::Starting,
+            _ => AgentState::Idle,
+        };
+        agent.state_since = now_ms();
+        agent.exit_code = None;
+        agent.waiting_on = None;
+        agent.question = None;
+        agent.last_message.clear();
+        self.spawn_process(&agent, "", system.as_deref(), session.as_deref())?;
+        Ok(agent)
+    }
+
+    /// Puts the agent's process in a terminal and records the agent.
+    fn spawn_process(
+        self: &Arc<Self>,
+        agent: &Agent,
+        prompt: &str,
+        system_prompt: Option<&str>,
+        resume: Option<&str>,
+    ) -> Result<()> {
+        let id = agent.id.clone();
+        let kind = agent.kind;
         let (program, args) = launch::command(
             &self.config.programs,
             Launch {
                 kind,
-                prompt: &req.prompt,
-                system_prompt: system.as_deref(),
-                model: bot.as_ref().and_then(|b| b.model.as_deref()),
-                effort: bot.as_ref().and_then(|b| b.effort.as_deref()),
+                prompt,
+                system_prompt,
+                model: agent.model.as_deref(),
+                effort: agent.effort.as_deref(),
+                resume,
                 cli: &self.cli,
                 data_dir: &self.config.data_dir,
             },
@@ -322,6 +386,13 @@ impl Hub {
 
         // Holds the state until the process is in the map: the callbacks wait.
         let mut inner = self.inner.lock().unwrap();
+        if inner
+            .agents
+            .get(&id)
+            .is_some_and(|a| a.state != AgentState::Exited)
+        {
+            bail!("the agent is already running");
+        }
         let (weak_out, out_id) = (Arc::downgrade(self), id.clone());
         let (weak_exit, exit_id) = (Arc::downgrade(self), id.clone());
         let pty = Pty::spawn(
@@ -353,7 +424,7 @@ impl Hub {
         );
         inner.agents.insert(id.clone(), agent.clone());
         drop(inner);
-        self.persist(&agent);
+        self.persist(agent);
 
         if kind == AgentKind::Claude {
             let weak = Arc::downgrade(self);
@@ -364,7 +435,7 @@ impl Hub {
                 }
             });
         }
-        Ok(agent)
+        Ok(())
     }
 
     /// With no hook after a while, Claude is usually on a confirmation screen
@@ -434,6 +505,22 @@ impl Hub {
             .insert(id.to_string(), agent.clone());
         self.persist(&agent);
         Ok(())
+    }
+
+    /// Archived cards, the most recent task first.
+    pub fn archived(&self) -> Result<Vec<Archived>> {
+        let mut agents = self.store.lock().unwrap().archived_agents()?;
+        agents.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        Ok(agents
+            .into_iter()
+            .map(|agent| Archived {
+                worktree_exists: agent
+                    .worktree
+                    .as_ref()
+                    .is_some_and(|dir| Path::new(dir).is_dir()),
+                agent,
+            })
+            .collect())
     }
 
     /// Uncommitted files in the agent's worktree.

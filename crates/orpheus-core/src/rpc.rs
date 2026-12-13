@@ -33,6 +33,8 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.archive_agent(&id()?, arg(p, "remove_worktree")?, arg(p, "force")?)?)
         }
         "unarchive_agent" => reply(hub.unarchive_agent(&id()?)?),
+        "resume_agent" => reply(hub.resume_agent(&id()?)?),
+        "list_archived" => reply(hub.archived()?),
         "uncommitted" => reply(hub.uncommitted(&id()?)?),
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),

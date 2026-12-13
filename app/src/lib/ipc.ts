@@ -24,7 +24,12 @@ export interface Agent {
   created_at: number;
   base_branch: string | null;
   question: Question | null;
+  session_id: string | null;
+  model: string | null;
+  effort: string | null;
 }
+
+export type Archived = Agent & { worktree_exists: boolean };
 
 export interface Question {
   id: string;
@@ -120,6 +125,8 @@ export const api = {
   kill: (id: string) => rpc<void>("kill_agent", { id }),
   archive: (id: string, removeWorktree: boolean, force = false) =>
     rpc<void>("archive_agent", { id, remove_worktree: removeWorktree, force }),
+  resume: (id: string) => rpc<Agent>("resume_agent", { id }),
+  archived: () => rpc<Archived[]>("list_archived"),
   unarchive: (id: string) => rpc<void>("unarchive_agent", { id }),
   uncommitted: (id: string) => rpc<string[]>("uncommitted", { id }),
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),

@@ -50,6 +50,9 @@ export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);
 }
 
+/** Whether an exited agent can be started again. */
+export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
+
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();
   const rank = (a: Agent) => (a.state === "needs_you" ? 0 : 1);

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api, type Bot, type HubEvent } from "../lib/ipc";
 import { type Data, longestWaiting, reduce } from "./board";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "term" | "diff" } | { name: "bots"; bot?: string };
+export type View = { name: "board" } | { name: "agent"; id: string; tab?: "term" | "diff" } | { name: "bots"; bot?: string } | { name: "archive" };
 export type Modal = "new" | "palette" | null;
 
 export interface Toast {
@@ -27,6 +27,7 @@ interface AppState extends Data {
   jumpOldest: () => void;
   refresh: () => Promise<void>;
   reloadBots: () => Promise<void>;
+  resume: (id: string) => Promise<void>;
   toast: (toast: Omit<Toast, "id">) => void;
   dismiss: (id: number) => void;
   fail: (error: unknown, title?: string) => void;
@@ -68,6 +69,11 @@ export const useApp = create<AppState>((set, get) => ({
     set({ agents: Object.fromEntries(agents.map((a) => [a.id, a])), messages, projects, bots, loaded: true });
   },
   reloadBots: async () => set({ bots: await api.bots() }),
+  resume: (id) =>
+    api
+      .resume(id)
+      .then((agent) => get().apply({ type: "agent", agent }))
+      .catch((e) => get().fail(e, "Could not resume the agent")),
   toast: (toast) => {
     const id = nextToast++;
     // Errors stack up; a regular notice replaces the previous one.

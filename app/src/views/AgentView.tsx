@@ -9,7 +9,7 @@ import { Terminal } from "../components/Terminal";
 import { CloseButton, Dialog, Thread } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, columnOf, elapsed, STATE_NAMES } from "../store/board";
+import { baseName, canResume, columnOf, elapsed, STATE_NAMES } from "../store/board";
 
 const CHIP = {
   turn: { background: "var(--turn-soft)", color: "var(--turn)" },
@@ -94,7 +94,8 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
               <button className="btn sm white" onClick={() => setMerging(true)}>Approve and merge</button>
             </div>
           )}
-          {tab === "term" || shell ? <Terminal id={id} /> : <DiffView id={id} />}
+          {/* A resumed agent has a new terminal: the key attaches again. */}
+          {tab === "term" || shell ? <Terminal key={exited ? "exited" : "live"} id={id} /> : <DiffView id={id} />}
           {exited ? (
             <Ended agent={agent} />
           ) : (
@@ -175,6 +176,9 @@ function Ended({ agent }: { agent: Agent }) {
         <span className="muted">The process has ended. The branch and files stay on disk.</span>{" "}
         {dirty.length > 0 && <span className="err">{dirty.length} uncommitted files.</span>}
       </div>
+      {canResume(agent) && (
+        <button className="btn white" onClick={() => void useApp.getState().resume(agent.id)}>Resume</button>
+      )}
       <button className="btn" onClick={() => archive(false)}>Archive</button>
       {agent.worktree && (
         <button className="btn danger" onClick={() => (dirty.length ? setConfirming(true) : archive(true))}>

@@ -4,6 +4,7 @@ import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
 import { useApp } from "./store/app";
 import { AgentView } from "./views/AgentView";
+import { ArchiveView } from "./views/Archive";
 import { Board } from "./views/Board";
 import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
@@ -68,6 +69,7 @@ export default function App() {
           {view.name === "board" && <Board />}
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
+          {view.name === "archive" && <ArchiveView />}
         </>
       )}
       {modal === "new" && <NewTask />}
