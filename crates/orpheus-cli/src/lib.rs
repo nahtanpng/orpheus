@@ -135,10 +135,11 @@ fn execute(command: Command) -> Result<()> {
 fn trim_hook(source: &str, raw: &str) -> Result<Value> {
     let v: Value = serde_json::from_str(raw)?;
     let cut = |v: &Value| v.as_str().map(|s| s.chars().take(500).collect::<String>());
-    Ok(if source == "codex" {
+    // Codex sends two shapes: hooks, like Claude's, and the older `notify`.
+    Ok(if source == "codex" && !v["hook_event_name"].is_string() {
         json!({
             "hook_event_name": v["type"],
-            "session_id": if v["session_id"].is_string() { &v["session_id"] } else { &v["thread-id"] },
+            "session_id": v["thread-id"],
             "last_assistant_message": cut(&v["last-assistant-message"]),
         })
     } else {

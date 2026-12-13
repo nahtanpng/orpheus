@@ -622,3 +622,38 @@ fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
     assert_eq!(draft.body, "- b.txt");
     f.hub.shutdown();
 }
+
+#[test]
+fn a_codex_request_can_be_handed_to_the_terminal() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let hub = f.hub.clone();
+    let id = a.id.clone();
+    let hook =
+        std::thread::spawn(move || hub.ask(&id, &request("Bash", json!({ "command": "ls" }))));
+    wait_for("the question", || {
+        f.hub.agent(&a.id).unwrap().question.is_some()
+    });
+    let q = f.hub.agent(&a.id).unwrap().question.unwrap();
+    let release = Answer {
+        question_id: q.id,
+        release: true,
+        ..Default::default()
+    };
+    f.hub.answer(&a.id, release).unwrap();
+    assert!(hook.join().unwrap().is_none());
+    let now = f.hub.agent(&a.id).unwrap();
+    assert_eq!(now.state, AgentState::NeedsYou);
+    assert!(now.question.is_none());
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_late_codex_notify_does_not_end_a_new_turn() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    f.hub.handle_hook(&a.id, &event("UserPromptSubmit"));
+    f.hub.handle_hook(&a.id, &event("agent-turn-complete"));
+    assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Working);
+    f.hub.shutdown();
+}

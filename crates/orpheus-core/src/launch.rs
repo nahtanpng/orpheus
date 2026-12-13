@@ -51,6 +51,19 @@ const HOOK_EVENTS: [&str; 10] = [
 
 pub const PERMISSION_TIMEOUT_SECS: u64 = 600;
 
+/// Codex asks the user to review these once, in its terminal, before running them.
+const CODEX_HOOK_EVENTS: [&str; 9] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "PermissionRequest",
+    "Stop",
+    "Interrupt",
+    "SubagentStart",
+    "SubagentStop",
+];
+
 const MESSAGING_GUIDE: &str = "\
 # Messaging in Orpheus
 - Ask another bot: `orpheus send --to bot:<name> --type question --subject \"...\" --body \"...\"` and end your turn; the reply wakes you up.
@@ -60,6 +73,30 @@ const MESSAGING_GUIDE: &str = "\
 
 fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// The `-c` overrides that point Codex's hooks at Orpheus. JSON strings are
+/// valid TOML strings.
+fn codex_hooks(cli: &Path) -> impl Iterator<Item = String> {
+    let command = json!(format!(
+        "{} hook codex",
+        shell_quote(&cli.to_string_lossy())
+    ));
+    CODEX_HOOK_EVENTS.iter().flat_map(move |event| {
+        let timeout = match *event {
+            // The permission request waits for the user to answer through Orpheus.
+            "PermissionRequest" => PERMISSION_TIMEOUT_SECS,
+            // The most Codex allows for this one.
+            "Interrupt" => 3,
+            _ => 5,
+        };
+        [
+            "-c".to_string(),
+            format!(
+                "hooks.{event}=[{{hooks=[{{type=\"command\",command={command},timeout={timeout}}}]}}]"
+            ),
+        ]
+    })
 }
 
 /// Settings passed through `--settings`: the user's files are not touched.
@@ -121,7 +158,8 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             if l.resume.is_some() {
                 args.push("resume".into());
             }
-            // JSON strings are valid TOML strings.
+            args.extend(codex_hooks(l.cli));
+            // Still reports the end of a turn if the hooks were not trusted.
             let notify = json!([l.cli.to_string_lossy(), "hook", "codex"]);
             args.push("-c".into());
             args.push(format!("notify={notify}"));

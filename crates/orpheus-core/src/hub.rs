@@ -490,7 +490,9 @@ impl Hub {
         drop(inner);
         self.persist(agent);
 
-        if kind == AgentKind::Claude {
+        // Codex runs its first hook with the first prompt, so only then is the
+        // silence meaningful.
+        if kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()) {
             let weak = Arc::downgrade(self);
             std::thread::spawn(move || {
                 std::thread::sleep(STARTUP_GRACE);
@@ -514,9 +516,19 @@ impl Hub {
             .is_none_or(|l| l.hooked);
         if !hooked {
             self.update(id, |a| {
-                if a.state == AgentState::Starting {
+                let (waiting, message) = match a.kind {
+                    AgentKind::Codex => (
+                        AgentState::Working,
+                        "Check the terminal: Codex may be asking you to trust the Orpheus hooks",
+                    ),
+                    _ => (
+                        AgentState::Starting,
+                        "No response from the agent: check the terminal",
+                    ),
+                };
+                if a.state == waiting {
                     a.state = AgentState::NeedsYou;
-                    a.last_message = "No response from the agent: check the terminal".into();
+                    a.last_message = message.into();
                 }
             });
         }
@@ -652,8 +664,8 @@ impl Hub {
                     a.state = AgentState::Idle;
                 }
             });
-        } else if data.ends_with('\r') && kind == AgentKind::Codex {
-            // Codex only reports the end of a turn.
+        } else if data.ends_with('\r') && kind == AgentKind::Codex && !self.hooked(id) {
+            // Without trusted hooks Codex only reports the end of a turn.
             self.update(id, |a| {
                 if a.state != AgentState::Exited {
                     a.state = AgentState::Working;
@@ -661,6 +673,16 @@ impl Hub {
             });
         }
         Ok(())
+    }
+
+    /// Whether the agent's hooks have run.
+    fn hooked(&self, id: &str) -> bool {
+        self.inner
+            .lock()
+            .unwrap()
+            .live
+            .get(id)
+            .is_some_and(|l| l.hooked)
     }
 
     /// The user left the screen of a finished agent: the card moves to Idle.
@@ -764,8 +786,14 @@ impl Hub {
     }
 
     pub fn handle_hook(self: &Arc<Self>, id: &str, event: &HookEvent) {
+        // Codex's `notify` also ends a turn, but it is not a hook: once the hooks
+        // run, a late one would mark a busy agent as done.
+        let notify = event.hook_event_name == "agent-turn-complete";
         if let Some(live) = self.inner.lock().unwrap().live.get_mut(id) {
-            live.hooked = true;
+            if notify && live.hooked {
+                return;
+            }
+            live.hooked |= !notify;
         }
         // What happened in the terminal invalidates questions still open on screen.
         match event.hook_event_name.as_str() {
@@ -861,17 +889,23 @@ impl Hub {
                 .position(|p| p.question.id == answer.question_id)
                 .context("this question was already answered")?;
             let p = &list[at];
-            let decision = question::decision(&p.question, &p.input, &answer)
-                .context("invalid answer for this question")?;
-            p.reply
-                .send(decision)
-                .context("the agent is no longer waiting")?;
+            if !answer.release {
+                let decision = question::decision(&p.question, &p.input, &answer)
+                    .context("invalid answer for this question")?;
+                p.reply
+                    .send(decision)
+                    .context("the agent is no longer waiting")?;
+            }
+            // Dropping the sender ends the hook with no decision.
             list.remove(at);
         }
         self.update(id, |a| {
-            a.state = AgentState::Working;
+            // Released, the agent is still waiting, now in the terminal.
+            if !answer.release {
+                a.state = AgentState::Working;
+                a.last_message.clear();
+            }
             a.question = None;
-            a.last_message.clear();
         });
         self.show_question(id);
         Ok(())
@@ -894,6 +928,7 @@ impl Hub {
                     allow,
                     choice: None,
                     message: Some(text),
+                    release: false,
                 },
             );
         }

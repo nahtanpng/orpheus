@@ -45,6 +45,8 @@ export interface Answer {
   allow?: boolean;
   choice?: number;
   message?: string;
+  /** Hand the request over to the agent's own dialog. */
+  release?: boolean;
 }
 
 export type MergeMethod = "merge" | "squash" | "rebase";

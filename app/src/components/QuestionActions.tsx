@@ -9,7 +9,7 @@ export function useAnswer(agent: Agent) {
     if (!agent.question) return;
     api
       .answer(agent.id, { ...answer, question_id: agent.question.id })
-      .then(() => toast({ text: `Answer sent to ${agent.bot ?? agent.kind}.` }))
+      .then(() => !answer.release && toast({ text: `Answer sent to ${agent.bot ?? agent.kind}.` }))
       .catch((e) => fail(e, "The answer was not sent"));
   };
 }
@@ -103,6 +103,12 @@ export function AgentQuestion({ agent }: { agent: Agent }) {
             {o.label}
           </button>
         ))}
+        {/* Codex shows its own dialog only after the request is released. */}
+        {agent.kind === "codex" && (
+          <button className="btn ghost" style={{ marginLeft: "auto" }} onClick={() => answer({ release: true })}>
+            Answer in terminal
+          </button>
+        )}
       </div>
     </div>
   );

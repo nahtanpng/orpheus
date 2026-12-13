@@ -36,6 +36,10 @@ pub struct Answer {
     /// Free text: reason for denying, or an answer outside the options.
     #[serde(default)]
     pub message: Option<String>,
+    /// Don't answer: let the agent show its own dialog in the terminal. Needed
+    /// with Codex, which shows nothing while the hook waits.
+    #[serde(default)]
+    pub release: bool,
 }
 
 /// Builds the question from a `PermissionRequest`. `None` when only the
@@ -69,7 +73,7 @@ pub fn from_request(id: String, tool: &str, input: &Value) -> Option<Question> {
         return None;
     }
     let detail = match (tool, input["command"].as_str()) {
-        ("Bash", Some(command)) => command.to_string(),
+        ("Bash" | "apply_patch", Some(command)) => command.to_string(),
         _ => serde_json::to_string_pretty(input).unwrap_or_default(),
     };
     let complete = detail.chars().count() <= MAX_DETAIL;
@@ -120,6 +124,7 @@ mod tests {
             allow,
             choice,
             message: None,
+            release: false,
         }
     }
 

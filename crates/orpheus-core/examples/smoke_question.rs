@@ -63,6 +63,7 @@ fn main() -> anyhow::Result<()> {
                 allow: q.options.is_empty().then_some(true),
                 choice: (!q.options.is_empty()).then_some(1),
                 message: None,
+                release: false,
             };
             println!("     answered: {:?}", hub.answer(&agent.id, answer));
         }

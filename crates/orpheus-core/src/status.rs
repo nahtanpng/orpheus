@@ -83,6 +83,7 @@ pub fn apply(agent: &mut Agent, ev: &HookEvent) {
                 agent.last_message = first_line(m, 200);
             }
         }
+        "Interrupt" => agent.state = Idle,
         "SubagentStart" => agent.subagents += 1,
         "SubagentStop" => agent.subagents = agent.subagents.saturating_sub(1),
         _ => {}
