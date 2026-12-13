@@ -15,6 +15,7 @@ use crate::merge::{self, MergePlan, Method};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
 use crate::pty::{Pty, Sink, Spawn};
 use crate::question::{self, Answer, Question, QuestionKind};
+use crate::settings::Settings;
 use crate::status::{self, HookEvent};
 use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
@@ -43,6 +44,7 @@ pub enum HubEvent {
     Agent { agent: Box<Agent> },
     Removed { id: String },
     Message { message: Box<Message> },
+    Settings { settings: Box<Settings> },
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -100,6 +102,7 @@ pub struct Hub {
     cli: PathBuf,
     inner: Mutex<Inner>,
     store: Mutex<Store>,
+    settings: Mutex<Settings>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
 }
@@ -125,7 +128,9 @@ impl Hub {
             inner.agents.insert(agent.id.clone(), agent);
         }
 
+        let settings = Settings::load(&config.data_dir);
         let hub = Arc::new(Hub {
+            settings: Mutex::new(settings),
             config,
             cli,
             inner: Mutex::new(inner),
@@ -234,6 +239,19 @@ impl Hub {
         }
     }
 
+    pub fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
+        let saved = settings.save(&self.config.data_dir)?;
+        *self.settings.lock().unwrap() = saved.clone();
+        self.emit(HubEvent::Settings {
+            settings: Box::new(saved.clone()),
+        });
+        Ok(saved)
+    }
+
     // ----- lifecycle -----
 
     pub fn create_agent(self: &Arc<Self>, req: CreateAgent) -> Result<Agent> {
@@ -245,11 +263,17 @@ impl Hub {
             Some(name) => Some(bots::load(&self.config.bots_dir, name)?),
             None => None,
         };
+        let settings = self.settings();
         let kind = bot
             .as_ref()
             .map(|b| b.agent)
             .or(req.kind)
-            .unwrap_or(AgentKind::Claude);
+            .unwrap_or(settings.default_agent);
+        let defaults = settings.defaults_for(kind);
+        let worktrees = settings
+            .worktrees_dir
+            .as_ref()
+            .map_or_else(|| self.config.worktrees_dir.clone(), PathBuf::from);
 
         let id = uuid::Uuid::new_v4().to_string();
         let mut title = status::first_line(&req.prompt, 80);
@@ -263,8 +287,7 @@ impl Hub {
                 Some(b) if !b.is_empty() => b.clone(),
                 _ => worktree::slug(&title),
             };
-            let (dir, name) =
-                worktree::create(Path::new(&project), &self.config.worktrees_dir, &wanted)?;
+            let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted)?;
             cwd = dir.to_string_lossy().into_owned();
             tree = Some(cwd.clone());
             branch = Some(name);
@@ -300,8 +323,14 @@ impl Hub {
             created_at: now_ms(),
             base_branch,
             question: None,
-            model: bot.as_ref().and_then(|b| b.model.clone()),
-            effort: bot.as_ref().and_then(|b| b.effort.clone()),
+            model: bot
+                .as_ref()
+                .and_then(|b| b.model.clone())
+                .or(defaults.model),
+            effort: bot
+                .as_ref()
+                .and_then(|b| b.effort.clone())
+                .or(defaults.effort),
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);

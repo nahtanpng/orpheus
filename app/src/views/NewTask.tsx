@@ -5,19 +5,17 @@ import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
 import { type AgentKind, api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, slugify } from "../store/board";
+import { baseName, KINDS, slugify } from "../store/board";
 
 /** The text survives if the dialog closes or creation fails. */
 let draft = "";
-
-const KINDS: [AgentKind, string][] = [["claude", "Claude"], ["codex", "Codex"], ["shell", "Terminal"]];
 
 export function NewTask() {
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots);
   const filter = useApp((s) => s.filter);
   const [project, setProject] = useState(filter ?? projects[projects.length - 1] ?? "");
-  const [who, setWho] = useState("claude");
+  const [who, setWho] = useState<string>(() => useApp.getState().settings.default_agent);
   const [worktree, setWorktree] = useState(true);
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);

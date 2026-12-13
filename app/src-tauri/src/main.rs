@@ -14,6 +14,7 @@ use anyhow::{Context, Result};
 use orpheus_core::client::Client;
 use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
+use orpheus_core::settings::{Notifications, Settings};
 use orpheus_core::{Agent, AgentState, Config, HubEvent};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
@@ -148,11 +149,14 @@ fn forward_events(
 ) {
     std::thread::spawn(move || {
         let mut states = HashMap::<String, AgentState>::new();
-        seed(&app, &mut states, tray.as_ref());
+        let mut notifications = seed(&app, &mut states, tray.as_ref());
         let mut events: Box<dyn Iterator<Item = HubEvent>> = Box::new(events);
         loop {
             for event in events {
-                notify(&app, &mut states, &event);
+                if let HubEvent::Settings { settings } = &event {
+                    notifications = settings.notifications.clone();
+                }
+                notify(&app, &mut states, &notifications, &event);
                 if let Some(tray) = &tray {
                     tray.update(&app, &event);
                 }
@@ -170,18 +174,21 @@ fn forward_events(
                 }
             };
             states.clear();
-            seed(&app, &mut states, tray.as_ref());
+            notifications = seed(&app, &mut states, tray.as_ref());
             let _ = app.emit("hub://reset", ());
         }
     });
 }
 
 /// Agents that already existed when the app connected: the tray shows the ones
-/// waiting, without notifying again.
-fn seed(app: &AppHandle, states: &mut HashMap<String, AgentState>, tray: Option<&tray::Tray>) {
-    let agents = app
-        .state::<Daemon>()
-        .client
+/// waiting, without notifying again. Returns the notification preferences.
+fn seed(
+    app: &AppHandle,
+    states: &mut HashMap<String, AgentState>,
+    tray: Option<&tray::Tray>,
+) -> Notifications {
+    let client = &app.state::<Daemon>().client;
+    let agents = client
         .call("list_agents", Value::Null)
         .and_then(|list| Ok(serde_json::from_value::<Vec<Agent>>(list)?));
     for agent in agents.unwrap_or_default() {
@@ -193,20 +200,36 @@ fn seed(app: &AppHandle, states: &mut HashMap<String, AgentState>, tray: Option<
             tray.update(app, &event);
         }
     }
+    client
+        .call("get_settings", Value::Null)
+        .and_then(|s| Ok(serde_json::from_value::<Settings>(s)?))
+        .map(|s| s.notifications)
+        .unwrap_or_default()
 }
 
-fn notify(app: &AppHandle, states: &mut HashMap<String, AgentState>, event: &HubEvent) {
+fn notify(
+    app: &AppHandle,
+    states: &mut HashMap<String, AgentState>,
+    wanted: &Notifications,
+    event: &HubEvent,
+) {
     let HubEvent::Agent { agent } = event else {
         return;
     };
     let before = states.insert(agent.id.clone(), agent.state);
-    if agent.state == AgentState::NeedsYou && before != Some(AgentState::NeedsYou) {
-        let who = agent.bot.as_deref().unwrap_or("Agent");
-        let _ = app
-            .notification()
-            .builder()
-            .title(format!("{who} needs you"))
-            .body(&agent.title)
-            .show();
+    if before == Some(agent.state) {
+        return;
     }
+    let what = match agent.state {
+        AgentState::NeedsYou if wanted.needs_you => "needs you",
+        AgentState::Done if wanted.done => "is done",
+        _ => return,
+    };
+    let who = agent.bot.as_deref().unwrap_or("Agent");
+    let _ = app
+        .notification()
+        .builder()
+        .title(format!("{who} {what}"))
+        .body(&agent.title)
+        .show();
 }

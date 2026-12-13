@@ -5,10 +5,12 @@ import { Filo } from "../components/Sprite";
 import { Dot } from "../components/ui";
 import { useApp } from "../store/app";
 import { baseName, COLUMNS, groupByColumn } from "../store/board";
+import { bindings } from "../store/shortcuts";
 
 export function Board() {
   const agents = useApp((s) => s.agents);
   const filter = useApp((s) => s.filter);
+  const keys = bindings(useApp((s) => s.settings.shortcuts));
   const jumpOldest = useApp((s) => s.jumpOldest);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -38,7 +40,7 @@ export function Board() {
         <span style={{ marginLeft: "auto" }} />
         {columns.turn.length > 0 && (
           <button className="btn turn" onClick={jumpOldest}>
-            Answer the oldest<span className="kbd">Alt N</span>
+            Answer the oldest<span className="kbd">{keys.jump}</span>
           </button>
         )}
       </header>
@@ -60,7 +62,7 @@ export function Board() {
                     <Filo pose="sleep" scale={3} />
                     <span>Nothing running yet. Describe a task and an agent starts on its own branch.</span>
                     <button className="btn white sm" onClick={() => useApp.setState({ modal: "new" })}>
-                      Create the first task<span className="kbd">Ctrl N</span>
+                      Create the first task<span className="kbd">{keys.new_task}</span>
                     </button>
                   </>
                 ) : (

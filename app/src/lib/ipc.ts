@@ -109,7 +109,22 @@ export interface CreateAgent {
   branch?: string;
 }
 
+export interface AgentDefaults {
+  model: string | null;
+  effort: string | null;
+}
+
+export interface Settings {
+  default_agent: AgentKind;
+  claude: AgentDefaults;
+  codex: AgentDefaults;
+  notifications: { needs_you: boolean; done: boolean };
+  shortcuts: Record<string, string>;
+  worktrees_dir: string | null;
+}
+
 export type HubEvent =
+  | { type: "settings"; settings: Settings }
   | { type: "agent"; agent: Agent }
   | { type: "removed"; id: string }
   | { type: "message"; message: Message };
@@ -125,6 +140,8 @@ export const api = {
   kill: (id: string) => rpc<void>("kill_agent", { id }),
   archive: (id: string, removeWorktree: boolean, force = false) =>
     rpc<void>("archive_agent", { id, remove_worktree: removeWorktree, force }),
+  settings: () => rpc<Settings>("get_settings"),
+  saveSettings: (settings: Settings) => rpc<Settings>("save_settings", { settings }),
   resume: (id: string) => rpc<Agent>("resume_agent", { id }),
   archived: () => rpc<Archived[]>("list_archived"),
   unarchive: (id: string) => rpc<void>("unarchive_agent", { id }),

@@ -12,6 +12,7 @@ use orpheus_core::launch::Programs;
 use orpheus_core::merge::{Blocker, Method};
 use orpheus_core::messages::{MessageKind, SendRequest};
 use orpheus_core::question::Answer;
+use orpheus_core::settings::Settings;
 use orpheus_core::status::HookEvent;
 use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, worktree};
 use serde_json::json;
@@ -512,5 +513,30 @@ fn archived_agents_can_be_listed_and_restored() {
     f.hub.unarchive_agent(&a.id).unwrap();
     assert!(f.hub.archived().unwrap().is_empty());
     assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Exited);
+    f.hub.shutdown();
+}
+
+#[test]
+fn settings_are_saved_and_used_by_new_agents() {
+    let f = fixture();
+    let root = f.dir.path().canonicalize().unwrap();
+    assert_eq!(f.hub.settings(), Settings::default());
+
+    let mut wanted = Settings {
+        worktrees_dir: Some("relative/path".into()),
+        ..Default::default()
+    };
+    assert!(f.hub.save_settings(wanted.clone()).is_err());
+    wanted.worktrees_dir = Some(root.join("elsewhere").to_string_lossy().into_owned());
+    wanted.claude.model = Some(" sonnet ".into());
+    wanted.claude.effort = Some("".into());
+    let saved = f.hub.save_settings(wanted).unwrap();
+    assert_eq!(saved.claude.model.as_deref(), Some("sonnet"));
+    assert_eq!(saved.claude.effort, None);
+    assert_eq!(Settings::load(&root.join("data")), saved);
+
+    let a = new_dev(&f, true);
+    assert_eq!(a.model.as_deref(), Some("sonnet"));
+    assert!(Path::new(a.worktree.as_deref().unwrap()).starts_with(root.join("elsewhere")));
     f.hub.shutdown();
 }

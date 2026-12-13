@@ -3,12 +3,14 @@ import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
 import { useApp } from "./store/app";
+import { actionFor } from "./store/shortcuts";
 import { AgentView } from "./views/AgentView";
 import { ArchiveView } from "./views/Archive";
 import { Board } from "./views/Board";
 import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
 import { Palette } from "./views/Palette";
+import { SettingsView } from "./views/Settings";
 import { Welcome } from "./views/Welcome";
 
 export default function App() {
@@ -39,12 +41,14 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { open, jumpOldest, view, modal } = useApp.getState();
-      const key = e.key.toLowerCase();
-      if (e.ctrlKey && !e.shiftKey && key === "k") useApp.setState({ modal: "palette" });
-      else if (e.ctrlKey && !e.shiftKey && key === "n") useApp.setState({ modal: "new" });
-      else if (e.altKey && key === "n") jumpOldest();
-      else if (e.altKey && key === "b") open({ name: "board" });
+      // While a new shortcut is being recorded, every key belongs to it.
+      if ((e.target as HTMLElement).dataset.recording !== undefined) return;
+      const { open, jumpOldest, view, modal, settings } = useApp.getState();
+      const action = actionFor(e, settings.shortcuts);
+      if (action === "search") useApp.setState({ modal: "palette" });
+      else if (action === "new_task") useApp.setState({ modal: "new" });
+      else if (action === "jump") jumpOldest();
+      else if (action === "board") open({ name: "board" });
       else if (e.key === "Escape" && !modal && view.name === "agent") {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
@@ -70,6 +74,7 @@ export default function App() {
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
           {view.name === "archive" && <ArchiveView />}
+          {view.name === "settings" && <SettingsView />}
         </>
       )}
       {modal === "new" && <NewTask />}

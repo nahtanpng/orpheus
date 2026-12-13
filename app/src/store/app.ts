@@ -1,8 +1,8 @@
 import { create } from "zustand";
-import { api, type Bot, type HubEvent } from "../lib/ipc";
+import { api, type Bot, type HubEvent, type Settings } from "../lib/ipc";
 import { type Data, longestWaiting, reduce } from "./board";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "term" | "diff" } | { name: "bots"; bot?: string } | { name: "archive" };
+export type View = { name: "board" } | { name: "agent"; id: string; tab?: "term" | "diff" } | { name: "bots"; bot?: string } | { name: "archive" } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
 
 export interface Toast {
@@ -18,6 +18,7 @@ interface AppState extends Data {
   loaded: boolean;
   projects: string[];
   bots: Bot[];
+  settings: Settings;
   view: View;
   modal: Modal;
   filter: string | null;
@@ -33,6 +34,15 @@ interface AppState extends Data {
   fail: (error: unknown, title?: string) => void;
 }
 
+const DEFAULT_SETTINGS: Settings = {
+  default_agent: "claude",
+  claude: { model: null, effort: null },
+  codex: { model: null, effort: null },
+  notifications: { needs_you: true, done: false },
+  shortcuts: {},
+  worktrees_dir: null,
+};
+
 let nextToast = 1;
 
 export const useApp = create<AppState>((set, get) => ({
@@ -41,11 +51,12 @@ export const useApp = create<AppState>((set, get) => ({
   loaded: false,
   projects: [],
   bots: [],
+  settings: DEFAULT_SETTINGS,
   view: { name: "board" },
   modal: null,
   filter: null,
   toasts: [],
-  apply: (event) => set((s) => reduce(s, event)),
+  apply: (event) => set((s) => (event.type === "settings" ? { settings: event.settings } : reduce(s, event))),
   open: (view) => {
     const current = get().view;
     // Leaving a finished agent counts as "seen".
@@ -60,13 +71,14 @@ export const useApp = create<AppState>((set, get) => ({
     else get().toast({ text: "Nobody is waiting for you right now." });
   },
   refresh: async () => {
-    const [agents, messages, projects, bots] = await Promise.all([
+    const [agents, messages, projects, bots, settings] = await Promise.all([
       api.agents(),
       api.messages(),
       api.projects(),
       api.bots(),
+      api.settings(),
     ]);
-    set({ agents: Object.fromEntries(agents.map((a) => [a.id, a])), messages, projects, bots, loaded: true });
+    set({ agents: Object.fromEntries(agents.map((a) => [a.id, a])), messages, projects, bots, settings, loaded: true });
   },
   reloadBots: async () => set({ bots: await api.bots() }),
   resume: (id) =>

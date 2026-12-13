@@ -1,5 +1,5 @@
 // Board rules without React, so they can be tested.
-import type { Agent, AgentState, HubEvent, Message } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, HubEvent, Message } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -52,6 +52,10 @@ export function sessionsOf(agents: Agent[], project: string): Agent[] {
 
 /** Whether an exited agent can be started again. */
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
+
+export const KINDS: [AgentKind, string][] = [["claude", "Claude"], ["codex", "Codex"], ["shell", "Terminal"]];
+
+export const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();
@@ -142,6 +146,8 @@ export function reduce(data: Data, event: HubEvent): Data {
       delete agents[event.id];
       return { ...data, agents };
     }
+    case "settings":
+      return data;
     case "message":
       return data.messages.some((m) => m.id === event.message.id)
         ? data
