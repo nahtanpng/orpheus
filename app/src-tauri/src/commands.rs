@@ -43,6 +43,20 @@ pub fn rpc(daemon: State<Daemon>, method: String, params: Value) -> Reply<Value>
     daemon.client.call(&method, params).map_err(text)
 }
 
+/// Opens a web page in the user's browser.
+#[tauri::command]
+pub fn open_url(url: String) -> Reply<()> {
+    if !url.starts_with("https://") {
+        return Err("only https links can be opened".into());
+    }
+    let mut child = std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map_err(|e| format!("running xdg-open: {e}"))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 #[tauri::command]
 pub fn daemon_outdated(daemon: State<Daemon>) -> bool {
     daemon.outdated

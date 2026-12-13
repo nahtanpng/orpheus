@@ -597,3 +597,28 @@ fn a_worktree_can_start_from_another_branch() {
     );
     f.hub.shutdown();
 }
+
+#[test]
+fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    let tree = PathBuf::from(a.worktree.clone().unwrap());
+    let open = || {
+        f.hub
+            .create_pr(&a.id, "Title", "", false)
+            .unwrap_err()
+            .to_string()
+    };
+
+    assert!(open().contains("no new commits"));
+    std::fs::write(tree.join("b.txt"), "new\n").unwrap();
+    assert!(open().contains("commit the changes"));
+    commit(&tree, "b.txt", "new\n");
+    assert!(open().contains("origin"));
+    assert!(f.hub.create_pr(&a.id, "  ", "", false).is_err());
+
+    let draft = f.hub.pr_draft(&a.id).unwrap();
+    assert_eq!(draft.base, "main");
+    assert_eq!(draft.body, "- b.txt");
+    f.hub.shutdown();
+}

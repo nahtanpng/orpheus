@@ -49,6 +49,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::rpc,
             commands::daemon_outdated,
+            commands::open_url,
             commands::pty_attach,
             commands::pty_detach,
             commands::pty_input,

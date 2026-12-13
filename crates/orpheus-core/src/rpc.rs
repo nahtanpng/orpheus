@@ -43,6 +43,13 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
         "pause" => reply(hub.pause(&id()?)?),
         "merge_plan" => reply(hub.merge_plan(&id()?)?),
+        "pr_draft" => reply(hub.pr_draft(&id()?)?),
+        "create_pr" => reply(hub.create_pr(
+            &id()?,
+            &arg::<String>(p, "title")?,
+            &arg::<String>(p, "body")?,
+            arg(p, "draft")?,
+        )?),
         "merge" => reply(hub.merge(
             &id()?,
             arg(p, "pr")?,

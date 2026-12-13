@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DiffView } from "../components/DiffView";
 import { MergeDialog } from "../components/MergeDialog";
+import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
 import { Avatar } from "../components/Sprite";
 import { Terminal } from "../components/Terminal";
@@ -25,6 +26,18 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
   const [tab, setTab] = useState(initialTab ?? "term");
   const [reply, setReply] = useState("");
   const [merging, setMerging] = useState(false);
+  const [proposing, setProposing] = useState(false);
+  const [prUrl, setPrUrl] = useState<string | null>(null);
+  // Only asks `gh` when the banner that shows the answer is on screen.
+  const reviewing = tab === "diff" && !!agent?.worktree && (agent.added > 0 || agent.removed > 0);
+  useEffect(() => {
+    if (!reviewing) return;
+    let stale = false;
+    api.mergePlan(id).then((p) => !stale && setPrUrl(p.pr_url)).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [id, reviewing]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
@@ -91,6 +104,11 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
               <strong style={{ fontWeight: 600 }}>Ready for review.</strong>
               <span style={{ marginLeft: "auto" }} />
               {!exited && <button className="btn sm" onClick={() => (setTab("term"), setReply("Adjust: "))}>Request changes</button>}
+              {prUrl ? (
+                <button className="btn sm" onClick={() => api.openUrl(prUrl).catch((e) => fail(e))}>View PR</button>
+              ) : (
+                <button className="btn sm" onClick={() => setProposing(true)}>Open pull request</button>
+              )}
               <button className="btn sm white" onClick={() => setMerging(true)}>Approve and merge</button>
             </div>
           )}
@@ -145,6 +163,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
         </aside>
       </div>
       {merging && <MergeDialog agent={agent} onClose={() => setMerging(false)} />}
+      {proposing && <PullRequestDialog agent={agent} onClose={() => setProposing(false)} onOpened={setPrUrl} />}
     </main>
   );
 }

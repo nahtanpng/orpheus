@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{Agent, AgentKind, AgentState};
 use crate::bots::{self, Bot, BotSpec};
 use crate::launch::{self, Launch, Programs};
-use crate::merge::{self, MergePlan, Method};
+use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
 use crate::pty::{Pty, Sink, Spawn};
 use crate::question::{self, Answer, Question, QuestionKind};
@@ -925,6 +925,21 @@ impl Hub {
             .base_branch
             .context("the base branch of this agent is unknown")?;
         merge::plan(Path::new(&a.project), Path::new(&tree), &branch, &base)
+    }
+
+    pub fn pr_draft(&self, id: &str) -> Result<PrDraft> {
+        let a = self.agent(id)?;
+        let branch = a.branch.context("this agent has no branch")?;
+        let base = a
+            .base_branch
+            .context("the base branch of this agent is unknown")?;
+        merge::pr_draft(Path::new(&a.project), &branch, &base, &a.last_message)
+    }
+
+    pub fn create_pr(&self, id: &str, title: &str, body: &str, draft: bool) -> Result<String> {
+        let plan = self.merge_plan(id)?;
+        let project = self.agent(id)?.project;
+        merge::create_pr(Path::new(&project), &plan, title, body, draft)
     }
 
     /// Rebuilds the plan and only proceeds if it is the one the user confirmed.

@@ -156,6 +156,10 @@ export const api = {
   mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),
   merge: (id: string, pr: number | null, head: string, method: MergeMethod) =>
     rpc<void>("merge", { id, pr, head, method }),
+  prDraft: (id: string) => rpc<{ body: string; base: string }>("pr_draft", { id }),
+  createPr: (id: string, title: string, body: string, draft: boolean) =>
+    rpc<string>("create_pr", { id, title, body, draft }),
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   saveBot: (spec: BotSpec, create: boolean) => rpc<void>("save_bot", { spec, create }),
   saveBotDoc: (name: string, file: "SOUL.md" | "MEMORY.md", content: string) =>
     rpc<void>("save_bot_doc", { name, file, content }),
