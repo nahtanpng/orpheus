@@ -2,7 +2,8 @@
 
 A development environment for AI coding agents. Each task runs an agent (Claude Code,
 Codex or a plain terminal) in its own git worktree, a kanban board shows which ones are
-waiting for you, and the bots you create can talk to each other.
+waiting for you, and the bots you create can talk to each other. Agents keep running
+when you close the window.
 
 > Early stage, Linux only.
 
@@ -11,7 +12,7 @@ waiting for you, and the bots you create can talk to each other.
 - Linux with the [Tauri system dependencies](https://tauri.app/start/prerequisites/)
 - A recent stable Rust toolchain (edition 2024) and Node.js
 - `git`, plus [Claude Code](https://docs.claude.com/en/docs/claude-code) and/or [Codex](https://github.com/openai/codex) on your `PATH`
-- Optional: [`gh`](https://cli.github.com/) to merge pull requests, `libayatana-appindicator` for the tray icon
+- Optional: [`gh`](https://cli.github.com/) to open and merge pull requests, `libayatana-appindicator` for the tray icon
 
 ## Running
 
@@ -25,18 +26,24 @@ npm run tauri dev
 
 | Folder | Contents |
 |---|---|
-| `crates/orpheus-core` | agents, terminals, hooks, worktrees, bots and messages |
+| `crates/orpheus-core` | agents, terminals, hooks, worktrees, bots, messages and the daemon |
 | `crates/orpheus-cli` | the `orpheus` CLI used by the agents |
 | `app/` | Tauri window and React interface |
 | `design/` | v2 identity tokens and sprites |
 
 ## How it works
 
-- Agent states come from the agent's own hooks, passed in through `--settings`, so your user configuration is never touched.
+- Agents run in a background daemon (`orpheus-app daemon`), started by the app and reached through `orpheus.sock` in the data folder. Its log is `daemon.log`, next to it.
+- "Quit" in the tray, or closing the window, leaves the agents running. "Quit and stop agents" ends them and the daemon. Notifications are only shown while the app is open.
+- A conversation that ended can be resumed from its card.
+- Agent states come from the agent's own hooks, passed in through `--settings` (Claude) or `-c` (Codex), so your user configuration is never touched.
+- Codex asks you to review hooks it hasn't seen: choose to trust them the first time, or its states and questions won't reach the card.
 - There are no built-in bots: create yours on the Bots screen. Each one lives in `~/.orpheus/bots/<name>/` (`bot.json`, `SOUL.md`, `MEMORY.md`). Deleting a bot moves its folder to `~/.orpheus/deleted-bots/`.
-- Claude's permission requests and questions can be answered on the card or on the agent screen, and the terminal dialog keeps working. Codex and plain terminals are answered in the terminal only.
+- Claude's permission requests and questions can be answered on the card or on the agent screen, and the terminal dialog keeps working.
+- Codex's permission requests can be answered there too. Codex shows its own dialog only after "Answer in terminal". Plain terminals are answered in the terminal only.
+- Comments left on the diff are sent to the agent as one instruction.
 - "Approve and merge" uses `gh pr merge` when there is an open pull request. Otherwise it runs `git merge --no-ff` into the branch the worktree was created from, and aborts the merge on conflict.
-- Worktrees live in `~/.orpheus/worktrees/` and the database in `~/.local/share/orpheus/`.
+- Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), and the database and settings in `~/.local/share/orpheus/`.
 - `ORPHEUS_HOME=<folder>` keeps everything inside a single folder.
 - Without `libayatana-appindicator` the app runs with no tray icon.
 
@@ -48,6 +55,8 @@ npm run tauri dev
 | `Ctrl K` | search |
 | `Alt N` | jump to the agent that has been waiting the longest |
 | `Alt B` | board |
+
+They can be changed in Settings.
 
 ## Messaging
 
@@ -76,8 +85,7 @@ cargo run --example smoke_question -- <folder>
 
 ## Not there yet
 
-- Agents that survive closing the window (closing the app currently stops all of them).
-- Resuming conversations after a restart.
+- Agents that survive a reboot (their conversations can be resumed).
 - Orchestrator mode, races, spend tracking and a mobile app.
 - Windows and macOS.
 

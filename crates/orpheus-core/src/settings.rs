@@ -1,0 +1,109 @@
+//! User preferences, kept in `settings.json` next to the database.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::agent::AgentKind;
+
+const FILE: &str = "settings.json";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentDefaults {
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notifications {
+    pub needs_you: bool,
+    pub done: bool,
+}
+
+impl Default for Notifications {
+    fn default() -> Self {
+        Notifications {
+            needs_you: true,
+            done: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub default_agent: AgentKind,
+    pub claude: AgentDefaults,
+    pub codex: AgentDefaults,
+    pub notifications: Notifications,
+    /// Action to key combination; a missing action keeps the interface default.
+    pub shortcuts: BTreeMap<String, String>,
+    /// Where new worktrees are created, instead of `~/.orpheus/worktrees`.
+    pub worktrees_dir: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            default_agent: AgentKind::Claude,
+            claude: AgentDefaults::default(),
+            codex: AgentDefaults::default(),
+            notifications: Notifications::default(),
+            shortcuts: BTreeMap::new(),
+            worktrees_dir: None,
+        }
+    }
+}
+
+fn text(value: &Option<String>) -> Option<String> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+}
+
+impl Settings {
+    pub fn defaults_for(&self, kind: AgentKind) -> AgentDefaults {
+        match kind {
+            AgentKind::Claude => self.claude.clone(),
+            AgentKind::Codex => self.codex.clone(),
+            AgentKind::Shell => AgentDefaults::default(),
+        }
+    }
+
+    /// A missing or unreadable file means the defaults.
+    pub fn load(data_dir: &Path) -> Settings {
+        let Ok(json) = std::fs::read_to_string(data_dir.join(FILE)) else {
+            return Settings::default();
+        };
+        serde_json::from_str(&json).unwrap_or_else(|e| {
+            eprintln!("orpheus: ignoring {FILE}: {e}");
+            Settings::default()
+        })
+    }
+
+    /// Trims blank values and checks the worktrees folder before writing.
+    pub fn save(mut self, data_dir: &Path) -> Result<Settings> {
+        for agent in [&mut self.claude, &mut self.codex] {
+            agent.model = text(&agent.model);
+            agent.effort = text(&agent.effort);
+        }
+        self.worktrees_dir = text(&self.worktrees_dir);
+        if let Some(dir) = &self.worktrees_dir {
+            ensure!(
+                Path::new(dir).is_absolute(),
+                "the worktrees folder must be an absolute path"
+            );
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {dir}"))?;
+        }
+        std::fs::write(data_dir.join(FILE), serde_json::to_vec_pretty(&self)?)
+            .context("saving the settings")?;
+        Ok(self)
+    }
+}

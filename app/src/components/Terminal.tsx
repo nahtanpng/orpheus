@@ -47,8 +47,7 @@ export function Terminal({ id }: { id: string }) {
       if (!replaying) api.input(id, data).catch(fail);
     });
 
-    api
-      .attach(id, (data) => {
+    const attached = api.attach(id, (data) => {
         if (closed) return;
         if (first) {
           first = false;
@@ -58,7 +57,8 @@ export function Terminal({ id }: { id: string }) {
         } else {
           term.write(data);
         }
-      })
+      });
+    attached
       // Resize and back again so the TUI redraws the whole screen.
       .then(() => api.resize(id, term.cols, term.rows - 1))
       .then(() => api.resize(id, term.cols, term.rows))
@@ -74,7 +74,7 @@ export function Terminal({ id }: { id: string }) {
     dispose = () => {
       closed = true;
       observer.disconnect();
-      void api.detach(id);
+      attached.then(api.detach).catch(() => {});
       term.dispose();
     };
     };

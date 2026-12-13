@@ -49,4 +49,9 @@ pub struct Agent {
     pub base_branch: Option<String>,
     #[serde(default)]
     pub question: Option<crate::question::Question>,
+    /// What the process was started with, so a resume uses the same.
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
 }

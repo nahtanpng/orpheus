@@ -13,6 +13,8 @@ pub struct Launch<'a> {
     pub system_prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    /// Session to continue instead of starting a new one.
+    pub resume: Option<&'a str>,
     /// Script the hooks and bots use to talk to Orpheus.
     pub cli: &'a Path,
     pub data_dir: &'a Path,
@@ -49,6 +51,19 @@ const HOOK_EVENTS: [&str; 10] = [
 
 pub const PERMISSION_TIMEOUT_SECS: u64 = 600;
 
+/// Codex asks the user to review these once, in its terminal, before running them.
+const CODEX_HOOK_EVENTS: [&str; 9] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "PermissionRequest",
+    "Stop",
+    "Interrupt",
+    "SubagentStart",
+    "SubagentStop",
+];
+
 const MESSAGING_GUIDE: &str = "\
 # Messaging in Orpheus
 - Ask another bot: `orpheus send --to bot:<name> --type question --subject \"...\" --body \"...\"` and end your turn; the reply wakes you up.
@@ -58,6 +73,30 @@ const MESSAGING_GUIDE: &str = "\
 
 fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// The `-c` overrides that point Codex's hooks at Orpheus. JSON strings are
+/// valid TOML strings.
+fn codex_hooks(cli: &Path) -> impl Iterator<Item = String> {
+    let command = json!(format!(
+        "{} hook codex",
+        shell_quote(&cli.to_string_lossy())
+    ));
+    CODEX_HOOK_EVENTS.iter().flat_map(move |event| {
+        let timeout = match *event {
+            // The permission request waits for the user to answer through Orpheus.
+            "PermissionRequest" => PERMISSION_TIMEOUT_SECS,
+            // The most Codex allows for this one.
+            "Interrupt" => 3,
+            _ => 5,
+        };
+        [
+            "-c".to_string(),
+            format!(
+                "hooks.{event}=[{{hooks=[{{type=\"command\",command={command},timeout={timeout}}}]}}]"
+            ),
+        ]
+    })
 }
 
 /// Settings passed through `--settings`: the user's files are not touched.
@@ -101,6 +140,7 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             .context("writing the Claude settings")?;
             args.push("--settings".into());
             args.push(path.to_string_lossy().into_owned());
+            args.extend(l.resume.map(|id| format!("--resume={id}")));
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
@@ -115,7 +155,11 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             Ok((programs.claude.clone(), args))
         }
         AgentKind::Codex => {
-            // JSON strings are valid TOML strings.
+            if l.resume.is_some() {
+                args.push("resume".into());
+            }
+            args.extend(codex_hooks(l.cli));
+            // Still reports the end of a turn if the hooks were not trusted.
             let notify = json!([l.cli.to_string_lossy(), "hook", "codex"]);
             args.push("-c".into());
             args.push(format!("notify={notify}"));
@@ -128,7 +172,10 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("-c".into());
                 args.push(format!("developer_instructions={}", json!(s)));
             }
-            if !l.prompt.is_empty() {
+            if let Some(id) = l.resume {
+                args.push("--".into());
+                args.push(id.into());
+            } else if !l.prompt.is_empty() {
                 args.push("--".into());
                 args.push(l.prompt.into());
             }

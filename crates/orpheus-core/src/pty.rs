@@ -1,6 +1,6 @@
 //! A process in a pseudo-terminal, with a buffer to reopen the terminal.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
@@ -14,7 +14,8 @@ pub type Sink = Box<dyn Fn(&[u8]) + Send>;
 #[derive(Default)]
 struct Output {
     buffer: VecDeque<u8>,
-    sink: Option<Sink>,
+    sinks: BTreeMap<u64, Sink>,
+    next_sink: u64,
 }
 
 pub struct Pty {
@@ -98,9 +99,11 @@ impl Pty {
                     out.buffer.extend(data);
                     let excess = out.buffer.len().saturating_sub(BUFFER_LIMIT);
                     out.buffer.drain(..excess);
-                    match &out.sink {
-                        Some(sink) => sink(data),
-                        None => answer_queries(data, &writer),
+                    if out.sinks.is_empty() {
+                        answer_queries(data, &writer);
+                    }
+                    for sink in out.sinks.values() {
+                        sink(data);
                     }
                 }
                 on_output();
@@ -130,16 +133,20 @@ impl Pty {
     }
 
     /// Delivers what already came out and then receives the rest, with no gap or repeat.
-    pub fn attach(&self, sink: Sink) {
+    /// The first call of the sink is always the replay. Returns the id to detach with.
+    pub fn attach(&self, sink: Sink) -> u64 {
         let mut out = self.output.lock().unwrap();
         let (a, b) = out.buffer.as_slices();
         let snapshot = [a, b].concat();
         sink(&snapshot);
-        out.sink = Some(sink);
+        out.next_sink += 1;
+        let id = out.next_sink;
+        out.sinks.insert(id, sink);
+        id
     }
 
-    pub fn detach(&self) {
-        self.output.lock().unwrap().sink = None;
+    pub fn detach(&self, sink: u64) {
+        self.output.lock().unwrap().sinks.remove(&sink);
     }
 
     pub fn kill(&self) {

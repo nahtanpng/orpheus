@@ -1,7 +1,7 @@
 import { GitBranch } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, columnOf, elapsed } from "../store/board";
+import { baseName, canResume, columnOf, elapsed } from "../store/board";
 import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
 
@@ -41,6 +41,13 @@ export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
         <div className="lift row">
           <button className="btn sm" onClick={() => open({ name: "agent", id: agent.id, tab: "diff" })}>
             Review diff
+          </button>
+        </div>
+      )}
+      {canResume(agent) && (
+        <div className="lift row">
+          <button className="btn sm" onClick={() => void useApp.getState().resume(agent.id)}>
+            Resume
           </button>
         </div>
       )}

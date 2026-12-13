@@ -11,10 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{Agent, AgentKind, AgentState};
 use crate::bots::{self, Bot, BotSpec};
 use crate::launch::{self, Launch, Programs};
-use crate::merge::{self, MergePlan, Method};
+use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
 use crate::pty::{Pty, Sink, Spawn};
 use crate::question::{self, Answer, Question, QuestionKind};
+use crate::settings::Settings;
 use crate::status::{self, HookEvent};
 use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
@@ -37,12 +38,13 @@ pub struct Config {
     pub programs: Programs,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HubEvent {
     Agent { agent: Box<Agent> },
     Removed { id: String },
     Message { message: Box<Message> },
+    Settings { settings: Box<Settings> },
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -54,13 +56,35 @@ pub struct CreateAgent {
     pub bot: Option<String>,
     #[serde(default)]
     pub prompt: String,
+    /// Over the bot's and the settings' choice.
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
     #[serde(default)]
     pub worktree: bool,
     #[serde(default)]
     pub branch: Option<String>,
+    /// Branch the worktree starts from and merges back into; the current one
+    /// by default.
+    #[serde(default)]
+    pub base_branch: Option<String>,
     /// Working directory when there is no new worktree (default: the project).
     #[serde(default)]
     pub cwd: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Branches {
+    pub all: Vec<String>,
+    pub current: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Archived {
+    #[serde(flatten)]
+    pub agent: Agent,
+    pub worktree_exists: bool,
 }
 
 type Listener = Box<dyn Fn(HubEvent) + Send + Sync>;
@@ -93,6 +117,7 @@ pub struct Hub {
     cli: PathBuf,
     inner: Mutex<Inner>,
     store: Mutex<Store>,
+    settings: Mutex<Settings>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
 }
@@ -118,7 +143,9 @@ impl Hub {
             inner.agents.insert(agent.id.clone(), agent);
         }
 
+        let settings = Settings::load(&config.data_dir);
         let hub = Arc::new(Hub {
+            settings: Mutex::new(settings),
             config,
             cli,
             inner: Mutex::new(inner),
@@ -193,6 +220,25 @@ impl Hub {
             .with_context(|| format!("agent {id} does not exist"))
     }
 
+    /// Agents whose process is still alive.
+    pub fn running(&self) -> usize {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .agents
+            .values()
+            .filter(|a| a.state != AgentState::Exited)
+            .count()
+    }
+
+    /// Local branches of a project and the one checked out. Empty outside git.
+    pub fn branches(&self, project: &str) -> Branches {
+        let dir = Path::new(project);
+        Branches {
+            all: worktree::branches(dir).unwrap_or_default(),
+            current: worktree::current_branch(dir),
+        }
+    }
+
     pub fn bots(&self) -> Vec<Bot> {
         bots::list(&self.config.bots_dir)
     }
@@ -217,11 +263,23 @@ impl Hub {
         }
     }
 
+    pub fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
+        let saved = settings.save(&self.config.data_dir)?;
+        *self.settings.lock().unwrap() = saved.clone();
+        self.emit(HubEvent::Settings {
+            settings: Box::new(saved.clone()),
+        });
+        Ok(saved)
+    }
+
     // ----- lifecycle -----
 
     pub fn create_agent(self: &Arc<Self>, req: CreateAgent) -> Result<Agent> {
-        let live = self.inner.lock().unwrap().live.len();
-        if live >= MAX_LIVE_AGENTS {
+        if self.running() >= MAX_LIVE_AGENTS {
             bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
         }
         let project = self.add_project(&req.project)?;
@@ -229,11 +287,17 @@ impl Hub {
             Some(name) => Some(bots::load(&self.config.bots_dir, name)?),
             None => None,
         };
+        let settings = self.settings();
         let kind = bot
             .as_ref()
             .map(|b| b.agent)
             .or(req.kind)
-            .unwrap_or(AgentKind::Claude);
+            .unwrap_or(settings.default_agent);
+        let defaults = settings.defaults_for(kind);
+        let worktrees = settings
+            .worktrees_dir
+            .as_ref()
+            .map_or_else(|| self.config.worktrees_dir.clone(), PathBuf::from);
 
         let id = uuid::Uuid::new_v4().to_string();
         let mut title = status::first_line(&req.prompt, 80);
@@ -242,13 +306,25 @@ impl Hub {
         let mut branch = None;
         let mut base_branch = None;
         if req.worktree {
-            base_branch = worktree::current_branch(Path::new(&project));
+            let start = match chosen(req.base_branch) {
+                Some(b) => {
+                    if !worktree::branches(Path::new(&project))?.contains(&b) {
+                        bail!("there is no local branch named {b}");
+                    }
+                    let start = format!("refs/heads/{b}");
+                    base_branch = Some(b);
+                    start
+                }
+                None => {
+                    base_branch = worktree::current_branch(Path::new(&project));
+                    "HEAD".into()
+                }
+            };
             let wanted = match &req.branch {
                 Some(b) if !b.is_empty() => b.clone(),
                 _ => worktree::slug(&title),
             };
-            let (dir, name) =
-                worktree::create(Path::new(&project), &self.config.worktrees_dir, &wanted)?;
+            let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
             cwd = dir.to_string_lossy().into_owned();
             tree = Some(cwd.clone());
             branch = Some(name);
@@ -284,17 +360,78 @@ impl Hub {
             created_at: now_ms(),
             base_branch,
             question: None,
+            model: chosen(req.model)
+                .or_else(|| bot.as_ref().and_then(|b| b.model.clone()))
+                .or(defaults.model),
+            effort: chosen(req.effort)
+                .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
+                .or(defaults.effort),
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
+        self.spawn_process(&agent, &req.prompt, system.as_deref(), None)?;
+        Ok(agent)
+    }
+
+    /// Starts an exited agent again, continuing its conversation.
+    pub fn resume_agent(self: &Arc<Self>, id: &str) -> Result<Agent> {
+        let mut agent = self.agent(id)?;
+        if agent.state != AgentState::Exited {
+            bail!("the agent is still running");
+        }
+        if self.running() >= MAX_LIVE_AGENTS {
+            bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
+        }
+        if !Path::new(&agent.cwd).is_dir() {
+            bail!("the folder {} no longer exists", agent.cwd);
+        }
+        let session = match agent.kind {
+            AgentKind::Shell => None,
+            _ => Some(
+                agent
+                    .session_id
+                    .clone()
+                    .context("there is no saved conversation to resume")?,
+            ),
+        };
+        // A bot deleted in the meantime resumes without its system prompt.
+        let system = agent
+            .bot
+            .as_deref()
+            .and_then(|name| bots::load(&self.config.bots_dir, name).ok())
+            .map(|b| b.system_prompt());
+        agent.state = match agent.kind {
+            AgentKind::Claude => AgentState::Starting,
+            _ => AgentState::Idle,
+        };
+        agent.state_since = now_ms();
+        agent.exit_code = None;
+        agent.waiting_on = None;
+        agent.question = None;
+        agent.last_message.clear();
+        self.spawn_process(&agent, "", system.as_deref(), session.as_deref())?;
+        Ok(agent)
+    }
+
+    /// Puts the agent's process in a terminal and records the agent.
+    fn spawn_process(
+        self: &Arc<Self>,
+        agent: &Agent,
+        prompt: &str,
+        system_prompt: Option<&str>,
+        resume: Option<&str>,
+    ) -> Result<()> {
+        let id = agent.id.clone();
+        let kind = agent.kind;
         let (program, args) = launch::command(
             &self.config.programs,
             Launch {
                 kind,
-                prompt: &req.prompt,
-                system_prompt: system.as_deref(),
-                model: bot.as_ref().and_then(|b| b.model.as_deref()),
-                effort: bot.as_ref().and_then(|b| b.effort.as_deref()),
+                prompt,
+                system_prompt,
+                model: agent.model.as_deref(),
+                effort: agent.effort.as_deref(),
+                resume,
                 cli: &self.cli,
                 data_dir: &self.config.data_dir,
             },
@@ -313,6 +450,13 @@ impl Hub {
 
         // Holds the state until the process is in the map: the callbacks wait.
         let mut inner = self.inner.lock().unwrap();
+        if inner
+            .agents
+            .get(&id)
+            .is_some_and(|a| a.state != AgentState::Exited)
+        {
+            bail!("the agent is already running");
+        }
         let (weak_out, out_id) = (Arc::downgrade(self), id.clone());
         let (weak_exit, exit_id) = (Arc::downgrade(self), id.clone());
         let pty = Pty::spawn(
@@ -344,9 +488,11 @@ impl Hub {
         );
         inner.agents.insert(id.clone(), agent.clone());
         drop(inner);
-        self.persist(&agent);
+        self.persist(agent);
 
-        if kind == AgentKind::Claude {
+        // Codex runs its first hook with the first prompt, so only then is the
+        // silence meaningful.
+        if kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()) {
             let weak = Arc::downgrade(self);
             std::thread::spawn(move || {
                 std::thread::sleep(STARTUP_GRACE);
@@ -355,7 +501,7 @@ impl Hub {
                 }
             });
         }
-        Ok(agent)
+        Ok(())
     }
 
     /// With no hook after a while, Claude is usually on a confirmation screen
@@ -370,9 +516,19 @@ impl Hub {
             .is_none_or(|l| l.hooked);
         if !hooked {
             self.update(id, |a| {
-                if a.state == AgentState::Starting {
+                let (waiting, message) = match a.kind {
+                    AgentKind::Codex => (
+                        AgentState::Working,
+                        "Check the terminal: Codex may be asking you to trust the Orpheus hooks",
+                    ),
+                    _ => (
+                        AgentState::Starting,
+                        "No response from the agent: check the terminal",
+                    ),
+                };
+                if a.state == waiting {
                     a.state = AgentState::NeedsYou;
-                    a.last_message = "No response from the agent: check the terminal".into();
+                    a.last_message = message.into();
                 }
             });
         }
@@ -427,6 +583,22 @@ impl Hub {
         Ok(())
     }
 
+    /// Archived cards, the most recent task first.
+    pub fn archived(&self) -> Result<Vec<Archived>> {
+        let mut agents = self.store.lock().unwrap().archived_agents()?;
+        agents.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        Ok(agents
+            .into_iter()
+            .map(|agent| Archived {
+                worktree_exists: agent
+                    .worktree
+                    .as_ref()
+                    .is_some_and(|dir| Path::new(dir).is_dir()),
+                agent,
+            })
+            .collect())
+    }
+
     /// Uncommitted files in the agent's worktree.
     pub fn uncommitted(&self, id: &str) -> Result<Vec<String>> {
         match self.agent(id)?.worktree {
@@ -461,14 +633,13 @@ impl Hub {
             .ok_or_else(|| anyhow!("the agent is not running"))
     }
 
-    pub fn attach(&self, id: &str, sink: Sink) -> Result<()> {
-        self.pty(id)?.attach(sink);
-        Ok(())
+    pub fn attach(&self, id: &str, sink: Sink) -> Result<u64> {
+        Ok(self.pty(id)?.attach(sink))
     }
 
-    pub fn detach(&self, id: &str) {
+    pub fn detach(&self, id: &str, sink: u64) {
         if let Ok(pty) = self.pty(id) {
-            pty.detach();
+            pty.detach(sink);
         }
     }
 
@@ -493,8 +664,8 @@ impl Hub {
                     a.state = AgentState::Idle;
                 }
             });
-        } else if data.ends_with('\r') && kind == AgentKind::Codex {
-            // Codex only reports the end of a turn.
+        } else if data.ends_with('\r') && kind == AgentKind::Codex && !self.hooked(id) {
+            // Without trusted hooks Codex only reports the end of a turn.
             self.update(id, |a| {
                 if a.state != AgentState::Exited {
                     a.state = AgentState::Working;
@@ -502,6 +673,16 @@ impl Hub {
             });
         }
         Ok(())
+    }
+
+    /// Whether the agent's hooks have run.
+    fn hooked(&self, id: &str) -> bool {
+        self.inner
+            .lock()
+            .unwrap()
+            .live
+            .get(id)
+            .is_some_and(|l| l.hooked)
     }
 
     /// The user left the screen of a finished agent: the card moves to Idle.
@@ -605,8 +786,14 @@ impl Hub {
     }
 
     pub fn handle_hook(self: &Arc<Self>, id: &str, event: &HookEvent) {
+        // Codex's `notify` also ends a turn, but it is not a hook: once the hooks
+        // run, a late one would mark a busy agent as done.
+        let notify = event.hook_event_name == "agent-turn-complete";
         if let Some(live) = self.inner.lock().unwrap().live.get_mut(id) {
-            live.hooked = true;
+            if notify && live.hooked {
+                return;
+            }
+            live.hooked |= !notify;
         }
         // What happened in the terminal invalidates questions still open on screen.
         match event.hook_event_name.as_str() {
@@ -702,17 +889,23 @@ impl Hub {
                 .position(|p| p.question.id == answer.question_id)
                 .context("this question was already answered")?;
             let p = &list[at];
-            let decision = question::decision(&p.question, &p.input, &answer)
-                .context("invalid answer for this question")?;
-            p.reply
-                .send(decision)
-                .context("the agent is no longer waiting")?;
+            if !answer.release {
+                let decision = question::decision(&p.question, &p.input, &answer)
+                    .context("invalid answer for this question")?;
+                p.reply
+                    .send(decision)
+                    .context("the agent is no longer waiting")?;
+            }
+            // Dropping the sender ends the hook with no decision.
             list.remove(at);
         }
         self.update(id, |a| {
-            a.state = AgentState::Working;
+            // Released, the agent is still waiting, now in the terminal.
+            if !answer.release {
+                a.state = AgentState::Working;
+                a.last_message.clear();
+            }
             a.question = None;
-            a.last_message.clear();
         });
         self.show_question(id);
         Ok(())
@@ -735,6 +928,7 @@ impl Hub {
                     allow,
                     choice: None,
                     message: Some(text),
+                    release: false,
                 },
             );
         }
@@ -766,6 +960,21 @@ impl Hub {
             .base_branch
             .context("the base branch of this agent is unknown")?;
         merge::plan(Path::new(&a.project), Path::new(&tree), &branch, &base)
+    }
+
+    pub fn pr_draft(&self, id: &str) -> Result<PrDraft> {
+        let a = self.agent(id)?;
+        let branch = a.branch.context("this agent has no branch")?;
+        let base = a
+            .base_branch
+            .context("the base branch of this agent is unknown")?;
+        merge::pr_draft(Path::new(&a.project), &branch, &base, &a.last_message)
+    }
+
+    pub fn create_pr(&self, id: &str, title: &str, body: &str, draft: bool) -> Result<String> {
+        let plan = self.merge_plan(id)?;
+        let project = self.agent(id)?.project;
+        merge::create_pr(Path::new(&project), &plan, title, body, draft)
     }
 
     /// Rebuilds the plan and only proceeds if it is the one the user confirmed.
@@ -999,6 +1208,13 @@ fn paste(pty: Arc<Pty>, text: String, bracketed: bool) {
             let _ = pty.write(b"\r");
         }
     });
+}
+
+/// A request field left blank means "no choice".
+fn chosen(value: Option<String>) -> Option<String> {
+    value
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn is_free(state: AgentState) -> bool {

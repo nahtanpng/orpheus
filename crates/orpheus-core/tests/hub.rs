@@ -6,12 +6,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use orpheus_core::bots::BotSpec;
+use orpheus_core::client::Client;
+use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
 use orpheus_core::merge::{Blocker, Method};
 use orpheus_core::messages::{MessageKind, SendRequest};
 use orpheus_core::question::Answer;
+use orpheus_core::settings::Settings;
 use orpheus_core::status::HookEvent;
-use orpheus_core::{AgentState, Config, CreateAgent, Hub, worktree};
+use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, worktree};
+use serde_json::json;
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -389,5 +393,267 @@ fn bots_are_created_edited_and_moved_to_trash() {
             .next()
             .is_some()
     );
+    f.hub.shutdown();
+}
+
+#[test]
+fn the_daemon_runs_agents_for_its_clients() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let fake = root.join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\nstty -echo\necho ready\nexec cat\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let config = Config {
+        data_dir: root.join("data"),
+        bots_dir: root.join("bots"),
+        worktrees_dir: root.join("worktrees"),
+        cli_command: vec!["true".into()],
+        programs: Programs {
+            claude: fake.to_string_lossy().into_owned(),
+            codex: "true".into(),
+            shell: "sh".into(),
+        },
+    };
+    let server = std::thread::spawn(move || daemon::serve(config).unwrap());
+    let client = Client::new(&root.join("data"));
+    wait_for("the daemon", || client.call("hello", json!(null)).is_ok());
+
+    let events = client.events().unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    std::thread::spawn(move || events.for_each(|e| sink.lock().unwrap().push(e)));
+
+    let project = root.to_string_lossy().into_owned();
+    let agent = client
+        .call(
+            "create_agent",
+            json!({ "request": { "project": project, "prompt": "Hello" } }),
+        )
+        .unwrap();
+    let id = agent["id"].as_str().unwrap().to_string();
+    wait_for("the agent event", || {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, HubEvent::Agent { agent } if agent.id == id))
+    });
+
+    // Two clients watch the same terminal.
+    let screen = || {
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let sink = buffer.clone();
+        let terminal = client
+            .attach(&id, move |d| sink.lock().unwrap().extend(d))
+            .unwrap();
+        (terminal, buffer)
+    };
+    let (first, one) = screen();
+    let (_second, two) = screen();
+    wait_for("the prompt", || contains(&one, "ready"));
+    client
+        .call("pty_input", json!({ "id": id, "data": "typed\r" }))
+        .unwrap();
+    wait_for("the echo", || {
+        contains(&one, "typed") && contains(&two, "typed")
+    });
+
+    // Closing one leaves the other, and the agent keeps running.
+    drop(first);
+    client
+        .call("pty_input", json!({ "id": id, "data": "again\r" }))
+        .unwrap();
+    wait_for("the second echo", || contains(&two, "again"));
+    assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 1);
+    assert!(client.call("nope", json!({})).is_err());
+
+    client.call("shutdown", json!(null)).unwrap();
+    server.join().unwrap();
+    assert!(client.call("hello", json!(null)).is_err());
+}
+
+#[test]
+fn an_exited_agent_resumes_its_conversation() {
+    let f = fixture();
+    // This fake also shows the arguments it received.
+    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+
+    let a = new_dev(&f, false);
+    assert!(f.hub.resume_agent(&a.id).is_err(), "still running");
+    let started = HookEvent {
+        session_id: Some("session-42".into()),
+        ..event("SessionStart")
+    };
+    f.hub.handle_hook(&a.id, &started);
+    f.hub.kill_agent(&a.id);
+    wait_for("the exit", || {
+        f.hub.agent(&a.id).unwrap().state == AgentState::Exited
+    });
+
+    let resumed = f.hub.resume_agent(&a.id).unwrap();
+    assert_eq!(resumed.id, a.id);
+    assert_eq!(resumed.state, AgentState::Starting);
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the resume argument", || {
+        contains(&screen, "--resume=session-42")
+    });
+    assert!(!contains(&screen, "Fix the login"));
+    f.hub.shutdown();
+}
+
+#[test]
+fn archived_agents_can_be_listed_and_restored() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    assert!(f.hub.archived().unwrap().is_empty());
+    f.hub.archive_agent(&a.id, false, false).unwrap();
+    let list = f.hub.archived().unwrap();
+    assert_eq!(list.len(), 1);
+    assert!(list[0].worktree_exists);
+    f.hub.unarchive_agent(&a.id).unwrap();
+    assert!(f.hub.archived().unwrap().is_empty());
+    assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Exited);
+    f.hub.shutdown();
+}
+
+#[test]
+fn settings_are_saved_and_used_by_new_agents() {
+    let f = fixture();
+    let root = f.dir.path().canonicalize().unwrap();
+    assert_eq!(f.hub.settings(), Settings::default());
+
+    let mut wanted = Settings {
+        worktrees_dir: Some("relative/path".into()),
+        ..Default::default()
+    };
+    assert!(f.hub.save_settings(wanted.clone()).is_err());
+    wanted.worktrees_dir = Some(root.join("elsewhere").to_string_lossy().into_owned());
+    wanted.claude.model = Some(" sonnet ".into());
+    wanted.claude.effort = Some("".into());
+    let saved = f.hub.save_settings(wanted).unwrap();
+    assert_eq!(saved.claude.model.as_deref(), Some("sonnet"));
+    assert_eq!(saved.claude.effort, None);
+    assert_eq!(Settings::load(&root.join("data")), saved);
+
+    let a = new_dev(&f, true);
+    assert_eq!(a.model.as_deref(), Some("sonnet"));
+    assert!(Path::new(a.worktree.as_deref().unwrap()).starts_with(root.join("elsewhere")));
+    f.hub.shutdown();
+}
+
+#[test]
+fn the_requested_model_wins_and_reaches_the_agent() {
+    let f = fixture();
+    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            bot: Some("dev".into()),
+            prompt: "Fix the login".into(),
+            model: Some("opus".into()),
+            effort: Some("high".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(a.model.as_deref(), Some("opus"));
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the arguments", || {
+        contains(&screen, "--model=opus") && contains(&screen, "--effort=high")
+    });
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_worktree_can_start_from_another_branch() {
+    let f = fixture();
+    worktree::git(&f.repo, &["checkout", "-q", "-b", "release"]).unwrap();
+    commit(&f.repo, "release.txt", "r\n");
+    worktree::git(&f.repo, &["checkout", "-q", "main"]).unwrap();
+    assert!(
+        f.hub
+            .branches(&f.repo.to_string_lossy())
+            .all
+            .contains(&"release".to_string())
+    );
+
+    let create = |base: &str| {
+        f.hub.create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "Patch it".into(),
+            worktree: true,
+            base_branch: Some(base.into()),
+            ..Default::default()
+        })
+    };
+    assert!(create("--force").is_err());
+    let a = create("release").unwrap();
+    assert_eq!(a.base_branch.as_deref(), Some("release"));
+    assert!(
+        Path::new(a.worktree.as_deref().unwrap())
+            .join("release.txt")
+            .exists()
+    );
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    let tree = PathBuf::from(a.worktree.clone().unwrap());
+    let open = || {
+        f.hub
+            .create_pr(&a.id, "Title", "", false)
+            .unwrap_err()
+            .to_string()
+    };
+
+    assert!(open().contains("no new commits"));
+    std::fs::write(tree.join("b.txt"), "new\n").unwrap();
+    assert!(open().contains("commit the changes"));
+    commit(&tree, "b.txt", "new\n");
+    assert!(open().contains("origin"));
+    assert!(f.hub.create_pr(&a.id, "  ", "", false).is_err());
+
+    let draft = f.hub.pr_draft(&a.id).unwrap();
+    assert_eq!(draft.base, "main");
+    assert_eq!(draft.body, "- b.txt");
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_codex_request_can_be_handed_to_the_terminal() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let hub = f.hub.clone();
+    let id = a.id.clone();
+    let hook =
+        std::thread::spawn(move || hub.ask(&id, &request("Bash", json!({ "command": "ls" }))));
+    wait_for("the question", || {
+        f.hub.agent(&a.id).unwrap().question.is_some()
+    });
+    let q = f.hub.agent(&a.id).unwrap().question.unwrap();
+    let release = Answer {
+        question_id: q.id,
+        release: true,
+        ..Default::default()
+    };
+    f.hub.answer(&a.id, release).unwrap();
+    assert!(hook.join().unwrap().is_none());
+    let now = f.hub.agent(&a.id).unwrap();
+    assert_eq!(now.state, AgentState::NeedsYou);
+    assert!(now.question.is_none());
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_late_codex_notify_does_not_end_a_new_turn() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    f.hub.handle_hook(&a.id, &event("UserPromptSubmit"));
+    f.hub.handle_hook(&a.id, &event("agent-turn-complete"));
+    assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Working);
     f.hub.shutdown();
 }

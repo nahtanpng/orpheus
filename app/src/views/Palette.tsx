@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 import { Dialog } from "../components/ui";
 import { useApp } from "../store/app";
+import { bindings } from "../store/shortcuts";
 import { baseName, columnOf, search } from "../store/board";
 
 interface Item {
@@ -14,14 +15,15 @@ interface Item {
 
 export function Palette() {
   const agents = useApp((s) => s.agents);
+  const keys = bindings(useApp((s) => s.settings.shortcuts));
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const { open, jumpOldest } = useApp.getState();
   const close = () => useApp.setState({ modal: null });
 
   const actions: Item[] = [
-    { label: "New task", hint: "Ctrl N", run: () => useApp.setState({ modal: "new" }) },
-    { label: "Answer the oldest", hint: "Alt N", run: () => (close(), jumpOldest()) },
+    { label: "New task", hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
+    { label: "Answer the oldest", hint: keys.jump, run: () => (close(), jumpOldest()) },
     { label: "Go to the board", hint: "", run: () => open({ name: "board" }) },
     { label: "Open bots", hint: "", run: () => open({ name: "bots" }) },
   ]

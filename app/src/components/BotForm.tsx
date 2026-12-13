@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { api, type Bot } from "../lib/ipc";
 import { useApp } from "../store/app";
+import { EFFORTS } from "../store/board";
 import { AvatarImage, GALLERY } from "./Sprite";
 import { CloseButton, Dialog } from "./ui";
 
-const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 const VALID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,39}$/;
 
 export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name: string) => void; onDelete: () => void }) {

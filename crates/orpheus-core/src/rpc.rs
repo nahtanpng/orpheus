@@ -1,0 +1,78 @@
+//! Everything a client can ask the daemon for, by name.
+
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::hub::Hub;
+
+fn arg<T: DeserializeOwned>(params: &Value, name: &str) -> Result<T> {
+    serde_json::from_value(params.get(name).cloned().unwrap_or(Value::Null))
+        .with_context(|| format!("invalid parameter: {name}"))
+}
+
+fn reply(value: impl Serialize) -> Result<Value> {
+    Ok(serde_json::to_value(value)?)
+}
+
+pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
+    let id = || arg::<String>(p, "id");
+    match method {
+        "list_projects" => reply(hub.projects()?),
+        "add_project" => reply(hub.add_project(&arg::<String>(p, "path")?)?),
+        "list_branches" => reply(hub.branches(&arg::<String>(p, "project")?)),
+        "list_agents" => reply(hub.agents()),
+        "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
+        "kill_agent" => {
+            hub.kill_agent(&id()?);
+            reply(())
+        }
+        "archive_agent" => {
+            reply(hub.archive_agent(&id()?, arg(p, "remove_worktree")?, arg(p, "force")?)?)
+        }
+        "unarchive_agent" => reply(hub.unarchive_agent(&id()?)?),
+        "get_settings" => reply(hub.settings()),
+        "save_settings" => reply(hub.save_settings(arg(p, "settings")?)?),
+        "resume_agent" => reply(hub.resume_agent(&id()?)?),
+        "list_archived" => reply(hub.archived()?),
+        "uncommitted" => reply(hub.uncommitted(&id()?)?),
+        "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
+        "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
+        "pause" => reply(hub.pause(&id()?)?),
+        "merge_plan" => reply(hub.merge_plan(&id()?)?),
+        "pr_draft" => reply(hub.pr_draft(&id()?)?),
+        "create_pr" => reply(hub.create_pr(
+            &id()?,
+            &arg::<String>(p, "title")?,
+            &arg::<String>(p, "body")?,
+            arg(p, "draft")?,
+        )?),
+        "merge" => reply(hub.merge(
+            &id()?,
+            arg(p, "pr")?,
+            &arg::<String>(p, "head")?,
+            arg(p, "method")?,
+        )?),
+        "save_bot" => reply(hub.save_bot(&arg(p, "spec")?, arg(p, "create")?)?),
+        "save_bot_doc" => reply(hub.save_bot_doc(
+            &arg::<String>(p, "name")?,
+            &arg::<String>(p, "file")?,
+            &arg::<String>(p, "content")?,
+        )?),
+        "remove_bot" => reply(hub.remove_bot(&arg::<String>(p, "name")?)?),
+        "mark_seen" => {
+            hub.mark_seen(&id()?);
+            reply(())
+        }
+        "pty_input" => reply(hub.input(&id()?, &arg::<String>(p, "data")?)?),
+        "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
+        "diff_stats" => reply(hub.diff_stats(&id()?)?),
+        "diff_patch" => reply(hub.diff_patch(&id()?)?),
+        "list_bots" => reply(hub.bots()),
+        "list_messages" => reply(hub.messages()?),
+        _ => bail!("unknown method: {method}"),
+    }
+}

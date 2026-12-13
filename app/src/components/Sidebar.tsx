@@ -1,9 +1,10 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Bot, ChevronDown, ChevronRight, Columns3, Plus, Search } from "lucide-react";
+import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Plus, Search, Settings } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { useApp } from "../store/app";
+import { bindings } from "../store/shortcuts";
 import { baseName, columnOf, sessionsOf, STATE_NAMES } from "../store/board";
 import { Logo } from "./Sprite";
 
@@ -27,6 +28,7 @@ export function Sidebar() {
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
+  const keys = useApp(useShallow((s) => bindings(s.settings.shortcuts)));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const { open, jumpOldest } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
@@ -42,11 +44,11 @@ export function Sidebar() {
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <button className="btn white" style={{ justifyContent: "space-between", width: "100%" }} onClick={() => useApp.setState({ modal: "new" })}>
           <span className="row"><Plus size={16} />New task</span>
-          <span className="kbd">Ctrl N</span>
+          <span className="kbd">{keys.new_task}</span>
         </button>
         <button className="btn" style={{ justifyContent: "space-between", width: "100%", color: "var(--muted)" }} onClick={() => useApp.setState({ modal: "palette" })}>
           <span className="row"><Search size={16} />Search</span>
-          <span className="kbd">Ctrl K</span>
+          <span className="kbd">{keys.search}</span>
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -58,6 +60,9 @@ export function Sidebar() {
         </button>
         <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
           <Bot size={16} />Bots<span className="n">{bots}</span>
+        </button>
+        <button className={`nav ${view.name === "archive" ? "on" : ""}`} onClick={() => open({ name: "archive" })}>
+          <Archive size={16} />Archived
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -117,7 +122,10 @@ export function Sidebar() {
           <Plus size={16} />Add project
         </button>
       </div>
-      <div style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
+      <button className={`nav ${view.name === "settings" ? "on" : ""}`} style={{ marginTop: "auto", flex: "none" }} onClick={() => open({ name: "settings" })}>
+        <Settings size={16} />Settings
+      </button>
+      <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
         <span className={`dot ${working > 0 ? "working" : "idle"}`} />
         <span className="muted" style={{ fontSize: 13 }}>{working} working now</span>
       </div>

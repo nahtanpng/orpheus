@@ -1,5 +1,5 @@
 // Board rules without React, so they can be tested.
-import type { Agent, AgentState, HubEvent, Message } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, HubEvent, Message } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -49,6 +49,13 @@ export function longestWaiting(agents: Agent[]): Agent | undefined {
 export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);
 }
+
+/** Whether an exited agent can be started again. */
+export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
+
+export const KINDS: [AgentKind, string][] = [["claude", "Claude"], ["codex", "Codex"], ["shell", "Terminal"]];
+
+export const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();
@@ -125,6 +132,29 @@ export function parsePatch(patch: string): Map<string, DiffLine[]> {
   return files;
 }
 
+/** A note on one line of the diff, to send back to the agent. */
+export interface Comment {
+  path: string;
+  /** Line number in the new file, or in the old one for a removed line. */
+  line: number;
+  removed: boolean;
+  /** The line as the diff shows it, with its `+` or `-`. */
+  code: string;
+  text: string;
+}
+
+export const sameLine = (a: Comment, b: Omit<Comment, "text" | "code">) =>
+  a.path === b.path && a.line === b.line && a.removed === b.removed;
+
+/** The message pasted into the agent's terminal. */
+export function formatReview(comments: Comment[]): string {
+  const sorted = [...comments].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+  const notes = sorted.map(
+    (c) => `${c.path}:${c.line}${c.removed ? " (removed line)" : ""}\n> ${c.code}\n${c.text.trim()}`,
+  );
+  return `Review comments on your changes. Please address each one.\n\n${notes.join("\n\n")}`;
+}
+
 export interface Data {
   agents: Record<string, Agent>;
   messages: Message[];
@@ -139,6 +169,8 @@ export function reduce(data: Data, event: HubEvent): Data {
       delete agents[event.id];
       return { ...data, agents };
     }
+    case "settings":
+      return data;
     case "message":
       return data.messages.some((m) => m.id === event.message.id)
         ? data
