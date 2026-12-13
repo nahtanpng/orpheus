@@ -22,7 +22,7 @@ export function ArchiveView() {
     <main className="shell">
       <header className="top">
         <h1>Archived</h1>
-        <span className="meta">{list?.length ? `${list.length} tasks` : ""}</span>
+        <span className="meta">{list?.length ? `${list.length} ${list.length === 1 ? "task" : "tasks"}` : ""}</span>
       </header>
       <div style={{ flex: 1, overflow: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 8 }}>
         {list?.length === 0 && (
