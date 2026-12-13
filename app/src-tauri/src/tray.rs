@@ -2,12 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 
 use orpheus_core::{AgentState, HubEvent};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager};
+
+use crate::commands::Daemon;
 
 const REST: &[u8] = include_bytes!("../icons/tray/rest.png");
 const LIT: &[u8] = include_bytes!("../icons/tray/lit.png");
@@ -39,6 +42,13 @@ fn menu(app: &AppHandle, waiting: &BTreeMap<String, String>) -> tauri::Result<Me
         None::<&str>,
     )?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "quit_all",
+        "Quit and stop agents",
+        true,
+        None::<&str>,
+    )?)?;
     Ok(menu)
 }
 
@@ -50,6 +60,15 @@ fn show(app: &AppHandle) {
     }
 }
 
+fn quit_all(app: &AppHandle) {
+    let daemon = app.state::<Daemon>();
+    daemon.quitting.store(true, Ordering::SeqCst);
+    if let Err(e) = daemon.client.call("shutdown", serde_json::Value::Null) {
+        eprintln!("orpheus: {e:#}");
+    }
+    app.exit(0);
+}
+
 fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
     TrayIconBuilder::new()
         .icon(Image::from_bytes(REST)?)
@@ -57,6 +76,7 @@ fn build(app: &AppHandle) -> tauri::Result<TrayIcon> {
         .menu(&menu(app, &BTreeMap::new())?)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "quit" => app.exit(0),
+            "quit_all" => quit_all(app),
             "show" => show(app),
             other => {
                 if let Some(id) = other.strip_prefix("agent:") {

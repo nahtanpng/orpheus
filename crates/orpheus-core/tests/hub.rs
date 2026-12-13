@@ -6,12 +6,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use orpheus_core::bots::BotSpec;
+use orpheus_core::client::Client;
+use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
 use orpheus_core::merge::{Blocker, Method};
 use orpheus_core::messages::{MessageKind, SendRequest};
 use orpheus_core::question::Answer;
 use orpheus_core::status::HookEvent;
-use orpheus_core::{AgentState, Config, CreateAgent, Hub, worktree};
+use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, worktree};
+use serde_json::json;
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -390,4 +393,79 @@ fn bots_are_created_edited_and_moved_to_trash() {
             .is_some()
     );
     f.hub.shutdown();
+}
+
+#[test]
+fn the_daemon_runs_agents_for_its_clients() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let fake = root.join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\nstty -echo\necho ready\nexec cat\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let config = Config {
+        data_dir: root.join("data"),
+        bots_dir: root.join("bots"),
+        worktrees_dir: root.join("worktrees"),
+        cli_command: vec!["true".into()],
+        programs: Programs {
+            claude: fake.to_string_lossy().into_owned(),
+            codex: "true".into(),
+            shell: "sh".into(),
+        },
+    };
+    let server = std::thread::spawn(move || daemon::serve(config).unwrap());
+    let client = Client::new(&root.join("data"));
+    wait_for("the daemon", || client.call("hello", json!(null)).is_ok());
+
+    let events = client.events().unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    std::thread::spawn(move || events.for_each(|e| sink.lock().unwrap().push(e)));
+
+    let project = root.to_string_lossy().into_owned();
+    let agent = client
+        .call(
+            "create_agent",
+            json!({ "request": { "project": project, "prompt": "Hello" } }),
+        )
+        .unwrap();
+    let id = agent["id"].as_str().unwrap().to_string();
+    wait_for("the agent event", || {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, HubEvent::Agent { agent } if agent.id == id))
+    });
+
+    // Two clients watch the same terminal.
+    let screen = || {
+        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let sink = buffer.clone();
+        let terminal = client
+            .attach(&id, move |d| sink.lock().unwrap().extend(d))
+            .unwrap();
+        (terminal, buffer)
+    };
+    let (first, one) = screen();
+    let (_second, two) = screen();
+    wait_for("the prompt", || contains(&one, "ready"));
+    client
+        .call("pty_input", json!({ "id": id, "data": "typed\r" }))
+        .unwrap();
+    wait_for("the echo", || {
+        contains(&one, "typed") && contains(&two, "typed")
+    });
+
+    // Closing one leaves the other, and the agent keeps running.
+    drop(first);
+    client
+        .call("pty_input", json!({ "id": id, "data": "again\r" }))
+        .unwrap();
+    wait_for("the second echo", || contains(&two, "again"));
+    assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 1);
+    assert!(client.call("nope", json!({})).is_err());
+
+    client.call("shutdown", json!(null)).unwrap();
+    server.join().unwrap();
+    assert!(client.call("hello", json!(null)).is_err());
 }

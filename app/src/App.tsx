@@ -18,8 +18,21 @@ export default function App() {
   useEffect(() => {
     const { apply, refresh, fail, open } = useApp.getState();
     // Listen before loading, so no event gets lost in between.
-    const listening = Promise.all([api.onEvent(apply), api.onTrayOpen((id) => open({ name: "agent", id }))]);
+    const listening = Promise.all([
+      api.onEvent(apply),
+      api.onReset(() => void refresh().catch(fail)),
+      api.onTrayOpen((id) => open({ name: "agent", id })),
+    ]);
     void listening.then(refresh).catch((e) => fail(e, "Orpheus did not load"));
+    void api.daemonOutdated().then((outdated) => {
+      if (outdated) {
+        useApp.getState().toast({
+          text: "Orpheus was updated, but agents are still running on the previous version.",
+          detail: "Use “Quit and stop agents” in the tray when they finish, then open Orpheus again.",
+          error: true,
+        });
+      }
+    });
     return () => void listening.then((stops) => stops.forEach((stop) => stop()));
   }, []);
 

@@ -109,42 +109,48 @@ export type HubEvent =
   | { type: "removed"; id: string }
   | { type: "message"; message: Message };
 
+/** Calls a method of the daemon. */
+const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<T>("rpc", { method, params });
+
 export const api = {
-  projects: () => invoke<string[]>("list_projects"),
-  addProject: (path: string) => invoke<string>("add_project", { path }),
-  agents: () => invoke<Agent[]>("list_agents"),
-  createAgent: (request: CreateAgent) => invoke<Agent>("create_agent", { request }),
-  kill: (id: string) => invoke<void>("kill_agent", { id }),
+  projects: () => rpc<string[]>("list_projects"),
+  addProject: (path: string) => rpc<string>("add_project", { path }),
+  agents: () => rpc<Agent[]>("list_agents"),
+  createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),
+  kill: (id: string) => rpc<void>("kill_agent", { id }),
   archive: (id: string, removeWorktree: boolean, force = false) =>
-    invoke<void>("archive_agent", { id, removeWorktree, force }),
-  unarchive: (id: string) => invoke<void>("unarchive_agent", { id }),
-  uncommitted: (id: string) => invoke<string[]>("uncommitted", { id }),
-  answer: (id: string, answer: Answer) => invoke<void>("answer", { id, answer }),
-  instruct: (id: string, message: string) => invoke<void>("instruct", { id, message }),
-  pause: (id: string) => invoke<void>("pause", { id }),
-  mergePlan: (id: string) => invoke<MergePlan>("merge_plan", { id }),
+    rpc<void>("archive_agent", { id, remove_worktree: removeWorktree, force }),
+  unarchive: (id: string) => rpc<void>("unarchive_agent", { id }),
+  uncommitted: (id: string) => rpc<string[]>("uncommitted", { id }),
+  answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
+  instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
+  pause: (id: string) => rpc<void>("pause", { id }),
+  mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),
   merge: (id: string, pr: number | null, head: string, method: MergeMethod) =>
-    invoke<void>("merge", { id, pr, head, method }),
-  saveBot: (spec: BotSpec, create: boolean) => invoke<void>("save_bot", { spec, create }),
+    rpc<void>("merge", { id, pr, head, method }),
+  saveBot: (spec: BotSpec, create: boolean) => rpc<void>("save_bot", { spec, create }),
   saveBotDoc: (name: string, file: "SOUL.md" | "MEMORY.md", content: string) =>
-    invoke<void>("save_bot_doc", { name, file, content }),
-  removeBot: (name: string) => invoke<void>("remove_bot", { name }),
+    rpc<void>("save_bot_doc", { name, file, content }),
+  removeBot: (name: string) => rpc<void>("remove_bot", { name }),
   onTrayOpen: (handler: (id: string) => void) =>
     listen<string>("tray://open", (e) => handler(e.payload)),
-  markSeen: (id: string) => invoke<void>("mark_seen", { id }),
+  markSeen: (id: string) => rpc<void>("mark_seen", { id }),
+  /** Resolves to the handle to detach with. */
   attach: (id: string, onData: (data: Uint8Array) => void) => {
     const output = new Channel<ArrayBuffer | number[]>();
     output.onmessage = (data) => onData(new Uint8Array(data));
-    return invoke<void>("pty_attach", { id, output });
+    return invoke<number>("pty_attach", { id, output });
   },
-  detach: (id: string) => invoke<void>("pty_detach", { id }),
+  detach: (terminal: number) => invoke<void>("pty_detach", { terminal }),
   input: (id: string, data: string) => invoke<void>("pty_input", { id, data }),
-  resize: (id: string, cols: number, rows: number) =>
-    invoke<void>("pty_resize", { id, cols, rows }),
-  diffStats: (id: string) => invoke<FileStat[]>("diff_stats", { id }),
-  diffPatch: (id: string) => invoke<string>("diff_patch", { id }),
-  bots: () => invoke<Bot[]>("list_bots"),
-  messages: () => invoke<Message[]>("list_messages"),
+  resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
+  diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
+  diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
+  bots: () => rpc<Bot[]>("list_bots"),
+  messages: () => rpc<Message[]>("list_messages"),
   onEvent: (handler: (event: HubEvent) => void) =>
     listen<HubEvent>("hub://event", (e) => handler(e.payload)),
+  /** The daemon was restarted: everything has to be loaded again. */
+  onReset: (handler: () => void) => listen("hub://reset", () => handler()),
+  daemonOutdated: () => invoke<boolean>("daemon_outdated"),
 };

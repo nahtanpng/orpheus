@@ -37,7 +37,7 @@ pub struct Config {
     pub programs: Programs,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HubEvent {
     Agent { agent: Box<Agent> },
@@ -193,6 +193,16 @@ impl Hub {
             .with_context(|| format!("agent {id} does not exist"))
     }
 
+    /// Agents whose process is still alive.
+    pub fn running(&self) -> usize {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .agents
+            .values()
+            .filter(|a| a.state != AgentState::Exited)
+            .count()
+    }
+
     pub fn bots(&self) -> Vec<Bot> {
         bots::list(&self.config.bots_dir)
     }
@@ -220,8 +230,7 @@ impl Hub {
     // ----- lifecycle -----
 
     pub fn create_agent(self: &Arc<Self>, req: CreateAgent) -> Result<Agent> {
-        let live = self.inner.lock().unwrap().live.len();
-        if live >= MAX_LIVE_AGENTS {
+        if self.running() >= MAX_LIVE_AGENTS {
             bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
         }
         let project = self.add_project(&req.project)?;
@@ -461,14 +470,13 @@ impl Hub {
             .ok_or_else(|| anyhow!("the agent is not running"))
     }
 
-    pub fn attach(&self, id: &str, sink: Sink) -> Result<()> {
-        self.pty(id)?.attach(sink);
-        Ok(())
+    pub fn attach(&self, id: &str, sink: Sink) -> Result<u64> {
+        Ok(self.pty(id)?.attach(sink))
     }
 
-    pub fn detach(&self, id: &str) {
+    pub fn detach(&self, id: &str, sink: u64) {
         if let Ok(pty) = self.pty(id) {
-            pty.detach();
+            pty.detach(sink);
         }
     }
 

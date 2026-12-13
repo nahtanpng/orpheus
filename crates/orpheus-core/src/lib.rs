@@ -2,6 +2,8 @@
 
 pub mod agent;
 pub mod bots;
+pub mod client;
+pub mod daemon;
 pub mod git_diff;
 pub mod hooks_server;
 pub mod hub;
@@ -10,6 +12,7 @@ pub mod merge;
 pub mod messages;
 pub mod pty;
 pub mod question;
+pub mod rpc;
 pub mod status;
 pub mod store;
 pub mod worktree;
