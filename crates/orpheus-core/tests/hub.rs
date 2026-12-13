@@ -540,3 +540,27 @@ fn settings_are_saved_and_used_by_new_agents() {
     assert!(Path::new(a.worktree.as_deref().unwrap()).starts_with(root.join("elsewhere")));
     f.hub.shutdown();
 }
+
+#[test]
+fn the_requested_model_wins_and_reaches_the_agent() {
+    let f = fixture();
+    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            bot: Some("dev".into()),
+            prompt: "Fix the login".into(),
+            model: Some("opus".into()),
+            effort: Some("high".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(a.model.as_deref(), Some("opus"));
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the arguments", || {
+        contains(&screen, "--model=opus") && contains(&screen, "--effort=high")
+    });
+    f.hub.shutdown();
+}

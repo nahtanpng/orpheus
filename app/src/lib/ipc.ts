@@ -104,6 +104,8 @@ export interface CreateAgent {
   project: string;
   kind?: AgentKind;
   bot?: string;
+  model?: string;
+  effort?: string;
   prompt: string;
   worktree: boolean;
   branch?: string;

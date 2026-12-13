@@ -5,7 +5,7 @@ import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
 import { type AgentKind, api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, KINDS, slugify } from "../store/board";
+import { baseName, EFFORTS, KINDS, slugify } from "../store/board";
 
 /** The text survives if the dialog closes or creation fails. */
 let draft = "";
@@ -17,12 +17,28 @@ export function NewTask() {
   const [project, setProject] = useState(filter ?? projects[projects.length - 1] ?? "");
   const [who, setWho] = useState<string>(() => useApp.getState().settings.default_agent);
   const [worktree, setWorktree] = useState(true);
+  // Empty means "no choice": the bot's or the settings' value applies.
+  const [model, setModel] = useState("");
+  const [effort, setEffort] = useState("");
+  const settings = useApp((s) => s.settings);
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const close = () => useApp.setState({ modal: null });
   const bot = who.startsWith("bot:") ? who.slice(4) : undefined;
   const shell = who === "shell";
+  const chosenBot = bots.find((b) => b.name === bot);
+  const kind = chosenBot?.agent ?? (who as AgentKind);
+  const family = kind === "codex" ? "codex" : "claude";
+  const fallback = chosenBot?.model ?? settings[family].model;
+  const fallbackEffort = chosenBot?.effort ?? settings[family].effort;
+
+  const choose = (next: string) => {
+    const b = bots.find((b) => `bot:${b.name}` === next);
+    setWho(next);
+    setModel(b?.model ?? "");
+    setEffort(b?.effort ?? "");
+  };
   const title = prompt.trim().split("\n")[0];
 
   const create = async () => {
@@ -34,6 +50,8 @@ export function NewTask() {
         project,
         bot,
         kind: bot ? undefined : (who as AgentKind),
+        model: shell ? undefined : model,
+        effort: shell ? undefined : effort,
         prompt: shell ? "" : prompt,
         worktree,
       });
@@ -86,14 +104,41 @@ export function NewTask() {
         </Row>
         <Row label="Run by">
           {KINDS.map(([kind, label]) => (
-            <button key={kind} className={`opt ${who === kind ? "on" : ""}`} aria-pressed={who === kind} onClick={() => setWho(kind)}>{label}</button>
+            <button key={kind} className={`opt ${who === kind ? "on" : ""}`} aria-pressed={who === kind} onClick={() => choose(kind)}>{label}</button>
           ))}
           {bots.map((b) => (
-            <button key={b.name} className={`opt ${bot === b.name ? "on" : ""}`} aria-pressed={bot === b.name} onClick={() => setWho(`bot:${b.name}`)}>
+            <button key={b.name} className={`opt ${bot === b.name ? "on" : ""}`} aria-pressed={bot === b.name} onClick={() => choose(`bot:${b.name}`)}>
               <Avatar bot={b.name} size={16} />{b.name}
             </button>
           ))}
         </Row>
+        {!shell && (
+          <>
+            <Row label="Model">
+              {family === "claude" &&
+                ["", "opus", "sonnet", "haiku"].map((m) => (
+                  <button key={m} className={`opt ${model === m ? "on" : ""}`} aria-pressed={model === m} onClick={() => setModel(m)}>
+                    {m || (fallback ? `default (${fallback})` : "default")}
+                  </button>
+                ))}
+              <input
+                aria-label="Model name"
+                className="field mono"
+                style={{ height: 32, width: 220 }}
+                placeholder={family === "claude" ? "other model…" : fallback ? `default (${fallback})` : "default model"}
+                value={family === "claude" && ["opus", "sonnet", "haiku"].includes(model) ? "" : model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+            </Row>
+            <Row label="Effort">
+              {["", ...EFFORTS[family]].map((v) => (
+                <button key={v} className={`opt ${effort === v ? "on" : ""}`} aria-pressed={effort === v} onClick={() => setEffort(v)}>
+                  {v || (fallbackEffort ? `default (${fallbackEffort})` : "default")}
+                </button>
+              ))}
+            </Row>
+          </>
+        )}
         <Row label="Isolation">
           <button className={`opt ${worktree ? "on" : ""}`} role="switch" aria-checked={worktree} onClick={() => setWorktree(!worktree)}>
             <span className="sw" aria-hidden />Separate worktree

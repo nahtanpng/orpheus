@@ -56,6 +56,11 @@ pub struct CreateAgent {
     pub bot: Option<String>,
     #[serde(default)]
     pub prompt: String,
+    /// Over the bot's and the settings' choice.
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
     #[serde(default)]
     pub worktree: bool,
     #[serde(default)]
@@ -323,13 +328,11 @@ impl Hub {
             created_at: now_ms(),
             base_branch,
             question: None,
-            model: bot
-                .as_ref()
-                .and_then(|b| b.model.clone())
+            model: chosen(req.model)
+                .or_else(|| bot.as_ref().and_then(|b| b.model.clone()))
                 .or(defaults.model),
-            effort: bot
-                .as_ref()
-                .and_then(|b| b.effort.clone())
+            effort: chosen(req.effort)
+                .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
         };
 
@@ -1123,6 +1126,13 @@ fn paste(pty: Arc<Pty>, text: String, bracketed: bool) {
             let _ = pty.write(b"\r");
         }
     });
+}
+
+/// A request field left blank means "no choice".
+fn chosen(value: Option<String>) -> Option<String> {
+    value
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn is_free(state: AgentState) -> bool {
