@@ -109,6 +109,7 @@ export interface CreateAgent {
   prompt: string;
   worktree: boolean;
   branch?: string;
+  base_branch?: string;
 }
 
 export interface AgentDefaults {
@@ -137,6 +138,7 @@ const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<
 export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
+  branches: (project: string) => rpc<{ all: string[]; current: string | null }>("list_branches", { project }),
   agents: () => rpc<Agent[]>("list_agents"),
   createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),
   kill: (id: string) => rpc<void>("kill_agent", { id }),

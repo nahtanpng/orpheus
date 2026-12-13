@@ -65,9 +65,19 @@ pub struct CreateAgent {
     pub worktree: bool,
     #[serde(default)]
     pub branch: Option<String>,
+    /// Branch the worktree starts from and merges back into; the current one
+    /// by default.
+    #[serde(default)]
+    pub base_branch: Option<String>,
     /// Working directory when there is no new worktree (default: the project).
     #[serde(default)]
     pub cwd: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Branches {
+    pub all: Vec<String>,
+    pub current: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -220,6 +230,15 @@ impl Hub {
             .count()
     }
 
+    /// Local branches of a project and the one checked out. Empty outside git.
+    pub fn branches(&self, project: &str) -> Branches {
+        let dir = Path::new(project);
+        Branches {
+            all: worktree::branches(dir).unwrap_or_default(),
+            current: worktree::current_branch(dir),
+        }
+    }
+
     pub fn bots(&self) -> Vec<Bot> {
         bots::list(&self.config.bots_dir)
     }
@@ -287,12 +306,25 @@ impl Hub {
         let mut branch = None;
         let mut base_branch = None;
         if req.worktree {
-            base_branch = worktree::current_branch(Path::new(&project));
+            let start = match chosen(req.base_branch) {
+                Some(b) => {
+                    if !worktree::branches(Path::new(&project))?.contains(&b) {
+                        bail!("there is no local branch named {b}");
+                    }
+                    let start = format!("refs/heads/{b}");
+                    base_branch = Some(b);
+                    start
+                }
+                None => {
+                    base_branch = worktree::current_branch(Path::new(&project));
+                    "HEAD".into()
+                }
+            };
             let wanted = match &req.branch {
                 Some(b) if !b.is_empty() => b.clone(),
                 _ => worktree::slug(&title),
             };
-            let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted)?;
+            let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
             cwd = dir.to_string_lossy().into_owned();
             tree = Some(cwd.clone());
             branch = Some(name);

@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
@@ -18,12 +18,23 @@ export function NewTask() {
   const [who, setWho] = useState<string>(() => useApp.getState().settings.default_agent);
   const [worktree, setWorktree] = useState(true);
   // Empty means "no choice": the bot's or the settings' value applies.
+  const [branches, setBranches] = useState<{ all: string[]; current: string | null }>({ all: [], current: null });
+  const [base, setBase] = useState("");
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const settings = useApp((s) => s.settings);
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    setBase("");
+    setBranches({ all: [], current: null });
+    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [project]);
   const close = () => useApp.setState({ modal: null });
   const bot = who.startsWith("bot:") ? who.slice(4) : undefined;
   const shell = who === "shell";
@@ -54,6 +65,7 @@ export function NewTask() {
         effort: shell ? undefined : effort,
         prompt: shell ? "" : prompt,
         worktree,
+        base_branch: worktree ? base || undefined : undefined,
       });
       draft = "";
       const { apply, open, toast } = useApp.getState();
@@ -143,6 +155,17 @@ export function NewTask() {
           <button className={`opt ${worktree ? "on" : ""}`} role="switch" aria-checked={worktree} onClick={() => setWorktree(!worktree)}>
             <span className="sw" aria-hidden />Separate worktree
           </button>
+          {worktree && branches.all.length > 0 && (
+            <label className="row meta" style={{ gap: 6 }}>
+              from
+              <select aria-label="Base branch" className="field mono" style={{ height: 32, maxWidth: 200 }} value={base} onChange={(e) => setBase(e.target.value)}>
+                <option value="">{branches.current ?? "current commit"}</option>
+                {branches.all.filter((b) => b !== branches.current).map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="meta ell">{worktree ? `branch ${slugify(title || (shell ? "terminal" : ""))}` : "runs directly on the current branch"}</span>
         </Row>
       </div>

@@ -564,3 +564,36 @@ fn the_requested_model_wins_and_reaches_the_agent() {
     });
     f.hub.shutdown();
 }
+
+#[test]
+fn a_worktree_can_start_from_another_branch() {
+    let f = fixture();
+    worktree::git(&f.repo, &["checkout", "-q", "-b", "release"]).unwrap();
+    commit(&f.repo, "release.txt", "r\n");
+    worktree::git(&f.repo, &["checkout", "-q", "main"]).unwrap();
+    assert!(
+        f.hub
+            .branches(&f.repo.to_string_lossy())
+            .all
+            .contains(&"release".to_string())
+    );
+
+    let create = |base: &str| {
+        f.hub.create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "Patch it".into(),
+            worktree: true,
+            base_branch: Some(base.into()),
+            ..Default::default()
+        })
+    };
+    assert!(create("--force").is_err());
+    let a = create("release").unwrap();
+    assert_eq!(a.base_branch.as_deref(), Some("release"));
+    assert!(
+        Path::new(a.worktree.as_deref().unwrap())
+            .join("release.txt")
+            .exists()
+    );
+    f.hub.shutdown();
+}

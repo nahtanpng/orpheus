@@ -85,8 +85,23 @@ fn branch_exists(repo: &Path, branch: &str) -> bool {
     .is_ok()
 }
 
-/// Creates a worktree on a new branch. If the name exists, it gets a number.
-pub fn create(repo: &Path, root: &Path, wanted: &str) -> Result<(PathBuf, String)> {
+/// Local branches, the most recently committed first.
+pub fn branches(repo: &Path) -> Result<Vec<String>> {
+    let out = git(
+        repo,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname:lstrip=2)",
+            "refs/heads",
+        ],
+    )?;
+    Ok(out.lines().map(String::from).collect())
+}
+
+/// Creates a worktree on a new branch starting at `start`. If the name exists,
+/// it gets a number.
+pub fn create(repo: &Path, root: &Path, wanted: &str, start: &str) -> Result<(PathBuf, String)> {
     if wanted.starts_with('-') || git(repo, &["check-ref-format", "--branch", wanted]).is_err() {
         bail!("invalid branch name: {wanted}");
     }
@@ -103,7 +118,7 @@ pub fn create(repo: &Path, root: &Path, wanted: &str) -> Result<(PathBuf, String
     let dir = dir_for(&branch);
     std::fs::create_dir_all(dir.parent().context("worktree has no parent directory")?)?;
     let dir_str = dir.to_str().context("worktree path is not UTF-8")?;
-    git(repo, &["worktree", "add", "-b", &branch, dir_str, "HEAD"])?;
+    git(repo, &["worktree", "add", "-b", &branch, dir_str, start])?;
     Ok((dir, branch))
 }
 
