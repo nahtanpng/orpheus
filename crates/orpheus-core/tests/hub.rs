@@ -115,6 +115,8 @@ fn new_dev(f: &Fixture, tree: bool) -> orpheus_core::Agent {
 #[test]
 fn worktree_and_diff() {
     let f = fixture();
+    // A user setting that renames the prefixes the interface relies on.
+    worktree::git(&f.repo, &["config", "diff.mnemonicPrefix", "true"]).unwrap();
     let a = new_dev(&f, true);
     assert_eq!(a.branch.as_deref(), Some("fix-the-login"));
     let tree = Path::new(a.worktree.as_deref().unwrap());
@@ -125,6 +127,8 @@ fn worktree_and_diff() {
     let files = f.hub.diff_stats(&a.id).unwrap();
     assert_eq!(files.iter().map(|s| s.added).sum::<u32>(), 3);
     assert_eq!(files.iter().map(|s| s.removed).sum::<u32>(), 1);
+    let patch = f.hub.diff_patch(&a.id).unwrap();
+    assert!(patch.contains("diff --git a/a.txt b/a.txt"), "{patch}");
 
     // With uncommitted changes the worktree is not removed.
     assert!(f.hub.archive_agent(&a.id, true, false).is_err());
