@@ -41,6 +41,34 @@ export function groupByColumn(agents: Agent[]): Record<ColumnId, Agent[]> {
   return out;
 }
 
+/** Order in which a runner holds back its race. */
+const BEHIND: ColumnId[] = ["turn", "working", "done", "idle"];
+
+export const runnersOf = (agents: Agent[], race: string) =>
+  agents.filter((a) => a.race === race).sort((a, b) => (a.branch ?? "").localeCompare(b.branch ?? ""));
+
+/** The board's cards. The runners of a race share one, in the column of the one furthest behind. */
+export function cardsByColumn(agents: Agent[]): Record<ColumnId, Agent[][]> {
+  const groups = new Map<string, Agent[]>();
+  for (const a of agents) {
+    const key = a.race ?? a.id;
+    groups.set(key, [...(groups.get(key) ?? []), a]);
+  }
+  const out: Record<ColumnId, Agent[][]> = { turn: [], working: [], done: [], idle: [] };
+  for (const group of groups.values()) {
+    const column = BEHIND.find((c) => group.some((a) => columnOf(a.state) === c))!;
+    out[column].push(group.length > 1 ? runnersOf(group, group[0].race!) : group);
+  }
+  for (const column of BEHIND) {
+    const since = (group: Agent[]) => {
+      const times = group.filter((a) => columnOf(a.state) === column).map((a) => a.state_since);
+      return column === "turn" ? Math.min(...times) : Math.max(...times);
+    };
+    out[column].sort((a, b) => (column === "turn" ? since(a) - since(b) : since(b) - since(a)));
+  }
+  return out;
+}
+
 export function longestWaiting(agents: Agent[]): Agent | undefined {
   return groupByColumn(agents).turn[0];
 }

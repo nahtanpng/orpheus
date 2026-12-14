@@ -23,6 +23,7 @@ const CHIP = {
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" | "diff" }) {
   const agent = useApp((s) => s.agents[id]);
   const messages = useApp(useShallow((s) => s.messages.filter((m) => m.from_agent === id || m.to_agent === id)));
+  const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
   const { open, fail, toast } = useApp.getState();
   const [tab, setTab] = useState<"term" | "diff" | "info">(initialTab ?? "term");
   const [reply, setReply] = useState("");
@@ -79,6 +80,9 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
           <span className={`dot ${column}`} />
           {exited ? `Exited (code ${agent.exit_code ?? "?"})` : `${STATE_NAMES[column]} · ${column === "turn" && time !== "now" ? `${time} ago` : time}`}
         </span>
+        {agent.race && rivals > 0 && (
+          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>Compare {rivals + 1} runners</button>
+        )}
         {column === "working" && !shell && (
           <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />Pause</button>
         )}
@@ -101,7 +105,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
             </div>
           )}
           {tab === "diff" && (column === "done" || column === "idle") && agent.worktree && (agent.added > 0 || agent.removed > 0) && (
-            <div className="banner" style={{ background: "var(--done-soft)" }}>
+            <div className="banner" style={{ background: "var(--done-soft)", flexWrap: "wrap", rowGap: 8 }}>
               <span className="dot done" />
               <strong style={{ fontWeight: 600 }}>Ready for review.</strong>
               <span style={{ marginLeft: "auto" }} />
@@ -202,8 +206,8 @@ function Ended({ agent }: { agent: Agent }) {
       .catch((e) => fail(e, "Could not archive"));
 
   return (
-    <div className="composer" style={{ flexDirection: "row", alignItems: "center" }}>
-      <div style={{ marginRight: "auto", fontSize: 13 }}>
+    <div className="composer" style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+      <div style={{ marginRight: "auto", fontSize: 13, flex: "1 1 220px" }}>
         <span className="muted">The process has ended. The branch and files stay on disk.</span>{" "}
         {dirty.length > 0 && <span className="err">{dirty.length} uncommitted files.</span>}
       </div>

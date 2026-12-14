@@ -144,6 +144,7 @@ mod tests {
             spend: Default::default(),
             total: Default::default(),
             saving: false,
+            race: None,
         }
     }
 

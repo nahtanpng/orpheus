@@ -30,6 +30,8 @@ export interface Agent {
   transcript_path: string | null;
   total: Sum;
   saving: boolean;
+  /** Shared by the agents competing on the same task. */
+  race: string | null;
 }
 
 export interface Tokens {
@@ -165,6 +167,21 @@ export interface CreateAgent {
   saving?: boolean;
 }
 
+export interface Runner {
+  kind?: AgentKind;
+  bot?: string;
+  model?: string;
+  effort?: string;
+}
+
+export interface RaceRequest {
+  project: string;
+  prompt: string;
+  base_branch?: string;
+  saving?: boolean;
+  runners: Runner[];
+}
+
 export interface AgentDefaults {
   model: string | null;
   effort: string | null;
@@ -205,6 +222,9 @@ export const api = {
   branches: (project: string) => rpc<{ all: string[]; current: string | null }>("list_branches", { project }),
   agents: () => rpc<Agent[]>("list_agents"),
   createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),
+  createRace: (request: RaceRequest) => rpc<Agent[]>("create_race", { request }),
+  /** Keeps this runner and discards the others of its race. */
+  pickRace: (id: string) => rpc<void>("pick_race", { id }),
   kill: (id: string) => rpc<void>("kill_agent", { id }),
   archive: (id: string, removeWorktree: boolean, force = false) =>
     rpc<void>("archive_agent", { id, remove_worktree: removeWorktree, force }),

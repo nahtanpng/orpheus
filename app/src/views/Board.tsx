@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AgentCard } from "../components/AgentCard";
+import { RaceCard } from "../components/RaceCard";
 import { Filo } from "../components/Sprite";
 import { Dot } from "../components/ui";
 import { useApp } from "../store/app";
-import { baseName, COLUMNS, groupByColumn } from "../store/board";
+import { baseName, cardsByColumn, COLUMNS, groupByColumn } from "../store/board";
 import { bindings } from "../store/shortcuts";
 
 export function Board() {
@@ -20,9 +21,10 @@ export function Board() {
 
   const all = Object.values(agents);
   const shown = all.filter((a) => !filter || a.project === filter);
-  const columns = groupByColumn(shown);
+  const columns = cardsByColumn(shown);
+  const waiting = groupByColumn(shown).turn.length;
   const summary = all.length
-    ? `${shown.length} ${shown.length === 1 ? "agent" : "agents"} · ${columns.turn.length} waiting for you`
+    ? `${shown.length} ${shown.length === 1 ? "agent" : "agents"} · ${waiting} waiting for you`
     : "no agents yet";
 
   return (
@@ -38,7 +40,7 @@ export function Board() {
           </button>
         )}
         <span style={{ marginLeft: "auto" }} />
-        {columns.turn.length > 0 && (
+        {waiting > 0 && (
           <button className="btn turn" onClick={jumpOldest}>
             Answer the oldest<span className="kbd">{keys.jump}</span>
           </button>
@@ -52,9 +54,13 @@ export function Board() {
               <span className={`ct-${col.id}`}>{col.title}</span>
               <span className="n">{columns[col.id].length}</span>
             </div>
-            {columns[col.id].map((a) => (
-              <AgentCard key={a.id} agent={a} now={now} />
-            ))}
+            {columns[col.id].map((group) =>
+              group.length > 1 ? (
+                <RaceCard key={group[0].race} runners={group} column={col.id} now={now} />
+              ) : (
+                <AgentCard key={group[0].id} agent={group[0]} now={now} />
+              ),
+            )}
             {columns[col.id].length === 0 && (
               <div className="empty">
                 {all.length === 0 && col.id === "working" ? (

@@ -26,6 +26,8 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "list_branches" => reply(hub.branches(&arg::<String>(p, "project")?)),
         "list_agents" => reply(hub.agents()),
         "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
+        "create_race" => reply(hub.create_race(arg(p, "request")?)?),
+        "pick_race" => reply(hub.pick_race(&id()?)?),
         "kill_agent" => {
             hub.kill_agent(&id()?);
             reply(())

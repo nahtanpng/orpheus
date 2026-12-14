@@ -27,7 +27,7 @@ Estimated effort: **S** small, **M** medium, **L** large. Phases are listed in p
   - lower limit on messages between bots;
   - lower limit on concurrent agents;
   - shorter answers, requested in the system prompt.
-- [ ] Races: the same task on several agents, then pick the best diff (M).
+- [x] Races: the same task on several agents, then pick the best diff (M).
 - [ ] Orchestrator mode: one bot splits the work and coordinates the others (L).
 
 Races and orchestrator mode spend more tokens and should respect token saving mode.
