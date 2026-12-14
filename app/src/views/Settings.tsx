@@ -1,6 +1,6 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Settings } from "../lib/ipc";
+import { api, type Price, type Settings } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { EFFORTS, KINDS } from "../store/board";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
@@ -32,6 +32,9 @@ export function SettingsView() {
             {(["claude", "codex"] as const).map((kind) => (
               <AgentRows key={kind} kind={kind} settings={settings} save={save} />
             ))}
+          </Section>
+          <Section title="Prices" hint="USD per million tokens, to estimate spend. Yours replace the built-in list prices. A model name ending in +long applies to very long prompts.">
+            <Prices custom={settings.prices} save={save} />
           </Section>
           <Section title="Notifications" hint="Shown while Orpheus is open.">
             <Row label="Notify me">
@@ -70,6 +73,62 @@ export function SettingsView() {
 }
 
 type Save = (change: Partial<Settings>) => Promise<unknown>;
+
+const PRICE_FIELDS: [keyof Price, string][] = [["input", "Input"], ["output", "Output"], ["cache_read", "Cache read"], ["cache_write", "Cache write"]];
+const EMPTY = { model: "", input: "", output: "", cache_read: "", cache_write: "" };
+
+function Prices({ custom, save }: { custom: Settings["prices"]; save: Save }) {
+  const [builtIn, setBuiltIn] = useState<Settings["prices"]>({});
+  const [draft, setDraft] = useState(EMPTY);
+  useEffect(() => void api.priceTable().then(setBuiltIn).catch(() => {}), []);
+
+  // Picking a known model starts from its list price.
+  const choose = (model: string) => {
+    const known = custom[model] ?? builtIn[model];
+    setDraft(
+      known
+        ? { model, input: String(known.input), output: String(known.output), cache_read: String(known.cache_read), cache_write: String(known.cache_write) }
+        : { ...draft, model },
+    );
+  };
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const model = draft.model.trim();
+    if (!model || draft.input === "" || draft.output === "") return;
+    const price = { input: Number(draft.input), output: Number(draft.output), cache_read: Number(draft.cache_read), cache_write: Number(draft.cache_write) };
+    void save({ prices: { ...custom, [model]: price } }).then(() => setDraft(EMPTY));
+  };
+
+  return (
+    <>
+      {Object.entries(custom).map(([model, price]) => (
+        <Row key={model} label={model} wide>
+          <span className="meta">{PRICE_FIELDS.map(([f, name]) => `${name.toLowerCase()} $${price[f]}`).join(" · ")}</span>
+          <button
+            className="btn sm ghost"
+            onClick={() => {
+              const rest = { ...custom };
+              delete rest[model];
+              void save({ prices: rest });
+            }}
+          >
+            Remove
+          </button>
+        </Row>
+      ))}
+      <form className="row" style={{ flexWrap: "wrap", gap: 6 }} onSubmit={add}>
+        <input aria-label="Model" className="field mono" style={{ width: 220 }} list="price-models" placeholder="model" value={draft.model} onChange={(e) => choose(e.target.value)} />
+        <datalist id="price-models">
+          {Object.keys(builtIn).map((m) => <option key={m} value={m} />)}
+        </datalist>
+        {PRICE_FIELDS.map(([field, name]) => (
+          <input key={field} aria-label={name} placeholder={name} className="field mono" style={{ width: 128 }} type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
+        ))}
+        <button className="btn sm">Set price</button>
+      </form>
+    </>
+  );
+}
 
 function AgentRows({ kind, settings, save }: { kind: "claude" | "codex"; settings: Settings; save: Save }) {
   const current = settings[kind];

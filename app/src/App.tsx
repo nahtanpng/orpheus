@@ -11,6 +11,7 @@ import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
 import { Palette } from "./views/Palette";
 import { SettingsView } from "./views/Settings";
+import { SpendView } from "./views/Spend";
 import { Welcome } from "./views/Welcome";
 
 export default function App() {
@@ -74,6 +75,7 @@ export default function App() {
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
           {view.name === "archive" && <ArchiveView />}
+          {view.name === "spend" && <SpendView />}
           {view.name === "settings" && <SettingsView />}
         </>
       )}

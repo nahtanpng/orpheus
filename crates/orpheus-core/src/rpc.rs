@@ -72,6 +72,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "diff_stats" => reply(hub.diff_stats(&id()?)?),
         "diff_patch" => reply(hub.diff_patch(&id()?)?),
         "ai_info" => reply(hub.ai_info(&id()?)?),
+        "spend_report" => {
+            let since: Option<String> = arg(p, "since")?;
+            reply(hub.spend_report(since.as_deref())?)
+        }
+        "price_table" => reply(crate::prices::built_in()),
         "list_bots" => reply(hub.bots()),
         "list_messages" => reply(hub.messages()?),
         _ => bail!("unknown method: {method}"),

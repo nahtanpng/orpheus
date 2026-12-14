@@ -11,7 +11,7 @@ import { Terminal } from "../components/Terminal";
 import { CloseButton, Dialog, Thread } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, canResume, columnOf, elapsed, STATE_NAMES } from "../store/board";
+import { baseName, breakdown, canResume, columnOf, compact, elapsed, estimate, STATE_NAMES, totalTokens } from "../store/board";
 
 const CHIP = {
   turn: { background: "var(--turn-soft)", color: "var(--turn)" },
@@ -153,6 +153,10 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
               <>
                 <span className="muted">Subagents</span>
                 <span>{agent.subagents ? `${agent.subagents} running` : "none"}</span>
+                <span className="muted">Spend</span>
+                <span title={breakdown(agent.total.tokens)}>
+                  {totalTokens(agent.total.tokens) ? `${compact(totalTokens(agent.total.tokens))} tokens · ${estimate(agent.total)} est.` : "—"}
+                </span>
               </>
             )}
             <span className="muted">Started</span>

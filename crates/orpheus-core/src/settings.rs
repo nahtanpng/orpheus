@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentKind;
+use crate::prices::Price;
 
 const FILE: &str = "settings.json";
 
@@ -45,6 +46,8 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Where new worktrees are created, instead of `~/.orpheus/worktrees`.
     pub worktrees_dir: Option<String>,
+    /// Model to price, over the built-in list.
+    pub prices: BTreeMap<String, Price>,
 }
 
 impl Default for Settings {
@@ -56,6 +59,7 @@ impl Default for Settings {
             notifications: Notifications::default(),
             shortcuts: BTreeMap::new(),
             worktrees_dir: None,
+            prices: BTreeMap::new(),
         }
     }
 }
@@ -102,6 +106,13 @@ impl Settings {
             );
             std::fs::create_dir_all(dir).with_context(|| format!("creating {dir}"))?;
         }
+        ensure!(
+            self.prices
+                .values()
+                .flat_map(|p| [p.input, p.output, p.cache_read, p.cache_write])
+                .all(|v| v.is_finite() && v >= 0.0),
+            "prices can't be negative"
+        );
         std::fs::write(data_dir.join(FILE), serde_json::to_vec_pretty(&self)?)
             .context("saving the settings")?;
         Ok(self)

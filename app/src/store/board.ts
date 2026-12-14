@@ -1,5 +1,5 @@
 // Board rules without React, so they can be tested.
-import type { Agent, AgentKind, AgentState, HubEvent, Message } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, HubEvent, Message, Sum, Tokens } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -73,6 +73,32 @@ export function elapsed(since: number, now: number): string {
   if (m < 60) return `${m}min`;
   if (m < 1440) return `${Math.floor(m / 60)}h`;
   return `${Math.floor(m / 1440)}d`;
+}
+
+export const money = (usd: number) => (usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`);
+
+/** The estimate of a sum, saying when a model without a price was left out. */
+export const estimate = (s: Sum) => (!s.unpriced ? money(s.usd) : s.usd > 0 ? `${money(s.usd)} + unpriced` : "no price");
+
+export const totalTokens = (t: Tokens) => t.input + t.output + t.cache_read + t.cache_write + t.cache_write_1h;
+
+export const compact = (n: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+export const breakdown = (t: Tokens) =>
+  [
+    `input ${compact(t.input)}`,
+    `output ${compact(t.output)}`,
+    `cache read ${compact(t.cache_read)}`,
+    `cache write ${compact(t.cache_write + t.cache_write_1h)}`,
+  ].join(" · ");
+
+export type Period = "today" | "7d" | "30d" | "all";
+
+/** First UTC hour of a period that starts at local midnight. */
+export function periodStart(period: Period, now: Date): string | null {
+  if (period === "all") return null;
+  const back = { today: 0, "7d": 6, "30d": 29 }[period];
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).toISOString().slice(0, 13);
 }
 
 export const baseName = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
