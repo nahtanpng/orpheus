@@ -17,6 +17,7 @@ use crate::messages::{Message, MessageKind, SendRequest, sanitize};
 use crate::pty::{Pty, Sink, Spawn};
 use crate::question::{self, Answer, Question, QuestionKind};
 use crate::settings::Settings;
+use crate::spend::{self, Spend, Sum};
 use crate::status::{self, HookEvent};
 use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
@@ -75,6 +76,42 @@ pub struct CreateAgent {
     pub cwd: Option<String>,
 }
 
+#[derive(Debug, Default, Serialize)]
+pub struct SpendReport {
+    pub total: Sum,
+    pub projects: Vec<SpendRow>,
+    pub bots: Vec<SpendRow>,
+    pub tasks: Vec<TaskSpend>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SpendRow {
+    pub name: String,
+    #[serde(flatten)]
+    pub sum: Sum,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TaskSpend {
+    pub id: String,
+    pub title: String,
+    pub who: String,
+    pub project: String,
+    pub archived: bool,
+    #[serde(flatten)]
+    pub sum: Sum,
+}
+
+/// Most expensive first.
+fn ranked(sums: BTreeMap<String, Sum>) -> Vec<SpendRow> {
+    let mut rows: Vec<SpendRow> = sums
+        .into_iter()
+        .map(|(name, sum)| SpendRow { name, sum })
+        .collect();
+    rows.sort_by(|a, b| b.sum.usd.total_cmp(&a.sum.usd));
+    rows
+}
+
 #[derive(Debug, Serialize)]
 pub struct Branches {
     pub all: Vec<String>,
@@ -121,6 +158,8 @@ pub struct Hub {
     settings: Mutex<Settings>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
+    /// One transcript is read at a time.
+    scanning: Mutex<()>,
 }
 
 impl Hub {
@@ -153,6 +192,7 @@ impl Hub {
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
+            scanning: Mutex::default(),
         });
         let url = crate::hooks_server::serve(&hub)?;
         hub.server_url.set(url).expect("server started once");
@@ -283,9 +323,14 @@ impl Hub {
         self.settings.lock().unwrap().clone()
     }
 
-    pub fn save_settings(&self, settings: Settings) -> Result<Settings> {
+    pub fn save_settings(self: &Arc<Self>, settings: Settings) -> Result<Settings> {
         let saved = settings.save(&self.config.data_dir)?;
         *self.settings.lock().unwrap() = saved.clone();
+        // The new prices apply to what was already spent too.
+        for agent in self.agents() {
+            let total = spend::sum(&agent.spend, None, &saved.prices);
+            self.update(&agent.id, |a| a.total = total);
+        }
         self.emit(HubEvent::Settings {
             settings: Box::new(saved.clone()),
         });
@@ -383,6 +428,8 @@ impl Hub {
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
             transcript_path: None,
+            spend: Spend::default(),
+            total: Sum::default(),
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
@@ -759,6 +806,7 @@ impl Hub {
         self.drop_pending(id);
         // The buffer stays available for rereading; only the queue stops making sense.
         self.inner.lock().unwrap().queues.remove(id);
+        self.refresh_spend(id);
     }
 
     fn refresh_diffs(self: &Arc<Self>) {
@@ -785,6 +833,72 @@ impl Hub {
                 a.removed = removed;
             });
         }
+    }
+
+    // ----- spend -----
+
+    /// Reads the new part of the transcript in the background: it can be large.
+    fn refresh_spend(self: &Arc<Self>, id: &str) {
+        let (hub, id) = (self.clone(), id.to_string());
+        std::thread::spawn(move || {
+            if let Err(e) = hub.read_spend(&id) {
+                eprintln!("orpheus: reading the spend of {id}: {e:#}");
+            }
+        });
+    }
+
+    fn read_spend(self: &Arc<Self>, id: &str) -> Result<()> {
+        let _one = self.scanning.lock().unwrap();
+        let agent = self.agent(id)?;
+        let Some(transcript) = &agent.transcript_path else {
+            return Ok(());
+        };
+        let mut scan = self.store.lock().unwrap().scan(id)?;
+        let mut used = agent.spend;
+        spend::scan(&mut scan, &mut used, Path::new(transcript));
+        let total = spend::sum(&used, None, &self.settings().prices);
+        self.update(id, |a| {
+            a.spend = used;
+            a.total = total;
+        });
+        self.store.lock().unwrap().save_scan(id, &scan)
+    }
+
+    /// Totals from the hour `since` on, archived agents included.
+    pub fn spend_report(&self, since: Option<&str>) -> Result<SpendReport> {
+        let prices = self.settings().prices;
+        let archived = self.store.lock().unwrap().archived_agents()?;
+        let live = self.agents();
+        let mut report = SpendReport::default();
+        let mut projects = BTreeMap::<String, Sum>::new();
+        let mut bots = BTreeMap::<String, Sum>::new();
+        let all = live
+            .iter()
+            .map(|a| (a, false))
+            .chain(archived.iter().map(|a| (a, true)));
+        for (agent, archived) in all {
+            let sum = spend::sum(&agent.spend, since, &prices);
+            if sum.is_empty() {
+                continue;
+            }
+            report.total.add(&sum);
+            projects.entry(agent.project.clone()).or_default().add(&sum);
+            if let Some(bot) = &agent.bot {
+                bots.entry(bot.clone()).or_default().add(&sum);
+            }
+            report.tasks.push(TaskSpend {
+                id: agent.id.clone(),
+                title: agent.title.clone(),
+                who: display_name(agent),
+                project: agent.project.clone(),
+                archived,
+                sum,
+            });
+        }
+        report.projects = ranked(projects);
+        report.bots = ranked(bots);
+        report.tasks.sort_by(|a, b| b.sum.usd.total_cmp(&a.sum.usd));
+        Ok(report)
     }
 
     // ----- hooks and messages -----
@@ -823,11 +937,13 @@ impl Hub {
         }
         self.update(id, |a| status::apply(a, event));
         self.show_question(id);
-        if event.hook_event_name == "Stop"
-            && let Ok(a) = self.agent(id)
-            && let Some(base) = &a.base
-        {
-            self.refresh_diff(id, &a.cwd, base);
+        if event.hook_event_name == "Stop" {
+            self.refresh_spend(id);
+            if let Ok(a) = self.agent(id)
+                && let Some(base) = &a.base
+            {
+                self.refresh_diff(id, &a.cwd, base);
+            }
         }
     }
 

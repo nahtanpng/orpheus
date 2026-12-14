@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, ChevronDown, ChevronRight, Columns3, Plus, Search, Settings } from "lucide-react";
+import { Archive, Bot, ChevronDown, ChevronRight, CircleDollarSign, Columns3, Plus, Search, Settings } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
@@ -63,6 +63,9 @@ export function Sidebar() {
         </button>
         <button className={`nav ${view.name === "archive" ? "on" : ""}`} onClick={() => open({ name: "archive" })}>
           <Archive size={16} />Archived
+        </button>
+        <button className={`nav ${view.name === "spend" ? "on" : ""}`} onClick={() => open({ name: "spend" })}>
+          <CircleDollarSign size={16} />Spend
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>

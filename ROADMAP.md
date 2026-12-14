@@ -21,7 +21,7 @@ Estimated effort: **S** small, **M** medium, **L** large. Phases are listed in p
 
 ## Phase 3: Differentiators
 
-- [ ] Spend tracking per task, bot and project (M). Comes before token saving mode, so its effect can be measured.
+- [x] Spend tracking per task, bot and project (M). Comes before token saving mode, so its effect can be measured.
 - [ ] Token saving mode, global or per task (M):
   - cheaper model and effort;
   - lower limit on messages between bots;

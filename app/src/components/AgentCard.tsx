@@ -1,7 +1,7 @@
 import { GitBranch } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, canResume, columnOf, elapsed } from "../store/board";
+import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
 import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
 
@@ -54,8 +54,12 @@ export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
       <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
         <GitBranch size={12} aria-hidden />
         <span className="ell">{agent.branch ?? "no git"}</span>
+        <span style={{ marginLeft: "auto" }} />
+        {totalTokens(agent.total.tokens) > 0 && (
+          <span style={{ whiteSpace: "nowrap" }} title="Estimated spend">{estimate(agent.total)}</span>
+        )}
         {(agent.added > 0 || agent.removed > 0) && (
-          <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+          <span style={{ whiteSpace: "nowrap" }}>
             <span style={{ color: "var(--done)" }}>+{agent.added}</span>{" "}
             <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
           </span>

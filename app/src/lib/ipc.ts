@@ -28,6 +28,36 @@ export interface Agent {
   model: string | null;
   effort: string | null;
   transcript_path: string | null;
+  total: Sum;
+}
+
+export interface Tokens {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+  cache_write_1h: number;
+}
+
+/** Tokens added up and priced. The amount is an estimate from list prices. */
+export interface Sum {
+  tokens: Tokens;
+  usd: number;
+  unpriced: boolean;
+}
+
+export interface SpendReport {
+  total: Sum;
+  projects: (Sum & { name: string })[];
+  bots: (Sum & { name: string })[];
+  tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean })[];
+}
+
+export interface Price {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
 }
 
 export type Scope = "user" | "project" | "local" | "bot" | "orpheus";
@@ -145,6 +175,7 @@ export interface Settings {
   notifications: { needs_you: boolean; done: boolean };
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
+  prices: Record<string, Price>;
 }
 
 export type HubEvent =
@@ -199,6 +230,9 @@ export const api = {
   resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
+  /** `since` is a UTC hour, as `2026-12-14T03`. */
+  spendReport: (since: string | null) => rpc<SpendReport>("spend_report", { since }),
+  priceTable: () => rpc<Record<string, Price>>("price_table"),
   aiInfo: (id: string) => rpc<AgentInfo>("ai_info", { id }),
   bots: () => rpc<Bot[]>("list_bots"),
   messages: () => rpc<Message[]>("list_messages"),

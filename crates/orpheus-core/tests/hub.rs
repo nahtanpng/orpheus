@@ -657,3 +657,37 @@ fn a_late_codex_notify_does_not_end_a_new_turn() {
     assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::Working);
     f.hub.shutdown();
 }
+
+#[test]
+fn spend_is_read_from_the_transcript_when_a_turn_ends() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let transcript = f.dir.path().join("session.jsonl");
+    let answer = json!({"type": "assistant", "timestamp": "2026-12-14T10:00:00Z",
+        "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {"input_tokens": 1_000_000}}});
+    std::fs::write(&transcript, format!("{answer}\n")).unwrap();
+    f.hub.handle_hook(
+        &a.id,
+        &HookEvent {
+            transcript_path: Some(transcript.to_string_lossy().into_owned()),
+            ..event("Stop")
+        },
+    );
+    wait_for("the spend", || f.hub.agent(&a.id).unwrap().total.usd == 4.0);
+
+    // A price set by the user applies to what was already spent.
+    let mut settings = f.hub.settings();
+    let price = serde_json::from_value(json!({"input": 1.0, "output": 1.0})).unwrap();
+    settings.prices.insert("claude-opus-5-5".into(), price);
+    f.hub.save_settings(settings).unwrap();
+    assert_eq!(f.hub.agent(&a.id).unwrap().total.usd, 1.0);
+
+    f.hub.archive_agent(&a.id, false, false).unwrap();
+    let report = f.hub.spend_report(None).unwrap();
+    assert_eq!(report.total.usd, 1.0);
+    assert_eq!(report.bots[0].name, "dev");
+    assert!(report.tasks[0].archived);
+    let later = f.hub.spend_report(Some("2026-12-15T00")).unwrap();
+    assert!(later.tasks.is_empty());
+    f.hub.shutdown();
+}

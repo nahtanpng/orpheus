@@ -3,16 +3,18 @@
 use std::path::Path;
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::agent::Agent;
 use crate::messages::Message;
+use crate::spend::Scan;
 
 pub struct Store {
     db: Connection,
 }
 
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS scans (agent TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, data TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS messages (
@@ -94,6 +96,29 @@ impl Store {
             out.push(serde_json::from_str(&row?)?);
         }
         Ok(out)
+    }
+
+    /// Where the reading of the agent's transcripts stopped.
+    pub fn scan(&self, agent: &str) -> Result<Scan> {
+        let data: Option<String> = self
+            .db
+            .query_row("SELECT data FROM scans WHERE agent = ?1", [agent], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(match data {
+            Some(data) => serde_json::from_str(&data)?,
+            None => Scan::default(),
+        })
+    }
+
+    pub fn save_scan(&self, agent: &str, scan: &Scan) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO scans (agent, data) VALUES (?1, ?2)
+             ON CONFLICT(agent) DO UPDATE SET data = excluded.data",
+            params![agent, serde_json::to_string(scan)?],
+        )?;
+        Ok(())
     }
 
     pub fn add_message(&self, m: &Message) -> Result<i64> {

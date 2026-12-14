@@ -141,6 +141,8 @@ mod tests {
             model: None,
             effort: None,
             transcript_path: None,
+            spend: Default::default(),
+            total: Default::default(),
         }
     }
 

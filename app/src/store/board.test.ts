@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -74,5 +74,17 @@ describe("formatReview", () => {
         "a.ts:9 (removed line)\n> -check()\nkeep the check\n\n" +
         "b.ts:2\n> +const b = 1;\nrename this",
     );
+  });
+});
+
+describe("spend", () => {
+  it("formats estimates and period starts", () => {
+    const tokens = { input: 1, output: 0, cache_read: 0, cache_write: 0, cache_write_1h: 0 };
+    expect(estimate({ tokens, usd: 0.004, unpriced: false })).toBe("<$0.01");
+    expect(estimate({ tokens, usd: 2, unpriced: true })).toBe("$2.00 + unpriced");
+    expect(estimate({ tokens, usd: 0, unpriced: true })).toBe("no price");
+    const now = new Date(2026, 11, 14, 15);
+    expect(periodStart("all", now)).toBeNull();
+    expect(periodStart("7d", now)).toBe(new Date(2026, 11, 8).toISOString().slice(0, 13));
   });
 });

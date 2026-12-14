@@ -57,4 +57,9 @@ pub struct Agent {
     /// Where the program records the conversation, as its hooks report it.
     #[serde(default)]
     pub transcript_path: Option<String>,
+    #[serde(default)]
+    pub spend: crate::spend::Spend,
+    /// `spend` added up at today's prices, filled in by the hub.
+    #[serde(default)]
+    pub total: crate::spend::Sum,
 }
