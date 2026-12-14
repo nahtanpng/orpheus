@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, sessionsOf, STATE_NAMES } from "../store/board";
+import { baseName, columnOf, sessionsOf, STATE_NAMES, nested } from "../store/board";
 import { Logo } from "./Sprite";
 
 /** Picks a folder and registers it as a project. */
@@ -99,7 +99,7 @@ export function Sidebar() {
               </div>
               {expanded && (
                 <div className="sessions">
-                  {sessions.map((a) => {
+                  {nested(sessions).map(({ agent: a, depth }) => {
                     const column = columnOf(a.state);
                     const title = a.title || "untitled";
                     const on = view.name === "agent" && view.id === a.id;
@@ -107,6 +107,7 @@ export function Sidebar() {
                       <button
                         key={a.id}
                         className={`nav ${on ? "on" : ""}`}
+                        style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
                         title={`${title} · ${STATE_NAMES[column]}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}

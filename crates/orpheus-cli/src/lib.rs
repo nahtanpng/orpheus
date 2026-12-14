@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+use orpheus_core::WorkerRequest;
+use orpheus_core::agent::Outcome;
 use orpheus_core::launch::PERMISSION_TIMEOUT_SECS;
 use orpheus_core::messages::{MessageKind, SendRequest};
 use serde_json::{Value, json};
@@ -44,11 +46,128 @@ enum Command {
         #[arg(long)]
         worktree: Option<String>,
     },
+    /// Starts and follows worker agents.
+    Worker {
+        #[command(subcommand)]
+        command: WorkerCommand,
+    },
     /// Lists the agents.
     Ls {
         #[arg(long)]
         json: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum WorkerCommand {
+    /// Starts a worker on a task.
+    Start {
+        #[arg(long, conflicts_with = "spec_file")]
+        spec: Option<String>,
+        #[arg(long)]
+        spec_file: Option<PathBuf>,
+        /// claude, codex or bot:<name>
+        #[arg(long)]
+        agent: Option<String>,
+        #[arg(long, default_value = "current")]
+        worktree: Place,
+        /// Branch of the new worktree.
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        effort: Option<String>,
+    },
+    /// Reports the end of your own task to your coordinator.
+    Done {
+        #[arg(long)]
+        outcome: Outcome,
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+        #[arg(long)]
+        body_file: Option<PathBuf>,
+    },
+    /// Lists your workers.
+    Ls,
+    /// Shows the end of a worker's terminal.
+    Read {
+        id: String,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+    /// Shows what a worker changed.
+    Diff { id: String },
+    /// Gives a worker more work, a correction or an answer.
+    Send {
+        id: String,
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+        #[arg(long)]
+        body_file: Option<PathBuf>,
+    },
+    /// Stops a worker.
+    Stop { id: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Place {
+    /// Your own folder.
+    Current,
+    /// A branch of its own, from yours.
+    New,
+}
+
+/// A text given inline or in a file.
+fn text(inline: Option<String>, file: Option<PathBuf>, flag: &str) -> Result<String> {
+    match (inline, file) {
+        (Some(t), _) => Ok(t),
+        (None, Some(f)) => {
+            std::fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))
+        }
+        (None, None) => bail!("pass --{flag} or --{flag}-file"),
+    }
+}
+
+fn request(command: WorkerCommand) -> Result<WorkerRequest> {
+    Ok(match command {
+        WorkerCommand::Start {
+            spec,
+            spec_file,
+            agent,
+            worktree,
+            name,
+            model,
+            effort,
+        } => WorkerRequest::Start {
+            spec: text(spec, spec_file, "spec")?,
+            agent,
+            new_worktree: matches!(worktree, Place::New),
+            name,
+            model,
+            effort,
+        },
+        WorkerCommand::Done {
+            outcome,
+            body,
+            body_file,
+        } => WorkerRequest::Done {
+            outcome,
+            body: text(body, body_file, "body")?,
+        },
+        WorkerCommand::Ls => WorkerRequest::Ls,
+        WorkerCommand::Read { id, limit } => WorkerRequest::Read { id, lines: limit },
+        WorkerCommand::Diff { id } => WorkerRequest::Diff { id },
+        WorkerCommand::Send {
+            id,
+            body,
+            body_file,
+        } => WorkerRequest::Send {
+            id,
+            body: text(body, body_file, "body")?,
+        },
+        WorkerCommand::Stop { id } => WorkerRequest::Stop { id },
+    })
 }
 
 pub fn run(args: Vec<OsString>) -> i32 {
@@ -87,12 +206,7 @@ fn execute(command: Command) -> Result<()> {
             body_file,
             worktree,
         } => {
-            let body = match (body, body_file) {
-                (Some(b), _) => b,
-                (None, Some(f)) => std::fs::read_to_string(&f)
-                    .with_context(|| format!("reading {}", f.display()))?,
-                (None, None) => bail!("pass --body or --body-file"),
-            };
+            let body = text(body, body_file, "body")?;
             let request = SendRequest {
                 to,
                 kind,
@@ -106,6 +220,12 @@ fn execute(command: Command) -> Result<()> {
                 sent["to_name"].as_str().unwrap_or("?"),
                 sent["to_agent"].as_str().unwrap_or("?")
             );
+        }
+        Command::Worker { command } => {
+            let body = serde_json::to_value(request(command)?)?;
+            // Creating a worktree can take a while.
+            let answer = call_within("/worker", Some(body), Duration::from_secs(60))?;
+            println!("{}", answer["text"].as_str().unwrap_or_default());
         }
         Command::Ls { json } => {
             let agents = call("/agents", None)?;
@@ -224,6 +344,31 @@ fn call_within(path: &str, body: Option<Value>, wait: Duration) -> Result<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_commands_become_requests() {
+        let parse = |line: &str| {
+            let cli = Cli::try_parse_from(line.split(' ')).ok()?;
+            let Command::Worker { command } = cli.command else {
+                return None;
+            };
+            request(command).ok()
+        };
+        let start = parse("orpheus worker start --spec x --worktree new --name b");
+        assert!(matches!(
+            start,
+            Some(WorkerRequest::Start { new_worktree: true, ref name, .. }) if name.as_deref() == Some("b")
+        ));
+        assert!(matches!(
+            parse("orpheus worker done --outcome failed --body no"),
+            Some(WorkerRequest::Done {
+                outcome: Outcome::Failed,
+                ..
+            })
+        ));
+        assert!(parse("orpheus worker done --outcome maybe --body x").is_none());
+        assert!(parse("orpheus worker start").is_none());
+    }
 
     #[test]
     fn hooks_keep_the_transcript_path() {

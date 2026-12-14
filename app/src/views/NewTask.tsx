@@ -33,6 +33,7 @@ export function NewTask() {
   const settings = useApp((s) => s.settings);
   const [saving, setSaving] = useState(settings.saving.enabled);
   const [racing, setRacing] = useState(false);
+  const [coordinating, setCoordinating] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([
     { who: "claude", model: "", effort: "" },
     { who: "claude", model: "", effort: "" },
@@ -96,6 +97,7 @@ export function NewTask() {
         model: shell ? undefined : model,
         effort: shell ? undefined : effort,
         saving: shell ? undefined : saving,
+        coordinator: !shell && coordinating,
         prompt: shell ? "" : prompt,
         worktree,
         base_branch: worktree ? base || undefined : undefined,
@@ -148,9 +150,15 @@ export function NewTask() {
           <button className="opt" onClick={async () => setProject((await addProject()) ?? project)}><Plus size={14} />Add</button>
         </Row>
         <Row label="Mode">
-          <button className={`opt ${racing ? "on" : ""}`} role="switch" aria-checked={racing} onClick={() => setRacing(!racing)}>
+          <button className={`opt ${racing ? "on" : ""}`} role="switch" aria-checked={racing} onClick={() => (setRacing(!racing), setCoordinating(false))}>
             <span className="sw" aria-hidden />Race
           </button>
+          {!shell && (
+            <button className={`opt ${coordinating && !racing ? "on" : ""}`} role="switch" aria-checked={coordinating && !racing} onClick={() => (setCoordinating(!coordinating), setRacing(false))}>
+              <span className="sw" aria-hidden />Coordinate
+            </button>
+          )}
+          {coordinating && !racing && !shell && <span className="meta" style={{ lineHeight: "32px" }}>splits the task between worker agents and reports back</span>}
           {racing && <span className="meta" style={{ lineHeight: "32px" }}>the same task on several agents; you keep one diff</span>}
         </Row>
         {racing ? (

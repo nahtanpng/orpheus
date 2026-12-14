@@ -13,6 +13,10 @@ pub enum MessageKind {
     Handoff,
     #[default]
     Note,
+    /// A worker's report; only `orpheus worker done` sends it.
+    WorkerDone,
+    /// A worker stopped without reporting.
+    Escalation,
 }
 
 impl MessageKind {
@@ -22,6 +26,8 @@ impl MessageKind {
             MessageKind::Reply => "reply",
             MessageKind::Handoff => "handoff",
             MessageKind::Note => "note",
+            MessageKind::WorkerDone => "worker_done",
+            MessageKind::Escalation => "escalation",
         }
     }
 }
@@ -34,6 +40,8 @@ impl FromStr for MessageKind {
             "reply" => Ok(Self::Reply),
             "handoff" => Ok(Self::Handoff),
             "note" => Ok(Self::Note),
+            "worker_done" => Ok(Self::WorkerDone),
+            "escalation" => Ok(Self::Escalation),
             other => Err(format!("unknown message type: {other}")),
         }
     }

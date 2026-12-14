@@ -19,6 +19,42 @@ pub enum AgentState {
     Exited,
 }
 
+/// How a worker says its task ended. `Failed` only when it couldn't finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Succeeded,
+    Failed,
+}
+
+impl Outcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Succeeded => "succeeded",
+            Outcome::Failed => "failed",
+        }
+    }
+}
+
+impl std::str::FromStr for Outcome {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            other => Err(format!("unknown outcome: {other}")),
+        }
+    }
+}
+
+/// What a worker tells its coordinator when its task ends.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Report {
+    pub outcome: Outcome,
+    pub summary: String,
+    pub at: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Agent {
     pub id: String,
@@ -68,4 +104,16 @@ pub struct Agent {
     /// Shared by the agents competing on the same task.
     #[serde(default)]
     pub race: Option<String>,
+    /// The coordinator that started this worker.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// Splits its task between workers.
+    #[serde(default)]
+    pub coordinator: bool,
+    #[serde(default)]
+    pub report: Option<Report>,
+    /// Turns ended without a report: the first gets a reminder, the second is
+    /// escalated to the coordinator.
+    #[serde(default)]
+    pub silent_stops: u8,
 }

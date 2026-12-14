@@ -145,6 +145,10 @@ mod tests {
             total: Default::default(),
             saving: false,
             race: None,
+            parent: None,
+            coordinator: false,
+            report: None,
+            silent_stops: 0,
         }
     }
 

@@ -149,9 +149,56 @@ impl Pty {
         self.output.lock().unwrap().sinks.remove(&sink);
     }
 
+    /// The last lines written to the terminal, without escape sequences.
+    pub fn tail(&self, lines: usize) -> String {
+        let out = self.output.lock().unwrap();
+        let (a, b) = out.buffer.as_slices();
+        let text = plain(&String::from_utf8_lossy(&[a, b].concat()));
+        let kept: Vec<&str> = text
+            .lines()
+            .map(str::trim_end)
+            .filter(|l| !l.is_empty())
+            .collect();
+        kept[kept.len().saturating_sub(lines)..].join("\n")
+    }
+
     pub fn kill(&self) {
         let _ = self.killer.lock().unwrap().kill();
     }
+}
+
+/// Skips a title or link, which runs to BEL or ESC \.
+fn skip_title(chars: &mut std::str::Chars<'_>) {
+    if chars.by_ref().find(|&c| c == '\x07' || c == '\x1b') == Some('\x1b') {
+        chars.next();
+    }
+}
+
+/// Drops escape sequences. TUIs move the cursor instead of writing spaces and
+/// line breaks, so those moves become them.
+fn plain(raw: &str) -> String {
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.next() {
+                Some('[') => {
+                    let end = chars.by_ref().find(|c| ('@'..='~').contains(c));
+                    match end {
+                        Some('C' | 'G') => out.push(' '),
+                        Some('H' | 'B' | 'd') => out.push('\n'),
+                        _ => {}
+                    }
+                }
+                Some(']') => skip_title(&mut chars),
+                _ => {}
+            },
+            '\n' | '\t' => out.push(c),
+            c if !c.is_control() => out.push(c),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// With no terminal open on screen nobody answers the TUI's queries, and some
@@ -169,5 +216,16 @@ fn answer_queries(data: &[u8], writer: &Mutex<Box<dyn Write + Send>>) {
         let mut w = writer.lock().unwrap();
         let _ = w.write_all(&reply);
         let _ = w.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escape_sequences_leave_readable_text() {
+        let raw = "\x1b]0;title\x07\x1b[32mDone\x1b[0m\x1b[1Cnow\r\n\x1b[3;1Hnext";
+        assert_eq!(plain(raw), "Done now\n\nnext");
     }
 }

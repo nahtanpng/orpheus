@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -96,5 +96,25 @@ describe("races", () => {
     expect(cards.working.map((g) => g.map((a) => a.id))).toEqual([["a", "b"]]);
     expect(cards.done.map((g) => g.map((a) => a.id))).toEqual([["solo"]]);
     expect(cardsByColumn([runner("a", "done"), runner("b", "exited")]).done).toHaveLength(1);
+  });
+});
+
+describe("coordinators", () => {
+  const worker = (id: string, state: AgentState, parent: string, created = 0) =>
+    ({ ...agent(id, state, 1), parent, created_at: created });
+
+  it("share a card in their column, unless a worker needs you", () => {
+    const lead = agent("lead", "done", 1);
+    const calm = cardsByColumn([worker("w", "working", "lead"), lead]);
+    expect(calm.done.map((g) => g.map((a) => a.id))).toEqual([["lead", "w"]]);
+    const asking = cardsByColumn([lead, worker("w", "needs_you", "lead"), worker("h", "idle", "w", 1)]);
+    expect(asking.turn.map((g) => g.map((a) => a.id))).toEqual([["lead", "w", "h"]]);
+    // Without its coordinator a worker is a card like any other.
+    expect(cardsByColumn([worker("w", "done", "gone")]).done).toHaveLength(1);
+  });
+
+  it("list their workers right under them", () => {
+    const list = [worker("b", "idle", "lead", 2), agent("lead", "idle", 1), agent("solo", "idle", 1), worker("a", "idle", "lead", 1)];
+    expect(nested(list).map((n) => `${n.depth}:${n.agent.id}`)).toEqual(["0:lead", "1:a", "1:b", "0:solo"]);
   });
 });

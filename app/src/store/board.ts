@@ -47,17 +47,44 @@ const BEHIND: ColumnId[] = ["turn", "working", "done", "idle"];
 export const runnersOf = (agents: Agent[], race: string) =>
   agents.filter((a) => a.race === race).sort((a, b) => (a.branch ?? "").localeCompare(b.branch ?? ""));
 
-/** The board's cards. The runners of a race share one, in the column of the one furthest behind. */
+/** The coordinator at the top of a worker's chain, as far as the list holds it. */
+function rootOf(agent: Agent, byId: Map<string, Agent>): Agent {
+  let a = agent;
+  while (a.parent && byId.has(a.parent)) a = byId.get(a.parent)!;
+  return a;
+}
+
+/** Each agent followed by the workers it started, with their depth. */
+export function nested(agents: Agent[]): { agent: Agent; depth: number }[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const under = (parent: string | null, depth: number): { agent: Agent; depth: number }[] =>
+    agents
+      .filter((a) => (a.parent && ids.has(a.parent) ? a.parent : null) === parent)
+      .sort((a, b) => (depth ? a.created_at - b.created_at : 0))
+      .flatMap((agent) => [{ agent, depth }, ...under(agent.id, depth + 1)]);
+  return under(null, 0);
+}
+
+/**
+ * The board's cards. The runners of a race share one, in the column of the one
+ * furthest behind. A coordinator and its workers share one too: in the
+ * coordinator's column, unless one of them needs you.
+ */
 export function cardsByColumn(agents: Agent[]): Record<ColumnId, Agent[][]> {
+  const byId = new Map(agents.map((a) => [a.id, a]));
   const groups = new Map<string, Agent[]>();
   for (const a of agents) {
-    const key = a.race ?? a.id;
+    const key = a.race ?? rootOf(a, byId).id;
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
   const out: Record<ColumnId, Agent[][]> = { turn: [], working: [], done: [], idle: [] };
-  for (const group of groups.values()) {
-    const column = BEHIND.find((c) => group.some((a) => columnOf(a.state) === c))!;
-    out[column].push(group.length > 1 ? runnersOf(group, group[0].race!) : group);
+  for (const [key, group] of groups) {
+    const root = byId.get(key);
+    const has = (c: ColumnId) => group.some((a) => columnOf(a.state) === c);
+    const column = !root ? BEHIND.find(has)! : has("turn") ? "turn" : columnOf(root.state);
+    out[column].push(
+      !root ? runnersOf(group, key) : [root, ...group.filter((a) => a !== root).sort((a, b) => a.created_at - b.created_at)],
+    );
   }
   for (const column of BEHIND) {
     const since = (group: Agent[]) => {

@@ -32,6 +32,10 @@ export interface Agent {
   saving: boolean;
   /** Shared by the agents competing on the same task. */
   race: string | null;
+  /** The coordinator that started this worker. */
+  parent: string | null;
+  coordinator: boolean;
+  report: { outcome: "succeeded" | "failed"; summary: string; at: number } | null;
 }
 
 export interface Tokens {
@@ -53,7 +57,7 @@ export interface SpendReport {
   total: Sum;
   projects: (Sum & { name: string })[];
   bots: (Sum & { name: string })[];
-  tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean })[];
+  tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean; team: Sum | null })[];
 }
 
 export interface Price {
@@ -129,7 +133,7 @@ export interface Message {
   from_name: string;
   to_agent: string;
   to_name: string;
-  kind: "question" | "reply" | "handoff" | "note";
+  kind: "question" | "reply" | "handoff" | "note" | "worker_done" | "escalation";
   subject: string;
   body: string;
   created_at: number;
@@ -165,6 +169,7 @@ export interface CreateAgent {
   branch?: string;
   base_branch?: string;
   saving?: boolean;
+  coordinator?: boolean;
 }
 
 export interface Runner {
