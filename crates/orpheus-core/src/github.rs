@@ -76,6 +76,54 @@ pub struct PrStatus {
     pub comments: Vec<Comment>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct Issue {
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub url: String,
+    pub labels: Vec<String>,
+}
+
+/// Open issues, filtered by GitHub's search when there is one.
+pub fn issues(program: &str, repo: &Path, search: &str) -> Result<Vec<Issue>> {
+    // `=` keeps a search starting with `-` from becoming another option.
+    let search = format!("--search={}", search.trim());
+    let mut args = vec![
+        "issue",
+        "list",
+        "--state=open",
+        "--limit=50",
+        "--json=number,title,body,url,labels",
+    ];
+    if search != "--search=" {
+        args.push(&search);
+    }
+    parse_issues(&run(program, repo, &args)?)
+}
+
+fn parse_issues(json: &str) -> Result<Vec<Issue>> {
+    let list: Vec<Value> = serde_json::from_str(json)?;
+    let text = |v: &Value| sanitize(v.as_str().unwrap_or_default());
+    Ok(list
+        .iter()
+        .filter_map(|i| {
+            Some(Issue {
+                number: i["number"].as_u64()?,
+                title: text(&i["title"]),
+                body: text(&i["body"]),
+                url: text(&i["url"]),
+                labels: i["labels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|l| text(&l["name"]))
+                    .collect(),
+            })
+        })
+        .collect())
+}
+
 /// The open pull request of a branch, if there is one.
 pub fn pr_status(program: &str, repo: &Path, branch: &str) -> Result<Option<PrStatus>> {
     let view = match run(
@@ -349,6 +397,15 @@ mod tests {
         let text = feedback_text(7, &[logged], &picked);
         assert!(text.contains("#7") && text.contains("Failed check: CI / test"));
         assert!(text.contains("```\nboom\n```") && text.contains("## src/a.rs:4 (ana)"));
+    }
+
+    #[test]
+    fn reads_the_issue_list() {
+        let json =
+            r#"[{"number":3,"title":"Fix","body":"a\r\nb","url":"u","labels":[{"name":"bug"}]}]"#;
+        let issue = &parse_issues(json).unwrap()[0];
+        assert_eq!((issue.number, issue.title.as_str()), (3, "Fix"));
+        assert_eq!(issue.labels, ["bug"]);
     }
 
     #[test]

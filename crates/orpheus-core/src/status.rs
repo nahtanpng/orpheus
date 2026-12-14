@@ -150,6 +150,7 @@ mod tests {
             report: None,
             silent_stops: 0,
             setup: None,
+            issue: None,
             pr_sent: Vec::new(),
         }
     }

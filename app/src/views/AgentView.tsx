@@ -163,6 +163,12 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
             <span className="mono ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
             <span className="muted">Branch</span>
             <span className="mono ell" style={{ fontSize: 12 }}>{agent.branch ?? "no git"}</span>
+            {agent.issue && (
+              <>
+                <span className="muted">Issue</span>
+                <button className="btn sm ghost" style={{ justifySelf: "start" }} onClick={() => api.openUrl(agent.issue!.url).catch((e) => fail(e))}>#{agent.issue.number}</button>
+              </>
+            )}
             {!shell && (
               <>
                 <span className="muted">Subagents</span>

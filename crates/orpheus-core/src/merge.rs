@@ -115,10 +115,17 @@ pub struct PrDraft {
 }
 
 /// What the pull request form starts with: the agent's last message and the commits.
-pub fn pr_draft(repo: &Path, branch: &str, base: &str, summary: &str) -> Result<PrDraft> {
+pub fn pr_draft(
+    repo: &Path,
+    branch: &str,
+    base: &str,
+    summary: &str,
+    closes: Option<u64>,
+) -> Result<PrDraft> {
     let range = format!("refs/heads/{base}..refs/heads/{branch}");
     let commits = git(repo, &["log", "--reverse", "--format=- %s", &range])?;
-    let body = [summary.trim(), commits.trim()]
+    let closes = closes.map(|n| format!("Closes #{n}")).unwrap_or_default();
+    let body = [summary.trim(), commits.trim(), closes.as_str()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()

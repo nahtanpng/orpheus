@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
-import { type AgentKind, api, type ProjectSetup, type Runner } from "../lib/ipc";
+import { type AgentKind, api, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, EFFORTS, KINDS, slugify } from "../store/board";
 
@@ -17,6 +17,7 @@ const toRunner = ({ who, model, effort }: Entry): Runner => ({
 
 /** The text survives if the dialog closes or creation fails. */
 let draft = "";
+let draftIssue: { project: string; ref: IssueRef } | undefined;
 
 export function NewTask() {
   const projects = useApp((s) => s.projects);
@@ -43,6 +44,19 @@ export function NewTask() {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<ProjectSetup>();
+  const [linked, setLinked] = useState(draftIssue);
+  const issue = linked?.project === project ? linked.ref : undefined;
+  const link = (next?: { project: string; ref: IssueRef }) => {
+    draftIssue = next;
+    setLinked(next);
+  };
+  const fromIssue = ({ number, title, body, url }: Issue) => {
+    draft = [`#${number} ${title}`, body.trim(), url].filter(Boolean).join("\n\n");
+    setPrompt(draft);
+    setMissing(false);
+    setWorktree(true);
+    link({ project, ref: { number, url } });
+  };
   useEffect(() => {
     let stale = false;
     setSetup(undefined);
@@ -78,6 +92,7 @@ export function NewTask() {
     setEffort("");
   };
   const title = prompt.trim().split("\n")[0];
+  const branch = issue ? `issue-${issue.number}-${slugify(title.replace(`#${issue.number} `, ""))}` : slugify(title || (shell ? "terminal" : ""));
   const untrusted = (racing || worktree) && setup && !setup.trusted ? setup : undefined;
 
   const create = async () => {
@@ -95,9 +110,11 @@ export function NewTask() {
           prompt,
           saving,
           base_branch: base || undefined,
+          issue,
           runners: entries.slice(0, maxRunners).map(toRunner),
         });
         draft = "";
+        link(undefined);
         const { apply, open, toast } = useApp.getState();
         agents.forEach((agent) => apply({ type: "agent", agent }));
         useApp.setState({ modal: null, filter: null });
@@ -116,8 +133,10 @@ export function NewTask() {
         prompt: shell ? "" : prompt,
         worktree,
         base_branch: worktree ? base || undefined : undefined,
+        issue: shell ? undefined : issue,
       });
       draft = "";
+      link(undefined);
       const { apply, open, toast } = useApp.getState();
       apply({ type: "agent", agent });
       if (shell) open({ name: "agent", id: agent.id });
@@ -164,6 +183,19 @@ export function NewTask() {
           ))}
           <button className="opt" onClick={async () => setProject((await addProject()) ?? project)}><Plus size={14} />Add</button>
         </Row>
+        {project && (racing || !shell) && (
+          <Row label="Issue">
+            {issue ? (
+              <>
+                <span className="opt on">#{issue.number}</span>
+                <button className="btn sm ghost" aria-label="Unlink the issue" onClick={() => link(undefined)}><X size={14} /></button>
+                <span className="meta" style={{ lineHeight: "32px" }}>the pull request will close it</span>
+              </>
+            ) : (
+              <IssuePicker key={project} project={project} onPick={fromIssue} />
+            )}
+          </Row>
+        )}
         <Row label="Mode">
           <button className={`opt ${racing ? "on" : ""}`} role="switch" aria-checked={racing} onClick={() => (setRacing(!racing), setCoordinating(false))}>
             <span className="sw" aria-hidden />Race
@@ -271,7 +303,7 @@ export function NewTask() {
               </select>
             </label>
           )}
-          <span className="meta ell">{racing ? `a worktree each, on race/${slugify(title)}-n` : worktree ? `branch ${slugify(title || (shell ? "terminal" : ""))}` : "runs directly on the current branch"}</span>
+          <span className="meta ell">{racing ? `a worktree each, on race/${slugify(title)}-n` : worktree ? `branch ${branch}` : "runs directly on the current branch"}</span>
         </Row>
         {untrusted && (
           <Row label="Commands">
@@ -291,6 +323,52 @@ export function NewTask() {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+function IssuePicker({ project, onPick }: { project: string; onPick: (issue: Issue) => void }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [issues, setIssues] = useState<Issue[]>();
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    setIssues(undefined);
+    setError("");
+    const timer = setTimeout(
+      () => api.issues(project, search).then((list) => !stale && setIssues(list)).catch((e) => !stale && setError(String(e))),
+      search ? 300 : 0,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [project, search, open]);
+
+  if (!open) return <button className="opt" onClick={() => setOpen(true)}>From an issue…</button>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 460 }}>
+      <input aria-label="Search issues" className="field" autoFocus placeholder="Search open issues" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {error ? (
+        <span className="err" style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{error}</span>
+      ) : !issues ? (
+        <span className="meta">Asking GitHub…</span>
+      ) : issues.length === 0 ? (
+        <span className="meta">No open issues found.</span>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 160, overflow: "auto" }}>
+          {issues.map((i) => (
+            <button key={i.number} className="btn sm ghost" style={{ justifyContent: "flex-start", flex: "none" }} onClick={() => onPick(i)}>
+              <span className="mono">#{i.number}</span>
+              <span className="ell">{i.title}</span>
+              {i.labels.length > 0 && <span className="meta ell">{i.labels.join(", ")}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
