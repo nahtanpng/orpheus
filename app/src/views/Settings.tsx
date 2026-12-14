@@ -122,7 +122,7 @@ function Prices({ custom, save }: { custom: Settings["prices"]; save: Save }) {
           {Object.keys(builtIn).map((m) => <option key={m} value={m} />)}
         </datalist>
         {PRICE_FIELDS.map(([field, name]) => (
-          <input key={field} aria-label={name} placeholder={name} className="field mono" style={{ width: 92 }} type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
+          <input key={field} aria-label={name} placeholder={name} className="field mono" style={{ width: 128 }} type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
         ))}
         <button className="btn sm">Set price</button>
       </form>

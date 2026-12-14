@@ -889,7 +889,10 @@ impl Hub {
             report.tasks.push(TaskSpend {
                 id: agent.id.clone(),
                 title: agent.title.clone(),
-                who: display_name(agent),
+                who: agent
+                    .bot
+                    .clone()
+                    .unwrap_or_else(|| format!("{:?}", agent.kind).to_lowercase()),
                 project: agent.project.clone(),
                 archived,
                 sum,
