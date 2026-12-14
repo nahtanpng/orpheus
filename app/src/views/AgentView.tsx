@@ -210,6 +210,7 @@ function Ended({ agent }: { agent: Agent }) {
   const { open, fail, toast } = useApp.getState();
   const [dirty, setDirty] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [refused, setRefused] = useState("");
   useEffect(() => {
     api.uncommitted(agent.id).then(setDirty).catch(() => setDirty([]));
   }, [agent.id]);
@@ -224,7 +225,7 @@ function Ended({ agent }: { agent: Agent }) {
           undo: removeWorktree ? undefined : () => void api.unarchive(agent.id).catch((e) => fail(e)),
         });
       })
-      .catch((e) => fail(e, "Could not archive"));
+      .catch((e) => (String(e).includes("the archive command") ? setRefused(String(e)) : fail(e, "Could not archive")));
 
   return (
     <div className="composer" style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
@@ -240,6 +241,22 @@ function Ended({ agent }: { agent: Agent }) {
         <button className="btn danger" onClick={() => (dirty.length ? setConfirming(true) : archive(true))}>
           Archive and remove worktree
         </button>
+      )}
+      {refused && (
+        <Dialog label="Remove worktree" width={480} top={160} onClose={() => setRefused("")}>
+          <div className="dhead">
+            <div style={{ flex: 1 }}>
+              <h2>Remove it anyway?</h2>
+              <span className="muted" style={{ fontSize: 13 }}>Uncommitted changes would be lost. The branch stays.</span>
+            </div>
+            <CloseButton onClick={() => setRefused("")} />
+          </div>
+          <div className="dbody"><span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span></div>
+          <div className="dfoot">
+            <button className="btn ghost" onClick={() => setRefused("")}>Cancel</button>
+            <button className="btn danger solid" onClick={() => archive(true, true)}>Remove anyway</button>
+          </div>
+        </Dialog>
       )}
       {confirming && (
         <Dialog label="Remove worktree" width={480} top={160} onClose={() => setConfirming(false)}>

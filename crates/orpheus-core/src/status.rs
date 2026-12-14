@@ -149,6 +149,7 @@ mod tests {
             coordinator: false,
             report: None,
             silent_stops: 0,
+            setup: None,
         }
     }
 

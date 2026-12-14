@@ -12,6 +12,7 @@ pub mod launch;
 pub mod merge;
 pub mod messages;
 pub mod prices;
+pub mod project_config;
 pub mod pty;
 pub mod question;
 pub mod rpc;

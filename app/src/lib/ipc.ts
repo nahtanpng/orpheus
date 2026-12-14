@@ -4,7 +4,15 @@ import { listen } from "@tauri-apps/api/event";
 export type AgentKind = "claude" | "codex" | "shell";
 export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" | "exited";
 
+export interface Commands {
+  setup: string | null;
+  archive: string | null;
+}
+
+export type ProjectSetup = Commands & { trusted: boolean };
+
 export interface Agent {
+  setup: "running" | "failed" | null;
   id: string;
   kind: AgentKind;
   bot: string | null;
@@ -226,6 +234,8 @@ export const api = {
   addProject: (path: string) => rpc<string>("add_project", { path }),
   branches: (project: string) => rpc<{ all: string[]; current: string | null }>("list_branches", { project }),
   agents: () => rpc<Agent[]>("list_agents"),
+  projectSetup: (project: string) => rpc<ProjectSetup>("project_setup", { project }),
+  trustProject: (project: string, commands: Commands) => rpc<void>("trust_project", { project, commands }),
   createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),
   createRace: (request: RaceRequest) => rpc<Agent[]>("create_race", { request }),
   /** Keeps this runner and discards the others of its race. */

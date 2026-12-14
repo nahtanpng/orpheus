@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::agent::Agent;
 use crate::messages::Message;
+use crate::project_config::Commands;
 use crate::spend::Scan;
 
 pub struct Store {
@@ -15,6 +16,7 @@ pub struct Store {
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS scans (agent TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS trusted_commands (project TEXT PRIMARY KEY, commands TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, data TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS messages (
@@ -52,6 +54,31 @@ impl Store {
             .prepare("SELECT path FROM projects ORDER BY added_at")?;
         let rows = q.query_map([], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The commands of a project the user approved.
+    pub fn trusted_commands(&self, project: &str) -> Result<Commands> {
+        let row: Option<String> = self
+            .db
+            .query_row(
+                "SELECT commands FROM trusted_commands WHERE project = ?1",
+                [project],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(match row {
+            Some(json) => serde_json::from_str(&json)?,
+            None => Commands::default(),
+        })
+    }
+
+    pub fn trust_commands(&self, project: &str, commands: &Commands) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO trusted_commands (project, commands) VALUES (?1, ?2)
+             ON CONFLICT(project) DO UPDATE SET commands = excluded.commands",
+            params![project, serde_json::to_string(commands)?],
+        )?;
+        Ok(())
     }
 
     pub fn save_agent(&self, agent: &Agent) -> Result<()> {
