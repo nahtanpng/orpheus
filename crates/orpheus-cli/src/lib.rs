@@ -28,6 +28,9 @@ enum Command {
         /// Codex sends the JSON as an argument; Claude, through stdin.
         payload: Option<String>,
     },
+    /// Reports the project's setup (internal use).
+    #[command(hide = true)]
+    SetupStatus { code: Option<u32> },
     /// Sends a message to another agent or bot.
     Send {
         /// bot:<name> or agent:<id>
@@ -245,6 +248,9 @@ fn execute(command: Command) -> Result<()> {
                     text("title")
                 );
             }
+        }
+        Command::SetupStatus { code } => {
+            call("/setup", Some(json!({ "code": code })))?;
         }
         Command::Hook { .. } => unreachable!("handled in run"),
     }

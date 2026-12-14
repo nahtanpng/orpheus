@@ -55,6 +55,14 @@ pub struct Report {
     pub at: u64,
 }
 
+/// The project's setup command, while it stands between the task and its agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Setup {
+    Running,
+    Failed,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Agent {
     pub id: String,
@@ -116,4 +124,6 @@ pub struct Agent {
     /// escalated to the coordinator.
     #[serde(default)]
     pub silent_stops: u8,
+    #[serde(default)]
+    pub setup: Option<Setup>,
 }

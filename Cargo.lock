@@ -2551,6 +2551,7 @@ dependencies = [
  "clap",
  "orpheus-core",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 
@@ -2559,6 +2560,7 @@ name = "orpheus-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libc",
  "portable-pty",
  "rusqlite",
  "serde",

@@ -186,6 +186,30 @@ pub fn claude_settings(cli: &Path, allow_messaging: bool) -> Value {
     settings
 }
 
+/// Runs the command in `ORPHEUS_SETUP` in the agent's terminal, then becomes the
+/// agent. The `orpheus` in `ORPHEUS_CLI` tells the card how it is going.
+const SETUP_SCRIPT: &str = r#"
+trap : INT
+while :; do
+  sh -c "$ORPHEUS_SETUP"
+  code=$?
+  [ "$code" -eq 0 ] && break
+  "$ORPHEUS_CLI" setup-status "$code"
+  printf '\nSetup failed (exit %s). Enter retries it, s then Enter starts without it.\n' "$code"
+  read -r answer || exit "$code"
+  [ "$answer" = s ] && break
+  "$ORPHEUS_CLI" setup-status
+done
+"$ORPHEUS_CLI" setup-status 0
+trap - INT
+exec "$@"
+"#;
+
+pub fn after_setup(program: String, args: Vec<String>) -> (String, Vec<String>) {
+    let wrapper = ["-c", SETUP_SCRIPT, "sh", &program].map(String::from);
+    ("sh".into(), wrapper.into_iter().chain(args).collect())
+}
+
 pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String>)> {
     let mut args = Vec::new();
     let bot = l.system_prompt.is_some();

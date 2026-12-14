@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
-import { type AgentKind, api, type Runner } from "../lib/ipc";
+import { type AgentKind, api, type ProjectSetup, type Runner } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, EFFORTS, KINDS, slugify } from "../store/board";
 
@@ -42,6 +42,16 @@ export function NewTask() {
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [setup, setSetup] = useState<ProjectSetup>();
+  useEffect(() => {
+    let stale = false;
+    setSetup(undefined);
+    // A broken file is reported when the task is created.
+    if (project) api.projectSetup(project).then((s) => !stale && setSetup(s)).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [project]);
   useEffect(() => {
     let stale = false;
     setBase("");
@@ -68,12 +78,17 @@ export function NewTask() {
     setEffort("");
   };
   const title = prompt.trim().split("\n")[0];
+  const untrusted = (racing || worktree) && setup && !setup.trusted ? setup : undefined;
 
   const create = async () => {
     if (busy || !project) return;
     if ((racing || !shell) && !title) return setMissing(true);
     setBusy(true);
     try {
+      if (untrusted) {
+        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive });
+        setSetup({ ...untrusted, trusted: true });
+      }
       if (racing) {
         const agents = await api.createRace({
           project,
@@ -258,12 +273,21 @@ export function NewTask() {
           )}
           <span className="meta ell">{racing ? `a worktree each, on race/${slugify(title)}-n` : worktree ? `branch ${slugify(title || (shell ? "terminal" : ""))}` : "runs directly on the current branch"}</span>
         </Row>
+        {untrusted && (
+          <Row label="Commands">
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+              <span className="meta">.orpheus.toml of this project runs these on your machine. Read them before going on.</span>
+              {untrusted.setup && <code className="mono" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>setup: {untrusted.setup}</code>}
+              {untrusted.archive && <code className="mono" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>archive: {untrusted.archive}</code>}
+            </div>
+          </Row>
+        )}
       </div>
       <div className="row" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", background: "var(--s2)" }}>
         <span className="meta ell">{!project ? "Choose a project." : racing ? "You pick the winner when they finish." : shell ? "A terminal in the task folder." : `You will be notified when ${bot ?? who} needs you.`}</span>
         <span style={{ marginLeft: "auto" }} />
         <button className="btn white" disabled={!project || busy} onClick={create}>
-          {busy ? "Creating…" : racing ? "Start race" : "Create task"}<span className="kbd">Ctrl Enter</span>
+          {busy ? "Creating…" : untrusted ? (racing ? "Trust and start race" : "Trust and create task") : racing ? "Start race" : "Create task"}<span className="kbd">Ctrl Enter</span>
         </button>
       </div>
     </Dialog>

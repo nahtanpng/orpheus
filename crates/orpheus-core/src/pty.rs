@@ -162,6 +162,14 @@ impl Pty {
         kept[kept.len().saturating_sub(lines)..].join("\n")
     }
 
+    /// Hangs up everything in the foreground of the terminal, like closing it.
+    pub fn hang_up(&self) {
+        if let Some(group) = self.master.lock().unwrap().process_group_leader() {
+            // SAFETY: plain signal to a group id the terminal just reported.
+            unsafe { libc::killpg(group, libc::SIGHUP) };
+        }
+    }
+
     pub fn kill(&self) {
         let _ = self.killer.lock().unwrap().kill();
     }

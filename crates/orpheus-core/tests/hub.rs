@@ -931,3 +931,105 @@ fn workers_are_limited_in_number_and_depth() {
     assert!(start_worker(&f, &lead.id, false).is_err(), "two at work");
     f.hub.shutdown();
 }
+
+fn until(what: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !what() {
+        assert!(Instant::now() < deadline, "timed out");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_worktree_is_prepared_once_its_commands_are_trusted() {
+    let f = fixture();
+    std::fs::write(f.repo.join(".gitignore"), "deps/\n.env\n").unwrap();
+    worktree::git(&f.repo, &["add", ".gitignore"]).unwrap();
+    worktree::git(&f.repo, &["commit", "-q", "-m", "ignore"]).unwrap();
+    std::fs::create_dir(f.repo.join("deps")).unwrap();
+    std::fs::write(f.repo.join("deps/lib"), "lib").unwrap();
+    std::fs::write(f.repo.join(".env"), "KEY=1").unwrap();
+    let marker = f.dir.path().join("archived");
+    std::fs::write(
+        f.repo.join(".orpheus.toml"),
+        format!(
+            "setup = \"echo preparing; touch .env.done\"\narchive = \"touch {}\"\nshared = [\"deps\"]\ncopy = [\".env\"]\n",
+            marker.display()
+        ),
+    )
+    .unwrap();
+    let project = f.repo.to_string_lossy().into_owned();
+    let request = || CreateAgent {
+        project: project.clone(),
+        prompt: "do it".into(),
+        worktree: true,
+        ..Default::default()
+    };
+
+    let refused = f.hub.create_agent(request()).unwrap_err();
+    assert!(refused.to_string().contains("not trusted"));
+    assert!(f.hub.agents().is_empty());
+    let asked = f.hub.project_setup(&project).unwrap();
+    assert!(!asked.trusted);
+    f.hub.trust_project(&project, &asked.commands).unwrap();
+
+    let agent = f.hub.create_agent(request()).unwrap();
+    let tree = PathBuf::from(&agent.cwd);
+    assert_eq!(
+        std::fs::read_to_string(tree.join("deps/lib")).unwrap(),
+        "lib"
+    );
+    assert_eq!(std::fs::read_to_string(tree.join(".env")).unwrap(), "KEY=1");
+    assert!(agent.setup.is_some());
+    assert!(f.hub.instruct(&agent.id, "too early").is_err());
+    let seen = terminal(&f.hub, &agent.id);
+    until(|| String::from_utf8_lossy(&seen.lock().unwrap()).contains("preparing"));
+    until(|| tree.join(".env.done").exists());
+    f.hub.setup_status(&agent.id, Some(0));
+    assert!(f.hub.agent(&agent.id).unwrap().setup.is_none());
+
+    // The link is ignored even though the pattern names a folder.
+    std::fs::remove_file(tree.join(".env.done")).unwrap();
+    assert!(worktree::uncommitted(&tree).unwrap().is_empty());
+    f.hub.archive_agent(&agent.id, true, false).unwrap();
+    assert!(marker.exists() && !tree.exists());
+    // Removing the worktree leaves the main checkout alone.
+    assert!(f.repo.join("deps/lib").exists());
+}
+
+#[test]
+fn a_failed_setup_shows_on_the_card_and_stops_with_the_agent() {
+    let f = fixture();
+    let child = f.dir.path().join("child");
+    std::fs::write(
+        f.repo.join(".orpheus.toml"),
+        format!(
+            "setup = \"sleep 30 & echo $! > {0}; wait\"\n",
+            child.display()
+        ),
+    )
+    .unwrap();
+    let project = f.repo.to_string_lossy().into_owned();
+    let asked = f.hub.project_setup(&project).unwrap();
+    f.hub.trust_project(&project, &asked.commands).unwrap();
+    let agent = f
+        .hub
+        .create_agent(CreateAgent {
+            project,
+            prompt: "do it".into(),
+            worktree: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+    f.hub.setup_status(&agent.id, Some(3));
+    let card = f.hub.agent(&agent.id).unwrap();
+    assert_eq!(card.state, AgentState::NeedsYou);
+    assert!(card.last_message.contains("exit 3"));
+
+    until(|| std::fs::read_to_string(&child).is_ok_and(|s| s.ends_with('\n')));
+    let pid = std::fs::read_to_string(&child).unwrap();
+    let status = format!("/proc/{}/status", pid.trim());
+    f.hub.kill_agent(&agent.id);
+    until(|| std::fs::read_to_string(&status).map_or(true, |s| s.contains("State:\tZ")));
+}

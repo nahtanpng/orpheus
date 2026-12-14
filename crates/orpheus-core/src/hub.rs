@@ -9,12 +9,13 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{Agent, AgentKind, AgentState, Outcome, Report};
+use crate::agent::{Agent, AgentKind, AgentState, Outcome, Report, Setup};
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
 use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
+use crate::project_config::{self, Commands, ProjectConfig};
 use crate::pty::{Pty, Sink, Spawn};
 use crate::question::{self, Answer, Question, QuestionKind};
 use crate::settings::Settings;
@@ -34,6 +35,7 @@ const MAX_RUNNERS: usize = 4;
 const MAX_RUNNERS_SAVING: usize = 2;
 const KILL_WAIT: Duration = Duration::from_secs(3);
 const STARTUP_GRACE: Duration = Duration::from_secs(12);
+const ARCHIVE_WAIT: Duration = Duration::from_secs(60);
 const SHELL_QUIET_MS: u64 = 3_000;
 /// Slightly less than the hook timeout, so the answer arrives before it.
 const ASK_WAIT: Duration = Duration::from_secs(launch::PERMISSION_TIMEOUT_SECS - 20);
@@ -94,6 +96,14 @@ pub struct CreateAgent {
     /// Set for workers only.
     #[serde(skip)]
     pub parent: Option<String>,
+}
+
+/// What `.orpheus.toml` asks to run.
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectSetup {
+    #[serde(flatten)]
+    pub commands: Commands,
+    pub trusted: bool,
 }
 
 /// The same task given to several agents, each on its own worktree.
@@ -227,6 +237,7 @@ impl Hub {
                 agent.subagents = 0;
                 agent.waiting_on = None;
                 agent.question = None;
+                agent.setup = None;
                 store.save_agent(&agent)?;
             }
             inner.agents.insert(agent.id.clone(), agent);
@@ -446,7 +457,9 @@ impl Hub {
         let mut tree = None;
         let mut branch = None;
         let mut base_branch = None;
+        let mut setup = None;
         if req.worktree {
+            let config = self.approved_config(&project)?;
             let start = match chosen(req.base_branch) {
                 Some(b) => {
                     if !worktree::branches(Path::new(&project))?.contains(&b) {
@@ -466,6 +479,13 @@ impl Hub {
                 _ => worktree::slug(&title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
+            if let Err(e) = project_config::prepare(Path::new(&project), &dir, &config) {
+                if let Err(e) = worktree::remove(Path::new(&project), &dir, true) {
+                    eprintln!("orpheus: removing {}: {e:#}", dir.display());
+                }
+                return Err(e);
+            }
+            setup = config.setup;
             cwd = dir.to_string_lossy().into_owned();
             tree = Some(cwd.clone());
             branch = Some(name);
@@ -475,7 +495,7 @@ impl Hub {
         }
         let dir = PathBuf::from(&cwd);
         let has_prompt = !req.prompt.is_empty() && kind != AgentKind::Shell;
-        let agent = Agent {
+        let mut agent = Agent {
             id: id.clone(),
             kind,
             bot: bot.as_ref().map(|b| b.name.clone()),
@@ -518,10 +538,22 @@ impl Hub {
             coordinator: req.coordinator && kind != AgentKind::Shell,
             report: None,
             silent_stops: 0,
+            setup: None,
         };
+        if setup.is_some() {
+            agent.setup = Some(Setup::Running);
+            agent.state = AgentState::Starting;
+            agent.last_message = "Running the setup".into();
+        }
 
         let system = bot.as_ref().map(Bot::system_prompt);
-        self.spawn_process(&agent, &req.prompt, system.as_deref(), None)?;
+        self.spawn_process(
+            &agent,
+            &req.prompt,
+            system.as_deref(),
+            None,
+            setup.as_deref(),
+        )?;
         Ok(agent)
     }
 
@@ -669,7 +701,8 @@ impl Hub {
         agent.waiting_on = None;
         agent.question = None;
         agent.last_message.clear();
-        self.spawn_process(&agent, "", system.as_deref(), session.as_deref())?;
+        agent.setup = None;
+        self.spawn_process(&agent, "", system.as_deref(), session.as_deref(), None)?;
         Ok(agent)
     }
 
@@ -680,6 +713,7 @@ impl Hub {
         prompt: &str,
         system_prompt: Option<&str>,
         resume: Option<&str>,
+        setup: Option<&str>,
     ) -> Result<()> {
         let id = agent.id.clone();
         let kind = agent.kind;
@@ -704,7 +738,11 @@ impl Hub {
         )?;
         let token = uuid::Uuid::new_v4().to_string();
         let path = std::env::var("PATH").unwrap_or_default();
-        let env = [
+        let (program, args) = match setup {
+            Some(_) => launch::after_setup(program, args),
+            None => (program, args),
+        };
+        let mut env = vec![
             ("ORPHEUS_HOOK_URL".to_string(), self.url().to_string()),
             ("ORPHEUS_TOKEN".to_string(), token.clone()),
             ("ORPHEUS_AGENT_ID".to_string(), id.clone()),
@@ -713,6 +751,13 @@ impl Hub {
                 format!("{}:{path}", self.config.data_dir.join("bin").display()),
             ),
         ];
+        if let Some(command) = setup {
+            env.push(("ORPHEUS_SETUP".into(), command.to_string()));
+            env.push((
+                "ORPHEUS_CLI".into(),
+                self.cli.to_string_lossy().into_owned(),
+            ));
+        }
 
         // Holds the state until the process is in the map: the callbacks wait.
         let mut inner = self.inner.lock().unwrap();
@@ -758,16 +803,91 @@ impl Hub {
 
         // Codex runs its first hook with the first prompt, so only then is the
         // silence meaningful.
-        if kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()) {
-            let weak = Arc::downgrade(self);
-            std::thread::spawn(move || {
-                std::thread::sleep(STARTUP_GRACE);
-                if let Some(hub) = weak.upgrade() {
-                    hub.check_startup(&id);
-                }
-            });
+        if setup.is_none()
+            && (kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()))
+        {
+            self.expect_hooks(id);
         }
         Ok(())
+    }
+
+    fn expect_hooks(self: &Arc<Self>, id: String) {
+        let weak = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            std::thread::sleep(STARTUP_GRACE);
+            if let Some(hub) = weak.upgrade() {
+                hub.check_startup(&id);
+            }
+        });
+    }
+
+    // ----- project setup -----
+
+    /// The project's `.orpheus.toml`, if the user approved what it runs.
+    fn approved_config(&self, project: &str) -> Result<ProjectConfig> {
+        let config = project_config::load(Path::new(project))?;
+        let commands = config.commands();
+        if commands != Commands::default()
+            && commands != self.store.lock().unwrap().trusted_commands(project)?
+        {
+            bail!(
+                "the commands in {} are not trusted yet: approve them on a new task",
+                project_config::FILE
+            );
+        }
+        project_config::check(Path::new(project), &config)?;
+        Ok(config)
+    }
+
+    /// What the project would run, and whether the user already approved it.
+    pub fn project_setup(&self, project: &str) -> Result<ProjectSetup> {
+        let commands = project_config::load(Path::new(project))?.commands();
+        let trusted = commands == Commands::default()
+            || commands == self.store.lock().unwrap().trusted_commands(project)?;
+        Ok(ProjectSetup { commands, trusted })
+    }
+
+    /// Approves exactly the commands the user was shown.
+    pub fn trust_project(&self, project: &str, commands: &Commands) -> Result<()> {
+        self.store.lock().unwrap().trust_commands(project, commands)
+    }
+
+    /// The setup reports: nothing when it is retried, otherwise its exit code.
+    pub fn setup_status(self: &Arc<Self>, id: &str, code: Option<u32>) {
+        let Ok(agent) = self.agent(id) else {
+            return;
+        };
+        if agent.setup.is_none() {
+            return;
+        }
+        // Without a prompt there is no title, and Codex waits for one.
+        let prompted = !agent.title.is_empty();
+        self.update(id, |a| match code {
+            None => {
+                a.setup = Some(Setup::Running);
+                a.state = AgentState::Starting;
+                a.last_message = "Running the setup".into();
+            }
+            Some(0) => {
+                a.setup = None;
+                a.state = match a.kind {
+                    AgentKind::Claude => AgentState::Starting,
+                    AgentKind::Codex if prompted => AgentState::Working,
+                    _ => AgentState::Idle,
+                };
+                a.last_message.clear();
+            }
+            Some(code) => {
+                a.setup = Some(Setup::Failed);
+                a.state = AgentState::NeedsYou;
+                a.last_message = format!("Setup failed (exit {code}): check the terminal");
+            }
+        });
+        if code == Some(0)
+            && (agent.kind == AgentKind::Claude || (agent.kind == AgentKind::Codex && prompted))
+        {
+            self.expect_hooks(id.to_string());
+        }
     }
 
     /// With no hook after a while, Claude is usually on a confirmation screen
@@ -806,14 +926,17 @@ impl Hub {
             self.hush(&worker.id);
             self.kill_agent(&worker.id);
         }
-        let pty = self
-            .inner
-            .lock()
-            .unwrap()
-            .live
-            .get(id)
-            .map(|l| l.pty.clone());
+        let (pty, setting_up) = {
+            let inner = self.inner.lock().unwrap();
+            (
+                inner.live.get(id).map(|l| l.pty.clone()),
+                inner.agents.get(id).is_some_and(|a| a.setup.is_some()),
+            )
+        };
         if let Some(pty) = pty {
+            if setting_up {
+                pty.hang_up();
+            }
             pty.kill();
         }
     }
@@ -828,6 +951,7 @@ impl Hub {
         let agent = self.agent(id)?;
         // Kill only after git agrees to remove: if it refuses, the agent keeps running.
         if remove_worktree && let Some(dir) = &agent.worktree {
+            self.run_archive(&agent.project, Path::new(dir), force)?;
             worktree::remove(Path::new(&agent.project), Path::new(dir), force)?;
         }
         if agent.state != AgentState::Exited {
@@ -843,6 +967,32 @@ impl Hub {
         }
         self.store.lock().unwrap().archive_agent(id)?;
         self.emit(HubEvent::Removed { id: id.to_string() });
+        Ok(())
+    }
+
+    /// The project's `archive` command. When forced, the removal goes on without it.
+    fn run_archive(&self, project: &str, dir: &Path, force: bool) -> Result<()> {
+        if !dir.is_dir() {
+            return Ok(());
+        }
+        // git would refuse the removal, so the command must not have run by then.
+        if !force && !worktree::uncommitted(dir)?.is_empty() {
+            bail!("the worktree has uncommitted changes");
+        }
+        let ran = project_config::load(Path::new(project)).and_then(|config| {
+            let Some(command) = &config.archive else {
+                return Ok(());
+            };
+            if !self.project_setup(project)?.trusted {
+                bail!("the command is not trusted yet");
+            }
+            project_config::run(command, dir, ARCHIVE_WAIT)
+        });
+        match ran {
+            Err(e) if force => eprintln!("orpheus: archive command of {project}: {e:#}"),
+            Err(e) => bail!("the archive command did not run: {e:#}"),
+            Ok(()) => {}
+        }
         Ok(())
     }
 
@@ -888,15 +1038,21 @@ impl Hub {
 
     pub fn shutdown(&self) {
         self.closing.store(true, Ordering::Relaxed);
-        let ptys: Vec<_> = self
-            .inner
-            .lock()
-            .unwrap()
-            .live
-            .values()
-            .map(|l| l.pty.clone())
-            .collect();
-        for pty in ptys {
+        let ptys: Vec<_> = {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .live
+                .iter()
+                .map(|(id, l)| {
+                    let setting_up = inner.agents.get(id).is_some_and(|a| a.setup.is_some());
+                    (l.pty.clone(), setting_up)
+                })
+                .collect()
+        };
+        for (pty, setting_up) in ptys {
+            if setting_up {
+                pty.hang_up();
+            }
             pty.kill();
         }
     }
@@ -936,7 +1092,12 @@ impl Hub {
         if answers {
             self.drop_pending(id);
         }
-        let kind = self.agent(id)?.kind;
+        let agent = self.agent(id)?;
+        // Keys typed during the setup say nothing about the agent.
+        if agent.setup.is_some() {
+            return Ok(());
+        }
+        let kind = agent.kind;
         // Esc or Ctrl+C interrupt the turn without firing Stop.
         if (data == "\x1b" || data == "\x03") && kind != AgentKind::Shell {
             self.update(id, |a| {
@@ -1015,6 +1176,7 @@ impl Hub {
     fn on_exit(self: &Arc<Self>, id: &str, code: u32) {
         self.update(id, |a| {
             a.state = AgentState::Exited;
+            a.setup = None;
             a.exit_code = Some(code);
             a.subagents = 0;
             a.waiting_on = None;
@@ -1312,6 +1474,9 @@ impl Hub {
                     release: false,
                 },
             );
+        }
+        if agent.setup.is_some() {
+            bail!("the setup has not finished: check the terminal");
         }
         if agent.state == AgentState::NeedsYou {
             bail!("there is an open dialog: answer it in the terminal");

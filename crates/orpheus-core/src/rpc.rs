@@ -23,6 +23,10 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
     match method {
         "list_projects" => reply(hub.projects()?),
         "add_project" => reply(hub.add_project(&arg::<String>(p, "path")?)?),
+        "project_setup" => reply(hub.project_setup(&arg::<String>(p, "project")?)?),
+        "trust_project" => {
+            reply(hub.trust_project(&arg::<String>(p, "project")?, &arg(p, "commands")?)?)
+        }
         "list_branches" => reply(hub.branches(&arg::<String>(p, "project")?)),
         "list_agents" => reply(hub.agents()),
         "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
