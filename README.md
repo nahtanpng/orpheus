@@ -91,7 +91,7 @@ cargo run --example smoke_question -- <folder>
 ## Not there yet
 
 - Agents that survive a reboot (their conversations can be resumed).
-- Orchestrator mode, races, spend tracking and a mobile app.
+- A mobile app, automations and agents other than Claude Code and Codex. See the [roadmap](ROADMAP.md).
 - Windows and macOS.
 
 ## License
