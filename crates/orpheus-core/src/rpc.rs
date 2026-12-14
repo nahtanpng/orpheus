@@ -48,6 +48,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
         "pause" => reply(hub.pause(&id()?)?),
+        "list_automations" => reply(hub.automations()?),
+        "automation_runs" => reply(hub.automation_runs(&id()?)?),
+        "save_automation" => reply(hub.save_automation(arg(p, "automation")?)?),
+        "delete_automation" => reply(hub.delete_automation(&id()?)?),
+        "run_automation" => reply(hub.run_automation(&id()?)?),
         "list_issues" => {
             reply(hub.issues(&arg::<String>(p, "project")?, &arg::<String>(p, "search")?)?)
         }

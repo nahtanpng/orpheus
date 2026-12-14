@@ -26,8 +26,10 @@ use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
 
 /// Guards against bots that keep replying to each other forever.
+mod automations;
 mod workers;
 
+pub use automations::Scheduled;
 pub use workers::WorkerRequest;
 
 const MAX_THREAD_MESSAGES: usize = 30;
@@ -100,6 +102,9 @@ pub struct CreateAgent {
     /// The issue the prompt was taken from.
     #[serde(default)]
     pub issue: Option<IssueRef>,
+    /// Set by automations only.
+    #[serde(skip)]
+    pub automation: Option<String>,
 }
 
 /// What `.orpheus.toml` asks to run.
@@ -221,6 +226,8 @@ pub struct Hub {
     settings: Mutex<Settings>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
+    /// One automation starts at a time.
+    automating: Mutex<()>,
     /// One transcript is read at a time.
     scanning: Mutex<()>,
     /// Set on shutdown: agents that exit then are not reported.
@@ -258,6 +265,7 @@ impl Hub {
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
+            automating: Mutex::default(),
             scanning: Mutex::default(),
             closing: AtomicBool::new(false),
         });
@@ -274,6 +282,10 @@ impl Hub {
                 hub.quiet_shells();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
+                }
+                if tick.is_multiple_of(30) {
+                    // A precheck or a new worktree must not hold up the other chores.
+                    std::thread::spawn(move || hub.run_due_automations(now_ms()));
                 }
             }
         });
@@ -548,6 +560,7 @@ impl Hub {
             setup: None,
             pr_sent: Vec::new(),
             issue: req.issue,
+            automation: req.automation,
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);

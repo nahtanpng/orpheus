@@ -1,4 +1,4 @@
-import { GitBranch, Leaf } from "lucide-react";
+import { Clock, GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
@@ -66,6 +66,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
         <span className="ell">{agent.branch ?? "no git"}</span>
         {agent.issue && <span style={{ whiteSpace: "nowrap" }}>#{agent.issue.number}</span>}
         <span style={{ marginLeft: "auto" }} />
+        {agent.automation && <Clock size={12} role="img" aria-label={`Started by ${agent.automation}`} />}
         {agent.saving && <Leaf size={12} role="img" aria-label="Saving tokens" />}
         {totalTokens(agent.total.tokens) > 0 && (
           <span style={{ whiteSpace: "nowrap" }} title="Estimated spend">{estimate(agent.total)}</span>

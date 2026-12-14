@@ -268,3 +268,31 @@ export function insertPaths(text: string, at: number, paths: string[]): string {
   const trail = /^\s/.test(after) ? "" : " ";
   return before + lead + quoted + trail + after;
 }
+
+export type Schedule = { every: "hourly" | "daily" | "weekdays" | "weekly" | "cron"; time: string; day: string; cron: string };
+
+export function parseSchedule(text: string): Schedule {
+  const [every, ...rest] = text.split(" ");
+  const base: Schedule = { every: every as Schedule["every"], time: "09:00", day: "mon", cron: "0 9 * * *" };
+  if (every === "daily" || every === "weekdays") return { ...base, time: rest[0] };
+  if (every === "weekly") return { ...base, day: rest[0], time: rest[1] };
+  if (every === "cron") return { ...base, cron: rest.join(" ") };
+  return base;
+}
+
+/** The text the daemon reads. */
+export function scheduleText({ every, time, day, cron }: Schedule): string {
+  if (every === "daily" || every === "weekdays") return `${every} ${time}`;
+  if (every === "weekly") return `weekly ${day} ${time}`;
+  if (every === "cron") return `cron ${cron.trim()}`;
+  return every;
+}
+
+export function describeSchedule(text: string): string {
+  const { every, time, day, cron } = parseSchedule(text);
+  if (every === "hourly") return "every hour";
+  if (every === "daily") return `every day at ${time}`;
+  if (every === "weekdays") return `weekdays at ${time}`;
+  if (every === "weekly") return `every ${day} at ${time}`;
+  return `cron ${cron}`;
+}

@@ -1,12 +1,13 @@
 // The app's keyboard shortcuts, written as "Ctrl N" or "Alt Shift B".
 
-export type Action = "new_task" | "search" | "jump" | "board";
+export type Action = "new_task" | "search" | "jump" | "board" | "automations";
 
 export const ACTIONS: { id: Action; label: string; combo: string }[] = [
   { id: "new_task", label: "New task", combo: "Ctrl N" },
   { id: "search", label: "Search", combo: "Ctrl K" },
   { id: "jump", label: "Jump to the agent waiting the longest", combo: "Alt N" },
   { id: "board", label: "Board", combo: "Alt B" },
+  { id: "automations", label: "Automations", combo: "Alt A" },
 ];
 
 /** Keys the terminal and the dialogs need. */

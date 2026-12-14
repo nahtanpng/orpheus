@@ -44,7 +44,35 @@ export interface IssueRef {
 
 export type Issue = IssueRef & { title: string; body: string; labels: string[] };
 
+export interface Automation {
+  id: string;
+  name: string;
+  project: string;
+  prompt: string;
+  kind: AgentKind | null;
+  bot: string | null;
+  model: string | null;
+  effort: string | null;
+  saving: boolean | null;
+  schedule: string;
+  precheck: string | null;
+  worktree: boolean;
+  enabled: boolean;
+  since: number;
+  last_run_at: number | null;
+}
+
+export interface AutomationRun {
+  at: number;
+  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "failed";
+  agent: string | null;
+  detail: string;
+}
+
+export type Scheduled = Automation & { next_run_at: number | null; last_run: AutomationRun | null };
+
 export interface Agent {
+  automation: string | null;
   issue: IssueRef | null;
   pr_sent: string[];
   setup: "running" | "failed" | null;
@@ -289,6 +317,11 @@ export const api = {
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
+  automations: () => rpc<Scheduled[]>("list_automations"),
+  automationRuns: (id: string) => rpc<AutomationRun[]>("automation_runs", { id }),
+  saveAutomation: (automation: Automation) => rpc<Automation>("save_automation", { automation }),
+  deleteAutomation: (id: string) => rpc<void>("delete_automation", { id }),
+  runAutomation: (id: string) => rpc<AutomationRun>("run_automation", { id }),
   issues: (project: string, search: string) => rpc<Issue[]>("list_issues", { project, search }),
   prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
   sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
