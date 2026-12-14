@@ -3,13 +3,15 @@ import { useShallow } from "zustand/react/shallow";
 import { Filo } from "../components/Sprite";
 import { api, type SpendReport, type Sum } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { baseName, breakdown, compact, estimate, type Period, periodStart, totalTokens } from "../store/board";
+import { baseName, breakdown, compact, estimate, money, type Period, periodStart, totalTokens } from "../store/board";
 
+const MODES: [boolean | null, string][] = [[null, "All tasks"], [true, "Saving"], [false, "Normal"]];
 const PERIODS: [Period, string][] = [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
 
 export function SpendView() {
   const { fail, open } = useApp.getState();
   const [period, setPeriod] = useState<Period>("7d");
+  const [saving, setSaving] = useState<boolean | null>(null);
   const [report, setReport] = useState<SpendReport>();
   // Loads again when an agent spends more or the prices change.
   const spent = useApp(useShallow((s) => Object.values(s.agents).map((a) => `${totalTokens(a.total.tokens)}/${a.total.usd}`)));
@@ -18,13 +20,13 @@ export function SpendView() {
   useEffect(() => {
     let stale = false;
     api
-      .spendReport(periodStart(period, new Date()))
+      .spendReport(periodStart(period, new Date()), saving)
       .then((r) => !stale && setReport(r))
       .catch((e) => fail(e, "Could not add up the spend"));
     return () => {
       stale = true;
     };
-  }, [period, spent, prices, fail]);
+  }, [period, saving, spent, prices, fail]);
 
   return (
     <main className="shell">
@@ -33,6 +35,9 @@ export function SpendView() {
         <span className="meta">estimated from list prices</span>
       </header>
       <div className="row" style={{ flex: "none", flexWrap: "wrap", gap: 6, padding: "10px 24px", borderBottom: "1px solid var(--line)" }}>
+        {MODES.map(([value, label]) => (
+          <button key={label} className={`opt ${saving === value ? "on" : ""}`} aria-pressed={saving === value} onClick={() => setSaving(value)}>{label}</button>
+        ))}
         <span style={{ marginLeft: "auto" }} />
         {PERIODS.map(([id, label]) => (
           <button key={id} className={`opt ${period === id ? "on" : ""}`} aria-pressed={period === id} onClick={() => setPeriod(id)}>{label}</button>
@@ -49,7 +54,7 @@ export function SpendView() {
           <div style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 28 }}>
             <div>
               <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-.02em" }}>{estimate(report.total)}</div>
-              <span className="meta">{compact(totalTokens(report.total.tokens))} tokens · {breakdown(report.total.tokens)}</span>
+              <span className="meta">{report.tasks.length} {report.tasks.length === 1 ? "task" : "tasks"}, {money(report.total.usd / report.tasks.length)} each on average · {compact(totalTokens(report.total.tokens))} tokens · {breakdown(report.total.tokens)}</span>
             </div>
             <Group title="Projects">
               {report.projects.map((p) => <Line key={p.name} name={baseName(p.name)} title={p.name} sum={p} />)}
@@ -64,7 +69,7 @@ export function SpendView() {
                 <Line
                   key={t.id}
                   name={t.title || "untitled"}
-                  detail={`${t.who} · ${baseName(t.project)}${t.archived ? " · archived" : ""}`}
+                  detail={`${t.who} · ${baseName(t.project)}${t.saving ? " · saving" : ""}${t.archived ? " · archived" : ""}`}
                   sum={t}
                   onClick={t.archived ? undefined : () => open({ name: "agent", id: t.id })}
                 />

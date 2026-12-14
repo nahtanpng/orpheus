@@ -683,11 +683,59 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     assert_eq!(f.hub.agent(&a.id).unwrap().total.usd, 1.0);
 
     f.hub.archive_agent(&a.id, false, false).unwrap();
-    let report = f.hub.spend_report(None).unwrap();
+    let report = f.hub.spend_report(None, None).unwrap();
     assert_eq!(report.total.usd, 1.0);
     assert_eq!(report.bots[0].name, "dev");
     assert!(report.tasks[0].archived);
-    let later = f.hub.spend_report(Some("2026-12-15T00")).unwrap();
+    let later = f.hub.spend_report(Some("2026-12-15T00"), None).unwrap();
     assert!(later.tasks.is_empty());
+    f.hub.shutdown();
+}
+
+#[test]
+fn token_saving_picks_cheaper_choices_and_tighter_limits() {
+    let f = fixture();
+    let task = |saving: Option<bool>, model: Option<&str>| {
+        f.hub.create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            bot: Some("dev".into()),
+            prompt: "Fix the login".into(),
+            model: model.map(Into::into),
+            saving,
+            ..Default::default()
+        })
+    };
+    let normal = task(None, None).unwrap();
+    assert!(!normal.saving && normal.model.is_none());
+    let saver = task(Some(true), None).unwrap();
+    assert_eq!(saver.model.as_deref(), Some("haiku"));
+    assert_eq!(saver.effort.as_deref(), Some("low"));
+    // What was asked for this task still wins.
+    let asked = task(Some(true), Some("opus")).unwrap();
+    assert_eq!(asked.model.as_deref(), Some("opus"));
+
+    let mut settings = f.hub.settings();
+    settings.saving.enabled = true;
+    settings.saving.max_live_agents = 4;
+    settings.saving.max_thread_messages = 2;
+    f.hub.save_settings(settings).unwrap();
+    let on = task(None, None).unwrap();
+    assert!(on.saving);
+    assert!(
+        task(None, None)
+            .unwrap_err()
+            .to_string()
+            .contains("limit of 4")
+    );
+
+    let note = |to: &str| SendRequest {
+        to: format!("agent:{to}"),
+        body: "hi".into(),
+        ..Default::default()
+    };
+    f.hub.send(&normal.id, note(&saver.id)).unwrap();
+    f.hub.send(&normal.id, note(&saver.id)).unwrap();
+    let refused = f.hub.send(&normal.id, note(&saver.id)).unwrap_err();
+    assert!(refused.to_string().contains("exceeded 2 messages"));
     f.hub.shutdown();
 }

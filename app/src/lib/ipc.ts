@@ -29,6 +29,7 @@ export interface Agent {
   effort: string | null;
   transcript_path: string | null;
   total: Sum;
+  saving: boolean;
 }
 
 export interface Tokens {
@@ -50,7 +51,7 @@ export interface SpendReport {
   total: Sum;
   projects: (Sum & { name: string })[];
   bots: (Sum & { name: string })[];
-  tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean })[];
+  tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean })[];
 }
 
 export interface Price {
@@ -161,6 +162,7 @@ export interface CreateAgent {
   worktree: boolean;
   branch?: string;
   base_branch?: string;
+  saving?: boolean;
 }
 
 export interface AgentDefaults {
@@ -176,6 +178,16 @@ export interface Settings {
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
   prices: Record<string, Price>;
+  saving: Saving;
+}
+
+export interface Saving {
+  enabled: boolean;
+  claude: AgentDefaults;
+  codex: AgentDefaults;
+  max_thread_messages: number;
+  max_live_agents: number;
+  brief: boolean;
 }
 
 export type HubEvent =
@@ -231,7 +243,7 @@ export const api = {
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
   /** `since` is a UTC hour, as `2026-12-14T03`. */
-  spendReport: (since: string | null) => rpc<SpendReport>("spend_report", { since }),
+  spendReport: (since: string | null, saving: boolean | null) => rpc<SpendReport>("spend_report", { since, saving }),
   priceTable: () => rpc<Record<string, Price>>("price_table"),
   aiInfo: (id: string) => rpc<AgentInfo>("ai_info", { id }),
   bots: () => rpc<Bot[]>("list_bots"),

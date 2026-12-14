@@ -72,7 +72,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
         <Avatar bot={agent.bot} />
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
           <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || "untitled"}</h1>
-          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}</span>
+          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && " · saving tokens"}</span>
         </div>
         <span style={{ marginLeft: "auto" }} />
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>

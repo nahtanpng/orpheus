@@ -33,6 +33,23 @@ export function SettingsView() {
               <AgentRows key={kind} kind={kind} settings={settings} save={save} />
             ))}
           </Section>
+          <Section title="Token saving" hint="For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's.">
+            <Row label="By default">
+              <Toggle on={settings.saving.enabled} onClick={() => save({ saving: { ...settings.saving, enabled: !settings.saving.enabled } })}>
+                Save tokens on new tasks and apply the limits to all
+              </Toggle>
+            </Row>
+            {(["claude", "codex"] as const).map((kind) => (
+              <AgentRows key={kind} kind={kind} settings={settings.saving} save={(change) => save({ saving: { ...settings.saving, ...change } })} />
+            ))}
+            <Limit label="Messages per chat" value={settings.saving.max_thread_messages} min={2} save={(n) => save({ saving: { ...settings.saving, max_thread_messages: n } })} />
+            <Limit label="Running agents" value={settings.saving.max_live_agents} min={1} save={(n) => save({ saving: { ...settings.saving, max_live_agents: n } })} />
+            <Row label="Answers">
+              <Toggle on={settings.saving.brief} onClick={() => save({ saving: { ...settings.saving, brief: !settings.saving.brief } })}>
+                Ask for short answers
+              </Toggle>
+            </Row>
+          </Section>
           <Section title="Prices" hint="USD per million tokens, to estimate spend. Yours replace the built-in list prices. A model name ending in +long applies to very long prompts.">
             <Prices custom={settings.prices} save={save} />
           </Section>
@@ -130,7 +147,22 @@ function Prices({ custom, save }: { custom: Settings["prices"]; save: Save }) {
   );
 }
 
-function AgentRows({ kind, settings, save }: { kind: "claude" | "codex"; settings: Settings; save: Save }) {
+function Limit({ label, value, min, save }: { label: string; value: number; min: number; save: (n: number) => Promise<unknown> }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const n = Math.floor(Number(text));
+    if (n >= min && n !== value) void save(n);
+    else setText(String(value));
+  };
+  return (
+    <Row label={label}>
+      <input aria-label={label} className="field mono" style={{ width: 92 }} type="number" min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+    </Row>
+  );
+}
+
+function AgentRows({ kind, settings, save }: { kind: "claude" | "codex"; settings: Pick<Settings, "claude" | "codex">; save: Save }) {
   const current = settings[kind];
   const name = kind === "claude" ? "Claude" : "Codex";
   const [model, setModel] = useState(current.model ?? "");

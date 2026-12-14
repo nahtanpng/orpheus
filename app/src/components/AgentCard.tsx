@@ -1,4 +1,4 @@
-import { GitBranch } from "lucide-react";
+import { GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
@@ -55,6 +55,7 @@ export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
         <GitBranch size={12} aria-hidden />
         <span className="ell">{agent.branch ?? "no git"}</span>
         <span style={{ marginLeft: "auto" }} />
+        {agent.saving && <Leaf size={12} role="img" aria-label="Saving tokens" />}
         {totalTokens(agent.total.tokens) > 0 && (
           <span style={{ whiteSpace: "nowrap" }} title="Estimated spend">{estimate(agent.total)}</span>
         )}

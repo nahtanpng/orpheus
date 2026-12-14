@@ -23,6 +23,7 @@ export function NewTask() {
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const settings = useApp((s) => s.settings);
+  const [saving, setSaving] = useState(settings.saving.enabled);
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,14 +42,15 @@ export function NewTask() {
   const chosenBot = bots.find((b) => b.name === bot);
   const kind = chosenBot?.agent ?? (who as AgentKind);
   const family = kind === "codex" ? "codex" : "claude";
-  const fallback = chosenBot?.model ?? settings[family].model;
-  const fallbackEffort = chosenBot?.effort ?? settings[family].effort;
+  const cheap = saving ? settings.saving[family] : { model: null, effort: null };
+  const fallback = cheap.model ?? chosenBot?.model ?? settings[family].model;
+  const fallbackEffort = cheap.effort ?? chosenBot?.effort ?? settings[family].effort;
 
   const choose = (next: string) => {
-    const b = bots.find((b) => `bot:${b.name}` === next);
     setWho(next);
-    setModel(b?.model ?? "");
-    setEffort(b?.effort ?? "");
+    // The bot's own model shows as the default; sending it would override token saving.
+    setModel("");
+    setEffort("");
   };
   const title = prompt.trim().split("\n")[0];
 
@@ -63,6 +65,7 @@ export function NewTask() {
         kind: bot ? undefined : (who as AgentKind),
         model: shell ? undefined : model,
         effort: shell ? undefined : effort,
+        saving: shell ? undefined : saving,
         prompt: shell ? "" : prompt,
         worktree,
         base_branch: worktree ? base || undefined : undefined,
@@ -141,6 +144,12 @@ export function NewTask() {
                 value={family === "claude" && ["opus", "sonnet", "haiku"].includes(model) ? "" : model}
                 onChange={(e) => setModel(e.target.value)}
               />
+            </Row>
+            <Row label="Tokens">
+              <button className={`opt ${saving ? "on" : ""}`} role="switch" aria-checked={saving} onClick={() => setSaving(!saving)}>
+                <span className="sw" aria-hidden />Save tokens
+              </button>
+              {saving && <span className="meta" style={{ lineHeight: "32px" }}>cheaper model{settings.saving.brief && " · short answers"}</span>}
             </Row>
             <Row label="Effort">
               {["", ...EFFORTS[family]].map((v) => (
