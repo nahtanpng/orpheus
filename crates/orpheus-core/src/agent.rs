@@ -54,4 +54,7 @@ pub struct Agent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// Where the program records the conversation, as its hooks report it.
+    #[serde(default)]
+    pub transcript_path: Option<String>,
 }

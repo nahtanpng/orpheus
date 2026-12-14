@@ -71,6 +71,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
         "diff_stats" => reply(hub.diff_stats(&id()?)?),
         "diff_patch" => reply(hub.diff_patch(&id()?)?),
+        "ai_info" => reply(hub.ai_info(&id()?)?),
         "list_bots" => reply(hub.bots()),
         "list_messages" => reply(hub.messages()?),
         _ => bail!("unknown method: {method}"),

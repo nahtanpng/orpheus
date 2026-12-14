@@ -9,6 +9,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{Agent, AgentKind, AgentState};
+use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
 use crate::launch::{self, Launch, Programs};
 use crate::merge::{self, MergePlan, Method, PrDraft};
@@ -263,6 +264,21 @@ impl Hub {
         }
     }
 
+    pub fn ai_info(&self, id: &str) -> Result<AgentInfo> {
+        let a = self.agent(id)?;
+        let orpheus = match a.kind {
+            AgentKind::Codex => launch::codex_hook_settings(&self.cli),
+            _ => launch::claude_settings(&self.cli, a.bot.is_some()),
+        };
+        let homes = Homes::from_env();
+        Ok(ai_info::collect(
+            &a,
+            &self.config.bots_dir,
+            &homes,
+            &orpheus,
+        ))
+    }
+
     pub fn settings(&self) -> Settings {
         self.settings.lock().unwrap().clone()
     }
@@ -366,6 +382,7 @@ impl Hub {
             effort: chosen(req.effort)
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
+            transcript_path: None,
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
