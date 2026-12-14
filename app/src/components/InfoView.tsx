@@ -34,19 +34,19 @@ export function InfoView({ id }: { id: string }) {
   };
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-      <div style={{ width: 180, flex: "none", padding: 8, borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 2 }}>
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <div className="row" style={{ flex: "none", flexWrap: "wrap", gap: 6, padding: "10px 16px", borderBottom: "1px solid var(--line)" }}>
         {SECTIONS.map((s) => (
-          <button key={s} className={`nav ${section === s ? "on" : ""}`} onClick={() => setSection(s)}>
+          <button key={s} className={`opt ${section === s ? "on" : ""}`} aria-pressed={section === s} onClick={() => setSection(s)}>
             {s}
-            <span className="n">{count(s)}</span>
+            <span className="meta">{count(s)}</span>
           </button>
         ))}
-        <button className="btn sm ghost" style={{ marginTop: "auto" }} onClick={() => setRound((r) => r + 1)}>
+        <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={() => setRound((r) => r + 1)}>
           <RotateCw size={14} />Refresh
         </button>
       </div>
-      <div style={{ flex: 1, minWidth: 0, overflow: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
         {error && <p className="err">{error}</p>}
         {!info && !error && <p className="meta">reading…</p>}
         {info?.problems.map((p) => (

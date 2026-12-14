@@ -194,9 +194,14 @@ fn claude(info: &mut AgentInfo, agent: &Agent, cwd: &Path, root: &Path, homes: &
 fn claude_window(model: Option<&str>, asked: Option<&str>, used: u64) -> u64 {
     let large = [model, asked].into_iter().flatten().any(|m| {
         m.ends_with("[1m]")
-            || ["claude-sonnet-5", "claude-opus-5", "claude-fable-5"]
-                .iter()
-                .any(|p| m.starts_with(p))
+            || [
+                "claude-sonnet-5",
+                "claude-opus-5",
+                "claude-fable-5",
+                "claude-haiku-5",
+            ]
+            .iter()
+            .any(|p| m.starts_with(p))
     });
     if large || used > 200_000 {
         1_000_000
@@ -656,7 +661,7 @@ mod tests {
         f.write("account/CLAUDE.md", "account memory");
         let line = |tokens: u64, sidechain: bool| {
             json!({"type": "assistant", "isSidechain": sidechain, "message": {
-                "model": "claude-haiku-5-5",
+                "model": "claude-haiku-4-5",
                 "usage": {"input_tokens": 2, "cache_read_input_tokens": tokens,
                           "cache_creation_input_tokens": 3, "output_tokens": 9}}})
         };

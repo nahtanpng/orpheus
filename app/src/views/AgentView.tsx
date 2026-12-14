@@ -75,7 +75,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
           <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && " · saving tokens"}</span>
         </div>
         <span style={{ marginLeft: "auto" }} />
-        <span className="row" style={{ gap: 6, height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
+        <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {exited ? `Exited (code ${agent.exit_code ?? "?"})` : `${STATE_NAMES[column]} · ${column === "turn" && time !== "now" ? `${time} ago` : time}`}
         </span>
