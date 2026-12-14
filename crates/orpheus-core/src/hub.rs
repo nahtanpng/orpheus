@@ -2,16 +2,17 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{Agent, AgentKind, AgentState};
+use crate::agent::{Agent, AgentKind, AgentState, Outcome, Report};
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
-use crate::launch::{self, Launch, Programs};
+use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
 use crate::pty::{Pty, Sink, Spawn};
@@ -23,6 +24,10 @@ use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
 
 /// Guards against bots that keep replying to each other forever.
+mod workers;
+
+pub use workers::WorkerRequest;
+
 const MAX_THREAD_MESSAGES: usize = 30;
 const MAX_LIVE_AGENTS: usize = 24;
 const MAX_RUNNERS: usize = 4;
@@ -83,6 +88,12 @@ pub struct CreateAgent {
     /// Set by `create_race` only.
     #[serde(skip)]
     pub race: Option<String>,
+    /// Splits the task between workers.
+    #[serde(default)]
+    pub coordinator: bool,
+    /// Set for workers only.
+    #[serde(skip)]
+    pub parent: Option<String>,
 }
 
 /// The same task given to several agents, each on its own worktree.
@@ -134,6 +145,8 @@ pub struct TaskSpend {
     pub saving: bool,
     #[serde(flatten)]
     pub sum: Sum,
+    /// The task and its workers together, on a coordinator that has any.
+    pub team: Option<Sum>,
 }
 
 /// Most expensive first.
@@ -194,6 +207,8 @@ pub struct Hub {
     server_url: OnceLock<String>,
     /// One transcript is read at a time.
     scanning: Mutex<()>,
+    /// Set on shutdown: agents that exit then are not reported.
+    closing: AtomicBool,
 }
 
 impl Hub {
@@ -227,6 +242,7 @@ impl Hub {
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
             scanning: Mutex::default(),
+            closing: AtomicBool::new(false),
         });
         let url = crate::hooks_server::serve(&hub)?;
         hub.server_url.set(url).expect("server started once");
@@ -342,7 +358,10 @@ impl Hub {
         let a = self.agent(id)?;
         let orpheus = match a.kind {
             AgentKind::Codex => launch::codex_hook_settings(&self.cli),
-            _ => launch::claude_settings(&self.cli, a.bot.is_some()),
+            _ => launch::claude_settings(
+                &self.cli,
+                a.bot.is_some() || a.coordinator || a.parent.is_some(),
+            ),
         };
         let homes = Homes::from_env();
         Ok(ai_info::collect(
@@ -495,6 +514,10 @@ impl Hub {
             total: Sum::default(),
             saving,
             race: req.race,
+            parent: req.parent,
+            coordinator: req.coordinator && kind != AgentKind::Shell,
+            report: None,
+            silent_stops: 0,
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
@@ -592,15 +615,21 @@ impl Hub {
     fn discard(self: &Arc<Self>, id: &str) -> Result<()> {
         self.kill_agent(id);
         // git can't remove a folder the process is still writing to.
-        let deadline = std::time::Instant::now() + KILL_WAIT;
-        while self.agent(id)?.state != AgentState::Exited && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        self.wait_exit(id);
         // What it spent stays in the reports.
         if let Err(e) = self.read_spend(id) {
             eprintln!("orpheus: reading the spend of {id}: {e:#}");
         }
         self.archive_agent(id, true, true)
+    }
+
+    fn wait_exit(&self, id: &str) {
+        let deadline = std::time::Instant::now() + KILL_WAIT;
+        while self.agent(id).is_ok_and(|a| a.state != AgentState::Exited)
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// Starts an exited agent again, continuing its conversation.
@@ -661,6 +690,11 @@ impl Hub {
                 prompt,
                 system_prompt,
                 brief: agent.saving && self.settings().saving.brief,
+                coordinator: agent.coordinator,
+                worker: agent.parent.as_deref().map(|coordinator| Worker {
+                    coordinator,
+                    own_branch: agent.worktree.is_some(),
+                }),
                 model: agent.model.as_deref(),
                 effort: agent.effort.as_deref(),
                 resume,
@@ -766,7 +800,12 @@ impl Hub {
         }
     }
 
-    pub fn kill_agent(&self, id: &str) {
+    /// Stopping a coordinator stops its workers too.
+    pub fn kill_agent(self: &Arc<Self>, id: &str) {
+        for worker in self.workers_of(id) {
+            self.hush(&worker.id);
+            self.kill_agent(&worker.id);
+        }
         let pty = self
             .inner
             .lock()
@@ -780,11 +819,19 @@ impl Hub {
     }
 
     /// Removes the card from the board. The worktree only goes if asked and clean.
-    pub fn archive_agent(&self, id: &str, remove_worktree: bool, force: bool) -> Result<()> {
+    pub fn archive_agent(
+        self: &Arc<Self>,
+        id: &str,
+        remove_worktree: bool,
+        force: bool,
+    ) -> Result<()> {
         let agent = self.agent(id)?;
         // Kill only after git agrees to remove: if it refuses, the agent keeps running.
         if remove_worktree && let Some(dir) = &agent.worktree {
             worktree::remove(Path::new(&agent.project), Path::new(dir), force)?;
+        }
+        if agent.state != AgentState::Exited {
+            self.escalate(id, "was archived");
         }
         self.kill_agent(id);
         {
@@ -840,6 +887,7 @@ impl Hub {
     }
 
     pub fn shutdown(&self) {
+        self.closing.store(true, Ordering::Relaxed);
         let ptys: Vec<_> = self
             .inner
             .lock()
@@ -975,6 +1023,9 @@ impl Hub {
         // The buffer stays available for rereading; only the queue stops making sense.
         self.inner.lock().unwrap().queues.remove(id);
         self.refresh_spend(id);
+        if !self.closing.load(Ordering::Relaxed) {
+            self.escalate(id, "exited");
+        }
     }
 
     fn refresh_diffs(self: &Arc<Self>) {
@@ -1045,12 +1096,23 @@ impl Hub {
             .iter()
             .map(|a| (a, false))
             .chain(archived.iter().map(|a| (a, true)));
+        let parents: HashMap<&str, &str> = all
+            .clone()
+            .filter_map(|(a, _)| Some((a.id.as_str(), a.parent.as_deref()?)))
+            .collect();
+        let mut teams = HashMap::<String, Sum>::new();
         for (agent, archived) in all {
             let sum = spend::sum(&agent.spend, since, &prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
+            // A worker counts for every coordinator above it.
+            let mut id = agent.id.as_str();
+            while let Some(lead) = parents.get(id) {
+                teams.entry(lead.to_string()).or_default().add(&sum);
+                id = lead;
+            }
             projects.entry(agent.project.clone()).or_default().add(&sum);
             if let Some(bot) = &agent.bot {
                 bots.entry(bot.clone()).or_default().add(&sum);
@@ -1066,6 +1128,13 @@ impl Hub {
                 archived,
                 saving: agent.saving,
                 sum,
+                team: None,
+            });
+        }
+        for task in &mut report.tasks {
+            task.team = teams.remove(&task.id).map(|mut team| {
+                team.add(&task.sum);
+                team
             });
         }
         report.projects = ranked(projects);
@@ -1117,6 +1186,12 @@ impl Hub {
             {
                 self.refresh_diff(id, &a.cwd, base);
             }
+        }
+        if matches!(
+            event.hook_event_name.as_str(),
+            "Stop" | "agent-turn-complete"
+        ) {
+            self.after_turn(id);
         }
     }
 
@@ -1373,6 +1448,9 @@ impl Hub {
     pub fn send(self: &Arc<Self>, from_id: &str, req: SendRequest) -> Result<Message> {
         if req.body.trim().is_empty() {
             bail!("the message is empty");
+        }
+        if matches!(req.kind, MessageKind::WorkerDone | MessageKind::Escalation) {
+            bail!("use `orpheus worker done` to report");
         }
         if req.worktree.is_some() && req.kind != MessageKind::Handoff {
             bail!("--worktree only applies to a handoff");

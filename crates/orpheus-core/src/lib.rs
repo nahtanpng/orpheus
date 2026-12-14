@@ -22,7 +22,7 @@ pub mod store;
 pub mod worktree;
 
 pub use agent::{Agent, AgentKind, AgentState};
-pub use hub::{Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner};
+pub use hub::{Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner, WorkerRequest};
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()

@@ -2,10 +2,11 @@ import { GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
+import { AgentRow } from "./AgentRow";
 import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
 
-export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
+export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: number; workers?: Agent[] }) {
   const open = useApp((s) => s.open);
   const column = columnOf(agent.state);
   const show = () => open({ name: "agent", id: agent.id });
@@ -17,8 +18,11 @@ export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
         ? `Waiting for ${agent.waiting_on}.`
         : agent.last_message;
 
+  const asking = column === "turn" || workers.some((w) => columnOf(w.state) === "turn");
+  const reported = workers.filter((w) => w.report).length;
+
   return (
-    <article className={`card ${column === "turn" ? "turn" : ""}`}>
+    <article className={`card ${asking ? "turn" : ""}`}>
       <div className="row">
         <Avatar bot={agent.bot} />
         <span style={{ minWidth: 0 }}>
@@ -49,6 +53,12 @@ export function AgentCard({ agent, now }: { agent: Agent; now: number }) {
           <button className="btn sm" onClick={() => void useApp.getState().resume(agent.id)}>
             Resume
           </button>
+        </div>
+      )}
+      {workers.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <span className="meta">{workers.length} {workers.length === 1 ? "worker" : "workers"} · {reported} reported</span>
+          {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || "untitled"} now={now} />)}
         </div>
       )}
       <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>

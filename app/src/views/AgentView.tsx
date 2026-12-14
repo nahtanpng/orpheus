@@ -1,3 +1,4 @@
+import { AgentRow } from "../components/AgentRow";
 import { ArrowLeft, Pause } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -24,6 +25,8 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
   const agent = useApp((s) => s.agents[id]);
   const messages = useApp(useShallow((s) => s.messages.filter((m) => m.from_agent === id || m.to_agent === id)));
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
+  const lead = useApp((s) => s.agents[s.agents[id]?.parent ?? ""]);
+  const workers = useApp(useShallow((s) => Object.values(s.agents).filter((a) => a.parent === id).sort((a, b) => a.created_at - b.created_at)));
   const { open, fail, toast } = useApp.getState();
   const [tab, setTab] = useState<"term" | "diff" | "info">(initialTab ?? "term");
   const [reply, setReply] = useState("");
@@ -163,9 +166,27 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
                 </span>
               </>
             )}
+            {lead && (
+              <>
+                <span className="muted">Coordinator</span>
+                <button className="btn sm ghost ell" style={{ justifySelf: "start", maxWidth: "100%" }} title={lead.title} onClick={() => open({ name: "agent", id: lead.id })}>{lead.title || "untitled"}</button>
+              </>
+            )}
+            {agent.report && (
+              <>
+                <span className="muted">Report</span>
+                <span title={agent.report.summary} className="clamp">{agent.report.outcome}: {agent.report.summary}</span>
+              </>
+            )}
             <span className="muted">Started</span>
             <span>{agent.created_at ? new Date(agent.created_at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }) : "—"}</span>
           </div>
+          {workers.length > 0 && (
+            <div style={{ flex: "none", maxHeight: 220, overflow: "auto", display: "flex", flexDirection: "column", gap: 2, padding: "10px 12px", borderBottom: "1px solid var(--line)" }}>
+              <span style={{ fontWeight: 600, padding: "0 4px" }}>Workers</span>
+              {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || "untitled"} now={Date.now()} />)}
+            </div>
+          )}
           {!shell && (
             <>
               <div className="row" style={{ height: 44, padding: "0 16px", borderBottom: "1px solid var(--line)", flex: "none", fontWeight: 600 }}>

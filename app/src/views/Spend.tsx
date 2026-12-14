@@ -69,7 +69,7 @@ export function SpendView() {
                 <Line
                   key={t.id}
                   name={t.title || "untitled"}
-                  detail={`${t.who} · ${baseName(t.project)}${t.saving ? " · saving" : ""}${t.archived ? " · archived" : ""}`}
+                  detail={`${t.who} · ${baseName(t.project)}${t.saving ? " · saving" : ""}${t.archived ? " · archived" : ""}${t.team ? ` · ${estimate(t.team)} with workers` : ""}`}
                   sum={t}
                   onClick={t.archived ? undefined : () => open({ name: "agent", id: t.id })}
                 />

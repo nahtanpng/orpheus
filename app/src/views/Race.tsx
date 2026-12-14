@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DiffView } from "../components/DiffView";
-import { runnerName } from "../components/RaceCard";
+import { runnerName } from "../components/AgentRow";
 import { CloseButton, Dialog } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
 import { useApp } from "../store/app";

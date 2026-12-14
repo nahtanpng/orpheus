@@ -14,6 +14,10 @@ pub struct Launch<'a> {
     pub system_prompt: Option<&'a str>,
     /// Ask for short answers.
     pub brief: bool,
+    /// Splits its task between workers.
+    pub coordinator: bool,
+    /// Set when a coordinator started this agent.
+    pub worker: Option<Worker<'a>>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     /// Session to continue instead of starting a new one.
@@ -21,6 +25,13 @@ pub struct Launch<'a> {
     /// Script the hooks and bots use to talk to Orpheus.
     pub cli: &'a Path,
     pub data_dir: &'a Path,
+}
+
+pub struct Worker<'a> {
+    /// Agent id of the coordinator.
+    pub coordinator: &'a str,
+    /// On a branch of its own, rather than in the coordinator's folder.
+    pub own_branch: bool,
 }
 
 pub struct Programs {
@@ -72,6 +83,36 @@ const BRIEF_GUIDE: &str = "\
 - Answer briefly. No recaps, no preambles.
 - Show only the code that changed.
 - Read only the files and lines you need.";
+
+const COORDINATOR_GUIDE: &str = "\
+# You coordinate workers
+Workers are other agents in Orpheus. Split the task between them instead of doing it all yourself.
+- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort` (model only if the user named one).
+- Make each spec self-contained: the goal, the change, the constraints, which files it may edit, and what proves it is done.
+- Workers share your folder by default. Use `--worktree new` only when they would edit the same files or their work must be reviewed apart; it branches from your branch, so commit what they need first.
+- Start independent workers together, up to 4 at once, from one shell command. For long text write a file and pass `--spec-file` or `--body-file`; never use heredocs.
+- Then END YOUR TURN. Never poll, sleep or loop: Orpheus wakes you with each report, question or problem.
+- When woken: a `worker_done` is that worker's report. Check it with `orpheus worker diff <id>`; merge a worker's branch into yours with git; send fixes with `orpheus worker send <id> --body \"...\"`. Answer a question with the command it shows, or ask the user. An `escalation` means a worker stopped without reporting: look with `orpheus worker read <id>`, then steer it, stop it or tell the user.
+- Other commands: `orpheus worker ls`, `orpheus worker stop <id>`.
+- When every worker has settled, tell the user for each one: the outcome, the evidence and what is still open.";
+
+fn worker_guide(w: &Worker<'_>) -> String {
+    let commit = if w.own_branch {
+        "You are on a branch of your own: commit your work there before reporting."
+    } else {
+        "You share your coordinator's folder: edit only what your task says and don't commit."
+    };
+    format!(
+        "\
+# You are a worker
+Your coordinator is agent:{id}. {commit}
+- When your task ends, report exactly once: `orpheus worker done --outcome succeeded|failed --body \"<what you did, what you found, what remains>\"`, then end your turn.
+- `failed` only when you could not finish. Finished work with bad results is `succeeded`, with the problems listed.
+- To ask something: `orpheus send --to agent:{id} --type question --body \"...\"`, then end your turn; the answer wakes you.
+- A later message from your coordinator is more work: report again when it ends.",
+        id = w.coordinator
+    )
+}
 
 const MESSAGING_GUIDE: &str = "\
 # Messaging in Orpheus
@@ -136,8 +177,11 @@ pub fn claude_settings(cli: &Path, allow_messaging: bool) -> Value {
     let mut settings = json!({ "hooks": hooks });
     if allow_messaging {
         // Without this every message between bots would stop on a permission request.
-        settings["permissions"] =
-            json!({ "allow": ["Bash(orpheus send:*)", "Bash(orpheus ls:*)"] });
+        settings["permissions"] = json!({ "allow": [
+                "Bash(orpheus send:*)",
+                "Bash(orpheus ls:*)",
+                "Bash(orpheus worker:*)",
+            ] });
     }
     settings
 }
@@ -147,16 +191,20 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
     let bot = l.system_prompt.is_some();
     let parts: Vec<String> = [
         l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
+        l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),
+        l.worker.as_ref().map(worker_guide),
         l.brief.then(|| BRIEF_GUIDE.to_string()),
     ]
     .into_iter()
     .flatten()
     .collect();
     let system = (!parts.is_empty()).then(|| parts.join("\n\n"));
+    // Agents that talk to others may run `orpheus` without asking.
+    let team = bot || l.coordinator || l.worker.is_some();
     match l.kind {
         AgentKind::Shell => Ok((programs.shell.clone(), args)),
         AgentKind::Claude => {
-            let name = if bot {
+            let name = if team {
                 "claude-bot-settings.json"
             } else {
                 "claude-settings.json"
@@ -164,7 +212,7 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             let path = l.data_dir.join(name);
             std::fs::write(
                 &path,
-                serde_json::to_vec_pretty(&claude_settings(l.cli, bot))?,
+                serde_json::to_vec_pretty(&claude_settings(l.cli, team))?,
             )
             .context("writing the Claude settings")?;
             args.push("--settings".into());
@@ -226,6 +274,8 @@ mod tests {
                 prompt: "",
                 system_prompt,
                 brief,
+                coordinator: false,
+                worker: None,
                 model: None,
                 effort: None,
                 resume: None,
@@ -242,5 +292,43 @@ mod tests {
         let bot = args(AgentKind::Claude, true, Some("I am dev"));
         assert!(bot.contains("claude-bot-settings.json") && bot.contains("Save tokens"));
         assert!(args(AgentKind::Codex, true, None).contains("developer_instructions="));
+    }
+
+    #[test]
+    fn coordinators_and_workers_get_their_guide_and_the_orpheus_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = |coordinator, worker| {
+            let launch = Launch {
+                kind: AgentKind::Claude,
+                prompt: "",
+                system_prompt: None,
+                brief: false,
+                coordinator,
+                worker,
+                model: None,
+                effort: None,
+                resume: None,
+                cli: Path::new("/x/orpheus"),
+                data_dir: dir.path(),
+            };
+            command(&Programs::default(), launch).unwrap().1.join(" ")
+        };
+        let lead = args(true, None);
+        assert!(lead.contains("You coordinate workers"));
+        assert!(lead.contains("claude-bot-settings.json"));
+        let worker = args(
+            false,
+            Some(Worker {
+                coordinator: "abc",
+                own_branch: true,
+            }),
+        );
+        assert!(worker.contains("agent:abc") && worker.contains("commit your work"));
+        let settings = claude_settings(Path::new("/x/orpheus"), true);
+        assert!(
+            settings["permissions"]["allow"]
+                .to_string()
+                .contains("orpheus worker")
+        );
     }
 }

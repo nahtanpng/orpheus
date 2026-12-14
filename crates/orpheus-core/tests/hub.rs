@@ -14,7 +14,10 @@ use orpheus_core::messages::{MessageKind, SendRequest};
 use orpheus_core::question::Answer;
 use orpheus_core::settings::Settings;
 use orpheus_core::status::HookEvent;
-use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner, worktree};
+use orpheus_core::{
+    Agent, AgentState, Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner, WorkerRequest,
+    worktree,
+};
 use serde_json::json;
 
 struct Fixture {
@@ -784,5 +787,147 @@ fn a_race_keeps_only_the_picked_runner() {
     assert!(!lost.exists());
     assert!(Path::new(runners[1].worktree.as_deref().unwrap()).exists());
     assert_eq!(f.hub.archived().unwrap().len(), 2);
+    f.hub.shutdown();
+}
+
+fn coordinator(f: &Fixture, saving: bool) -> Agent {
+    let lead = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "Ship the feature".into(),
+            coordinator: true,
+            saving: Some(saving),
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub.handle_hook(&lead.id, &event("SessionStart"));
+    lead
+}
+
+/// Starts a worker and returns it, as `orpheus worker start` would.
+fn start_worker(f: &Fixture, lead: &str, new_worktree: bool) -> anyhow::Result<Agent> {
+    let text = f.hub.worker(
+        lead,
+        WorkerRequest::Start {
+            spec: "Write the tests".into(),
+            agent: None,
+            new_worktree,
+            name: None,
+            model: None,
+            effort: None,
+        },
+    )?;
+    let id = text.split_whitespace().next().unwrap();
+    f.hub.agent(id.trim_start_matches("worker:"))
+}
+
+fn done(f: &Fixture, worker: &str) -> anyhow::Result<String> {
+    let body = "Tests written".into();
+    let outcome = "succeeded".parse().unwrap();
+    f.hub.worker(worker, WorkerRequest::Done { outcome, body })
+}
+
+fn received(f: &Fixture, to: &str) -> Vec<MessageKind> {
+    let messages = f.hub.messages().unwrap();
+    let mine = messages.iter().filter(|m| m.to_agent == to);
+    mine.map(|m| m.kind).collect()
+}
+
+#[test]
+fn a_worker_report_wakes_its_coordinator() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let screen = terminal(&f.hub, &lead.id);
+    let worker = start_worker(&f, &lead.id, true).unwrap();
+    assert_eq!(worker.parent.as_deref(), Some(lead.id.as_str()));
+    assert_eq!(worker.title, "Write the tests");
+    assert!(worker.worktree.is_some());
+    assert_eq!(worker.base_branch.as_deref(), Some("main"));
+    let near = start_worker(&f, &lead.id, false).unwrap();
+    assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
+
+    done(&f, &worker.id).unwrap();
+    assert!(done(&f, &worker.id).is_err(), "only once");
+    assert!(done(&f, &lead.id).is_err(), "not a worker");
+    // Queued while the coordinator is busy, delivered when its turn ends.
+    assert!(!contains(&screen, "worker_done"));
+    f.hub.handle_hook(&lead.id, &event("Stop"));
+    wait_for("the report", || contains(&screen, "Tests written"));
+    assert!(contains(&screen, "succeeded"));
+
+    // More work opens the report again.
+    let send = WorkerRequest::Send {
+        id: worker.id.clone(),
+        body: "One more case".into(),
+    };
+    f.hub.worker(&lead.id, send).unwrap();
+    assert!(f.hub.agent(&worker.id).unwrap().report.is_none());
+    done(&f, &worker.id).unwrap();
+
+    let other = new_dev(&f, false);
+    let diff = WorkerRequest::Diff { id: worker.id };
+    assert!(f.hub.worker(&other.id, diff).is_err(), "not its worker");
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_silent_worker_is_reminded_and_then_escalated() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let worker = start_worker(&f, &lead.id, false).unwrap();
+    let screen = terminal(&f.hub, &worker.id);
+    f.hub.handle_hook(&worker.id, &event("SessionStart"));
+    f.hub.handle_hook(&worker.id, &event("Stop"));
+    wait_for("the reminder", || contains(&screen, "without reporting"));
+    assert!(received(&f, &lead.id).is_empty());
+    f.hub.handle_hook(&worker.id, &event("Stop"));
+    assert_eq!(received(&f, &lead.id), [MessageKind::Escalation]);
+    f.hub.handle_hook(&worker.id, &event("Stop"));
+    assert_eq!(received(&f, &lead.id).len(), 1);
+    f.hub.shutdown();
+}
+
+#[test]
+fn an_exit_is_escalated_and_stopping_the_coordinator_stops_the_workers() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let exited = |id: &str| f.hub.agent(id).unwrap().state == AgentState::Exited;
+    let lost = start_worker(&f, &lead.id, false).unwrap();
+    f.hub.kill_agent(&lost.id);
+    wait_for("the escalation", || {
+        received(&f, &lead.id) == [MessageKind::Escalation]
+    });
+
+    let other = start_worker(&f, &lead.id, false).unwrap();
+    f.hub.kill_agent(&lead.id);
+    wait_for("both exits", || exited(&lead.id) && exited(&other.id));
+    assert_eq!(received(&f, &lead.id).len(), 1, "no news of its own stop");
+    f.hub.shutdown();
+}
+
+#[test]
+fn workers_are_limited_in_number_and_depth() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let first = start_worker(&f, &lead.id, false).unwrap();
+    let helper = start_worker(&f, &first.id, false).unwrap();
+    assert!(start_worker(&f, &helper.id, false).is_err(), "too deep");
+    for _ in 0..3 {
+        start_worker(&f, &lead.id, false).unwrap();
+    }
+    assert!(start_worker(&f, &lead.id, false).is_err(), "four at work");
+    // A report frees a place.
+    done(&f, &first.id).unwrap();
+    start_worker(&f, &lead.id, false).unwrap();
+    f.hub.shutdown();
+
+    let f = fixture();
+    let lead = coordinator(&f, true);
+    let first = start_worker(&f, &lead.id, false).unwrap();
+    assert!(first.saving);
+    assert!(start_worker(&f, &first.id, false).is_err(), "no helpers");
+    start_worker(&f, &lead.id, false).unwrap();
+    assert!(start_worker(&f, &lead.id, false).is_err(), "two at work");
     f.hub.shutdown();
 }

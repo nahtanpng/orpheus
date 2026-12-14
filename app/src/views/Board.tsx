@@ -55,10 +55,10 @@ export function Board() {
               <span className="n">{columns[col.id].length}</span>
             </div>
             {columns[col.id].map((group) =>
-              group.length > 1 ? (
+              group.length > 1 && group[0].race ? (
                 <RaceCard key={group[0].race} runners={group} column={col.id} now={now} />
               ) : (
-                <AgentCard key={group[0].id} agent={group[0]} now={now} />
+                <AgentCard key={group[0].id} agent={group[0]} workers={group.slice(1)} now={now} />
               ),
             )}
             {columns[col.id].length === 0 && (
