@@ -270,6 +270,37 @@ fn parse_comments(reply: &Value) -> Vec<Comment> {
     comments
 }
 
+/// What can be sent without the user choosing.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Fix {
+    /// Nothing new, or the checks have not finished.
+    Wait,
+    Send(Vec<String>),
+}
+
+/// New failures and new comments from the team, once every check has finished.
+pub fn next_fix(status: &PrStatus) -> Fix {
+    if status.checks.iter().any(|c| c.outcome == Outcome::Pending) {
+        return Fix::Wait;
+    }
+    let checks = status
+        .checks
+        .iter()
+        .filter(|c| c.outcome == Outcome::Failed && !c.sent)
+        .map(|c| c.key.clone());
+    let comments = status
+        .comments
+        .iter()
+        .filter(|c| c.trusted && !c.sent)
+        .map(|c| c.key.clone());
+    let keys: Vec<String> = checks.chain(comments).collect();
+    if keys.is_empty() {
+        Fix::Wait
+    } else {
+        Fix::Send(keys)
+    }
+}
+
 /// The end of the log of a failed job.
 pub fn failed_log(program: &str, repo: &Path, job: u64) -> Result<String> {
     let job = job.to_string();

@@ -50,6 +50,14 @@ export function SettingsView() {
               </Toggle>
             </Row>
           </Section>
+          <Section title="Auto-fix CI" hint="Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own.">
+            <Row label="By default">
+              <Toggle on={settings.auto_fix.enabled} onClick={() => save({ auto_fix: { ...settings.auto_fix, enabled: !settings.auto_fix.enabled } })}>
+                Turn it on for new tasks with a worktree
+              </Toggle>
+            </Row>
+            <Limit label="Minutes between looks" value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
+          </Section>
           <Section title="Prices" hint="USD per million tokens, to estimate spend. Yours replace the built-in list prices. A model name ending in +long applies to very long prompts.">
             <Prices custom={settings.prices} save={save} />
           </Section>

@@ -52,7 +52,7 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 ### 4b: Run without you watching
 
 - [x] 5. Automations (M). Scheduled prompts per project, run by the daemon: hourly, daily, weekdays, weekly or cron, with a time zone. An optional precheck command skips the run when it fails. Run history, a screen and `orpheus automation`. Respects token saving and the limit of concurrent agents.
-- [ ] 6. Event triggers (M, needs 2 and 5). A task with "Auto-fix CI" on gets failed checks and review comments without being asked. The daemon polls `gh` only while there are open pull requests.
+- [x] 6. Event triggers (M, needs 2 and 5). A task with "Auto-fix CI" on gets failed checks and review comments without being asked. The daemon polls `gh` only while there are open pull requests.
 - [ ] 7. Remind a silent worker once before waking its coordinator (S). Builds on `hub/workers.rs`.
 - [ ] 8. Usage limits (M). How much of the Claude and Codex plan limits is used and when they reset, next to spend, with a warning from 80%. The source of each provider's numbers has to be confirmed first.
 

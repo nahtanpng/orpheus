@@ -1165,3 +1165,60 @@ fn an_automation_runs_when_due_unless_the_precheck_fails() {
     f.hub.delete_automation(&saved.id).unwrap();
     assert!(f.hub.automations().unwrap().is_empty());
 }
+
+#[test]
+fn auto_fix_sends_each_new_failure_and_gives_up_after_three() {
+    let f = fixture();
+    let root = f.dir.path().canonicalize().unwrap();
+    let head = root.join("head");
+    std::fs::write(&head, "a").unwrap();
+    script(
+        &root.join("gh"),
+        &format!(
+            r#"#!/bin/sh
+case "$1 $2" in
+"pr view") [ -f {0} ] || {{ echo 'no pull requests found for branch' >&2; exit 1; }}
+  echo '{{"number":7,"url":"u","state":"OPEN","headRefOid":"'$(cat {0})'","statusCheckRollup":[{{"name":"test","conclusion":"FAILURE"}}]}}' ;;
+"api graphql") echo '{{}}' ;;
+esac
+"#,
+            head.display()
+        ),
+    );
+    let agent = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "do it".into(),
+            worktree: true,
+            auto_fix: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    let card = || f.hub.agent(&agent.id).unwrap();
+    let round = |commit: &str| {
+        std::fs::write(&head, commit).unwrap();
+        // The turn ends, and the agent is free again.
+        f.hub.handle_hook(&agent.id, &event("Stop"));
+        f.hub.run_auto_fix();
+    };
+
+    round("a");
+    assert_eq!((card().auto_rounds, card().pr_sent.len()), (1, 1));
+    round("a");
+    assert_eq!(card().auto_rounds, 1);
+    round("b");
+    round("c");
+    assert_eq!(card().auto_rounds, 3);
+    round("d");
+    assert!(!card().auto_fix);
+    assert!(card().last_message.contains("stopped after 3"));
+
+    // A merged or closed pull request turns it off.
+    f.hub.set_auto_fix(&agent.id, true).unwrap();
+    round("d");
+    std::fs::remove_file(&head).unwrap();
+    f.hub.handle_hook(&agent.id, &event("Stop"));
+    f.hub.run_auto_fix();
+    assert!(!card().auto_fix);
+}
