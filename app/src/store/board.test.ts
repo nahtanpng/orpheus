@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -86,5 +86,15 @@ describe("spend", () => {
     const now = new Date(2026, 11, 14, 15);
     expect(periodStart("all", now)).toBeNull();
     expect(periodStart("7d", now)).toBe(new Date(2026, 11, 8).toISOString().slice(0, 13));
+  });
+});
+
+describe("races", () => {
+  it("share a card in the column of the runner furthest behind", () => {
+    const runner = (id: string, state: AgentState) => ({ ...agent(id, state, 1), race: "r", branch: id });
+    const cards = cardsByColumn([runner("b", "working"), runner("a", "done"), agent("solo", "done", 5)]);
+    expect(cards.working.map((g) => g.map((a) => a.id))).toEqual([["a", "b"]]);
+    expect(cards.done.map((g) => g.map((a) => a.id))).toEqual([["solo"]]);
+    expect(cardsByColumn([runner("a", "done"), runner("b", "exited")]).done).toHaveLength(1);
   });
 });

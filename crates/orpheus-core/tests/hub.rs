@@ -14,7 +14,7 @@ use orpheus_core::messages::{MessageKind, SendRequest};
 use orpheus_core::question::Answer;
 use orpheus_core::settings::Settings;
 use orpheus_core::status::HookEvent;
-use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, worktree};
+use orpheus_core::{AgentState, Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner, worktree};
 use serde_json::json;
 
 struct Fixture {
@@ -741,5 +741,48 @@ fn token_saving_picks_cheaper_choices_and_tighter_limits() {
     f.hub.send(&normal.id, note(&saver.id)).unwrap();
     let refused = f.hub.send(&normal.id, note(&saver.id)).unwrap_err();
     assert!(refused.to_string().contains("exceeded 2 messages"));
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_race_keeps_only_the_picked_runner() {
+    let f = fixture();
+    let race = |count: usize, saving: bool| {
+        f.hub.create_race(RaceRequest {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "Fix the login".into(),
+            saving: Some(saving),
+            runners: (0..count)
+                .map(|_| Runner {
+                    bot: Some("dev".into()),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        })
+    };
+    assert!(race(1, false).is_err());
+    assert!(race(5, false).is_err());
+    assert!(race(3, true).is_err());
+    assert!(f.hub.agents().is_empty());
+
+    let runners = race(3, false).unwrap();
+    assert!(runners.iter().all(|a| a.race == runners[0].race));
+    let branches: Vec<_> = runners.iter().map(|a| a.branch.clone().unwrap()).collect();
+    assert_eq!(
+        branches,
+        [1, 2, 3].map(|n| format!("race/fix-the-login-{n}"))
+    );
+
+    // A loser with work of its own is discarded all the same.
+    let lost = PathBuf::from(runners[0].worktree.as_deref().unwrap());
+    std::fs::write(lost.join("new.txt"), "x\n").unwrap();
+    f.hub.pick_race(&runners[1].id).unwrap();
+    let left = f.hub.agents();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, runners[1].id);
+    assert!(!lost.exists());
+    assert!(Path::new(runners[1].worktree.as_deref().unwrap()).exists());
+    assert_eq!(f.hub.archived().unwrap().len(), 2);
     f.hub.shutdown();
 }

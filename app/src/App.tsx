@@ -10,6 +10,7 @@ import { Board } from "./views/Board";
 import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
 import { Palette } from "./views/Palette";
+import { RaceView } from "./views/Race";
 import { SettingsView } from "./views/Settings";
 import { SpendView } from "./views/Spend";
 import { Welcome } from "./views/Welcome";
@@ -50,7 +51,7 @@ export default function App() {
       else if (action === "new_task") useApp.setState({ modal: "new" });
       else if (action === "jump") jumpOldest();
       else if (action === "board") open({ name: "board" });
-      else if (e.key === "Escape" && !modal && view.name === "agent") {
+      else if (e.key === "Escape" && !modal && (view.name === "agent" || view.name === "race")) {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         if (document.querySelector(".scrim")) return;
@@ -73,6 +74,7 @@ export default function App() {
           <Sidebar />
           {view.name === "board" && <Board />}
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
+          {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
           {view.name === "archive" && <ArchiveView />}
           {view.name === "spend" && <SpendView />}

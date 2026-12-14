@@ -65,4 +65,7 @@ pub struct Agent {
     /// Started in token saving mode.
     #[serde(default)]
     pub saving: bool,
+    /// Shared by the agents competing on the same task.
+    #[serde(default)]
+    pub race: Option<String>,
 }

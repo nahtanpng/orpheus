@@ -1,11 +1,19 @@
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
-import { type AgentKind, api } from "../lib/ipc";
+import { type AgentKind, api, type Runner } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, EFFORTS, KINDS, slugify } from "../store/board";
+
+type Entry = { who: string; model: string; effort: string };
+
+const toRunner = ({ who, model, effort }: Entry): Runner => ({
+  ...(who.startsWith("bot:") ? { bot: who.slice(4) } : { kind: who as AgentKind }),
+  model: model.trim() || undefined,
+  effort: effort || undefined,
+});
 
 /** The text survives if the dialog closes or creation fails. */
 let draft = "";
@@ -24,6 +32,12 @@ export function NewTask() {
   const [effort, setEffort] = useState("");
   const settings = useApp((s) => s.settings);
   const [saving, setSaving] = useState(settings.saving.enabled);
+  const [racing, setRacing] = useState(false);
+  const [entries, setEntries] = useState<Entry[]>([
+    { who: "claude", model: "", effort: "" },
+    { who: "claude", model: "", effort: "" },
+  ]);
+  const maxRunners = saving ? 2 : 4;
   const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,9 +70,25 @@ export function NewTask() {
 
   const create = async () => {
     if (busy || !project) return;
-    if (!shell && !title) return setMissing(true);
+    if ((racing || !shell) && !title) return setMissing(true);
     setBusy(true);
     try {
+      if (racing) {
+        const agents = await api.createRace({
+          project,
+          prompt,
+          saving,
+          base_branch: base || undefined,
+          runners: entries.slice(0, maxRunners).map(toRunner),
+        });
+        draft = "";
+        const { apply, open, toast } = useApp.getState();
+        agents.forEach((agent) => apply({ type: "agent", agent }));
+        useApp.setState({ modal: null, filter: null });
+        open({ name: "board" });
+        toast({ text: `Race started with ${agents.length} agents.` });
+        return;
+      }
       const agent = await api.createAgent({
         project,
         bot,
@@ -92,7 +122,7 @@ export function NewTask() {
         <span style={{ marginLeft: "auto" }} />
         <CloseButton onClick={close} />
       </div>
-      {!shell && (
+      {(racing || !shell) && (
         <textarea
           aria-label="Describe the task"
           className="prompt"
@@ -117,6 +147,45 @@ export function NewTask() {
           ))}
           <button className="opt" onClick={async () => setProject((await addProject()) ?? project)}><Plus size={14} />Add</button>
         </Row>
+        <Row label="Mode">
+          <button className={`opt ${racing ? "on" : ""}`} role="switch" aria-checked={racing} onClick={() => setRacing(!racing)}>
+            <span className="sw" aria-hidden />Race
+          </button>
+          {racing && <span className="meta" style={{ lineHeight: "32px" }}>the same task on several agents; you keep one diff</span>}
+        </Row>
+        {racing ? (
+          <>
+            <Row label="Runners">
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {entries.slice(0, maxRunners).map((entry, i) => (
+                  <RunnerRow
+                    key={i}
+                    n={i + 1}
+                    entry={entry}
+                    bots={bots.map((b) => b.name)}
+                    change={(next) => setEntries(entries.map((e, j) => (j === i ? next : e)))}
+                    remove={entries.length > 2 ? () => setEntries(entries.filter((_, j) => j !== i)) : undefined}
+                  />
+                ))}
+                <datalist id="claude-models">
+                  {["opus", "sonnet", "haiku"].map((m) => <option key={m} value={m} />)}
+                </datalist>
+                {entries.length < maxRunners && (
+                  <button className="opt" style={{ alignSelf: "flex-start" }} onClick={() => setEntries([...entries, { who: "claude", model: "", effort: "" }])}>
+                    <Plus size={14} />Add runner
+                  </button>
+                )}
+              </div>
+            </Row>
+            <Row label="Tokens">
+              <button className={`opt ${saving ? "on" : ""}`} role="switch" aria-checked={saving} onClick={() => setSaving(!saving)}>
+                <span className="sw" aria-hidden />Save tokens
+              </button>
+              {saving && <span className="meta" style={{ lineHeight: "32px" }}>2 runners at most · cheaper model unless you pick one</span>}
+            </Row>
+          </>
+        ) : (
+          <>
         <Row label="Run by">
           {KINDS.map(([kind, label]) => (
             <button key={kind} className={`opt ${who === kind ? "on" : ""}`} aria-pressed={who === kind} onClick={() => choose(kind)}>{label}</button>
@@ -160,11 +229,15 @@ export function NewTask() {
             </Row>
           </>
         )}
+          </>
+        )}
         <Row label="Isolation">
-          <button className={`opt ${worktree ? "on" : ""}`} role="switch" aria-checked={worktree} onClick={() => setWorktree(!worktree)}>
-            <span className="sw" aria-hidden />Separate worktree
-          </button>
-          {worktree && branches.all.length > 0 && (
+          {!racing && (
+            <button className={`opt ${worktree ? "on" : ""}`} role="switch" aria-checked={worktree} onClick={() => setWorktree(!worktree)}>
+              <span className="sw" aria-hidden />Separate worktree
+            </button>
+          )}
+          {(racing || worktree) && branches.all.length > 0 && (
             <label className="row meta" style={{ gap: 6 }}>
               from
               <select aria-label="Base branch" className="field mono" style={{ height: 32, maxWidth: 200 }} value={base} onChange={(e) => setBase(e.target.value)}>
@@ -175,17 +248,37 @@ export function NewTask() {
               </select>
             </label>
           )}
-          <span className="meta ell">{worktree ? `branch ${slugify(title || (shell ? "terminal" : ""))}` : "runs directly on the current branch"}</span>
+          <span className="meta ell">{racing ? `a worktree each, on race/${slugify(title)}-n` : worktree ? `branch ${slugify(title || (shell ? "terminal" : ""))}` : "runs directly on the current branch"}</span>
         </Row>
       </div>
       <div className="row" style={{ padding: "12px 20px", borderTop: "1px solid var(--line)", background: "var(--s2)" }}>
-        <span className="meta ell">{!project ? "Choose a project." : shell ? "A terminal in the task folder." : `You will be notified when ${bot ?? who} needs you.`}</span>
+        <span className="meta ell">{!project ? "Choose a project." : racing ? "You pick the winner when they finish." : shell ? "A terminal in the task folder." : `You will be notified when ${bot ?? who} needs you.`}</span>
         <span style={{ marginLeft: "auto" }} />
         <button className="btn white" disabled={!project || busy} onClick={create}>
-          {busy ? "Creating…" : "Create task"}<span className="kbd">Ctrl Enter</span>
+          {busy ? "Creating…" : racing ? "Start race" : "Create task"}<span className="kbd">Ctrl Enter</span>
         </button>
       </div>
     </Dialog>
+  );
+}
+
+function RunnerRow({ n, entry, bots, change, remove }: { n: number; entry: Entry; bots: string[]; change: (e: Entry) => void; remove?: () => void }) {
+  const bot = useApp((s) => s.bots.find((b) => `bot:${b.name}` === entry.who));
+  const family = (bot?.agent ?? entry.who) === "codex" ? "codex" : "claude";
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      <select aria-label={`Runner ${n}`} className="field mono" style={{ height: 32, width: 140 }} value={entry.who} onChange={(e) => change({ who: e.target.value, model: "", effort: "" })}>
+        <option value="claude">Claude</option>
+        <option value="codex">Codex</option>
+        {bots.map((b) => <option key={b} value={`bot:${b}`}>{b}</option>)}
+      </select>
+      <input aria-label={`Model of runner ${n}`} className="field mono" style={{ height: 32, width: 160 }} placeholder="default model" list={family === "claude" ? "claude-models" : undefined} value={entry.model} onChange={(e) => change({ ...entry, model: e.target.value })} />
+      <select aria-label={`Effort of runner ${n}`} className="field mono" style={{ height: 32, width: 110 }} value={entry.effort} onChange={(e) => change({ ...entry, effort: e.target.value })}>
+        <option value="">effort</option>
+        {EFFORTS[family].map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+      {remove && <button className="btn sm ghost" aria-label={`Remove runner ${n}`} onClick={remove}><X size={14} /></button>}
+    </div>
   );
 }
 

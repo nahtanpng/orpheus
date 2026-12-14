@@ -25,6 +25,9 @@ use crate::{git_diff, now_ms, worktree};
 /// Guards against bots that keep replying to each other forever.
 const MAX_THREAD_MESSAGES: usize = 30;
 const MAX_LIVE_AGENTS: usize = 24;
+const MAX_RUNNERS: usize = 4;
+const MAX_RUNNERS_SAVING: usize = 2;
+const KILL_WAIT: Duration = Duration::from_secs(3);
 const STARTUP_GRACE: Duration = Duration::from_secs(12);
 const SHELL_QUIET_MS: u64 = 3_000;
 /// Slightly less than the hook timeout, so the answer arrives before it.
@@ -77,6 +80,33 @@ pub struct CreateAgent {
     /// Working directory when there is no new worktree (default: the project).
     #[serde(default)]
     pub cwd: Option<String>,
+    /// Set by `create_race` only.
+    #[serde(skip)]
+    pub race: Option<String>,
+}
+
+/// The same task given to several agents, each on its own worktree.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RaceRequest {
+    pub project: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub base_branch: Option<String>,
+    #[serde(default)]
+    pub saving: Option<bool>,
+    pub runners: Vec<Runner>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Runner {
+    #[serde(default)]
+    pub kind: Option<AgentKind>,
+    #[serde(default)]
+    pub bot: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -464,11 +494,113 @@ impl Hub {
             spend: Spend::default(),
             total: Sum::default(),
             saving,
+            race: req.race,
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
         self.spawn_process(&agent, &req.prompt, system.as_deref(), None)?;
         Ok(agent)
+    }
+
+    // ----- races -----
+
+    pub fn create_race(self: &Arc<Self>, req: RaceRequest) -> Result<Vec<Agent>> {
+        let saving = req.saving.unwrap_or(self.settings().saving.enabled);
+        let max = if saving {
+            MAX_RUNNERS_SAVING
+        } else {
+            MAX_RUNNERS
+        };
+        let count = req.runners.len();
+        if !(2..=max).contains(&count) {
+            bail!("a race takes from 2 to {max} agents");
+        }
+        if req.prompt.trim().is_empty() {
+            bail!("describe the task");
+        }
+        // Checked up front, so a race doesn't start only in part.
+        let limit = self.max_live_agents();
+        if self.running() + count > limit {
+            bail!("limit of {limit} running agents reached");
+        }
+        for runner in &req.runners {
+            if runner.kind == Some(AgentKind::Shell) {
+                bail!("a terminal can't race");
+            }
+            if let Some(name) = &runner.bot {
+                bots::load(&self.config.bots_dir, name)?;
+            }
+        }
+        let project = self.add_project(&req.project)?;
+        if worktree::head(Path::new(&project)).is_none() {
+            bail!("a race needs a git repository with a commit");
+        }
+        let slug = worktree::slug(&status::first_line(&req.prompt, 80));
+        let race = uuid::Uuid::new_v4().to_string();
+        let mut started = Vec::new();
+        for (i, runner) in req.runners.into_iter().enumerate() {
+            let created = self.create_agent(CreateAgent {
+                project: project.clone(),
+                kind: runner.kind,
+                bot: runner.bot,
+                model: runner.model,
+                effort: runner.effort,
+                prompt: req.prompt.clone(),
+                saving: Some(saving),
+                worktree: true,
+                branch: Some(format!("race/{slug}-{}", i + 1)),
+                base_branch: req.base_branch.clone(),
+                race: Some(race.clone()),
+                ..Default::default()
+            });
+            match created {
+                Ok(agent) => started.push(agent),
+                Err(e) => {
+                    for agent in &started {
+                        if let Err(e) = self.discard(&agent.id) {
+                            eprintln!("orpheus: undoing a race: {e:#}");
+                        }
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        Ok(started)
+    }
+
+    /// Keeps one runner of a race and discards the others, worktrees included.
+    /// Their branches stay.
+    pub fn pick_race(self: &Arc<Self>, winner: &str) -> Result<()> {
+        let race = self
+            .agent(winner)?
+            .race
+            .context("this task is not part of a race")?;
+        let others = self
+            .agents()
+            .into_iter()
+            .filter(|a| a.id != winner && a.race.as_deref() == Some(&race));
+        let mut failed = None;
+        for other in others {
+            if let Err(e) = self.discard(&other.id) {
+                failed = Some(e);
+            }
+        }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Stops an agent and archives it without its worktree.
+    fn discard(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.kill_agent(id);
+        // git can't remove a folder the process is still writing to.
+        let deadline = std::time::Instant::now() + KILL_WAIT;
+        while self.agent(id)?.state != AgentState::Exited && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // What it spent stays in the reports.
+        if let Err(e) = self.read_spend(id) {
+            eprintln!("orpheus: reading the spend of {id}: {e:#}");
+        }
+        self.archive_agent(id, true, true)
     }
 
     /// Starts an exited agent again, continuing its conversation.
