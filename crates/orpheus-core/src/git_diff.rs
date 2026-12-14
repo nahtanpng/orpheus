@@ -71,7 +71,18 @@ pub fn stats(dir: &Path, base: &str) -> Result<Vec<FileStat>> {
 }
 
 pub fn patch(dir: &Path, base: &str) -> Result<String> {
-    let mut text = git(dir, &["diff", "--no-color", "--no-ext-diff", base, "--"])?;
+    // The interface reads the `a/` and `b/` prefixes, which `diff.mnemonicPrefix`
+    // and `diff.noprefix` would change.
+    let args = [
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+        "--",
+    ];
+    let mut text = git(dir, &args)?;
     for path in untracked(dir)? {
         if text.len() > MAX_PATCH_BYTES {
             break;
