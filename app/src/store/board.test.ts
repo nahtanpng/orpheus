@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -116,5 +116,13 @@ describe("coordinators", () => {
   it("list their workers right under them", () => {
     const list = [worker("b", "idle", "lead", 2), agent("lead", "idle", 1), agent("solo", "idle", 1), worker("a", "idle", "lead", 1)];
     expect(nested(list).map((n) => `${n.depth}:${n.agent.id}`)).toEqual(["0:lead", "1:a", "1:b", "0:solo"]);
+  });
+});
+
+describe("insertPaths", () => {
+  it("writes where the cursor is, quoting what needs it", () => {
+    expect(insertPaths("", 0, ["/a.png"])).toBe("/a.png ");
+    expect(insertPaths("see now", 3, ["/a.png", "/b c"])).toBe('see /a.png "/b c" now');
+    expect(insertPaths("x", 1, ['/q"t'])).toBe('x "/q\\"t" ');
   });
 });

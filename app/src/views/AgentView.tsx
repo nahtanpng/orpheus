@@ -1,6 +1,6 @@
 import { AgentRow } from "../components/AgentRow";
 import { ArrowLeft, Pause } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DiffView } from "../components/DiffView";
 import { InfoView } from "../components/InfoView";
@@ -9,6 +9,7 @@ import { PrView } from "../components/PrView";
 import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
 import { Avatar } from "../components/Sprite";
+import { useFileDrop } from "../lib/useFileDrop";
 import { Terminal } from "../components/Terminal";
 import { CloseButton, Dialog, Thread } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
@@ -31,9 +32,13 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
   const { open, fail, toast } = useApp.getState();
   const [tab, setTab] = useState<"term" | "diff" | "pr" | "info">(initialTab ?? "term");
   const [reply, setReply] = useState("");
+  const field = useRef<HTMLInputElement>(null);
   const [merging, setMerging] = useState(false);
   const [proposing, setProposing] = useState(false);
   const [prUrl, setPrUrl] = useState<string | null>(null);
+  // A dialog on top takes the files instead.
+  const modal = useApp((s) => s.modal);
+  const drop = useFileDrop(field, setReply, !modal && !merging && !proposing);
   // Only asks `gh` when the banner that shows the answer is on screen.
   const reviewing = tab === "diff" && !!agent?.worktree && (agent.added > 0 || agent.removed > 0);
   useEffect(() => {
@@ -145,7 +150,9 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "term" 
                 <form className="row" style={{ gap: 8 }} onSubmit={(e) => (e.preventDefault(), send())}>
                   <input
                     aria-label={`Message to ${who}`}
-                    className="field"
+                    className={`field ${drop.over ? "dropping" : ""}`}
+                    ref={field}
+                    onPaste={drop.onPaste}
                     style={{ flex: 1 }}
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}

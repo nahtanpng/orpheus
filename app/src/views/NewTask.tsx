@@ -1,8 +1,9 @@
 import { Plus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
+import { useFileDrop } from "../lib/useFileDrop";
 import { type AgentKind, api, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName, EFFORTS, KINDS, slugify } from "../store/board";
@@ -92,6 +93,11 @@ export function NewTask() {
     setEffort("");
   };
   const title = prompt.trim().split("\n")[0];
+  const field = useRef<HTMLTextAreaElement>(null);
+  const drop = useFileDrop(field, (next) => {
+    setPrompt((text) => (draft = next(text)));
+    setMissing(false);
+  });
   const branch = issue ? `issue-${issue.number}-${slugify(title.replace(`#${issue.number} `, ""))}` : slugify(title || (shell ? "terminal" : ""));
   const untrusted = (racing || worktree) && setup && !setup.trusted ? setup : undefined;
 
@@ -161,7 +167,9 @@ export function NewTask() {
       {(racing || !shell) && (
         <textarea
           aria-label="Describe the task"
-          className="prompt"
+          className={`prompt ${drop.over ? "dropping" : ""}`}
+          ref={field}
+          onPaste={drop.onPaste}
           rows={5}
           autoFocus
           placeholder="What do you want done? The first line becomes the card title."
