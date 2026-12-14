@@ -20,6 +20,8 @@ pub struct HookEvent {
     #[serde(default)]
     pub session_id: Option<String>,
     #[serde(default)]
+    pub transcript_path: Option<String>,
+    #[serde(default)]
     pub prompt: Option<String>,
     #[serde(default)]
     pub last_assistant_message: Option<String>,
@@ -35,6 +37,9 @@ pub fn apply(agent: &mut Agent, ev: &HookEvent) {
     }
     if let Some(s) = &ev.session_id {
         agent.session_id = Some(s.clone());
+    }
+    if let Some(p) = &ev.transcript_path {
+        agent.transcript_path = Some(p.clone());
     }
     match ev.hook_event_name.as_str() {
         "SessionStart" => {
@@ -135,6 +140,7 @@ mod tests {
             question: None,
             model: None,
             effort: None,
+            transcript_path: None,
         }
     }
 
@@ -183,6 +189,18 @@ mod tests {
         a.state = AgentState::Exited;
         apply(&mut a, &ev("Stop"));
         assert_eq!(a.state, AgentState::Exited);
+    }
+
+    #[test]
+    fn remembers_the_transcript() {
+        let mut a = agent();
+        let e = HookEvent {
+            transcript_path: Some("/t.jsonl".into()),
+            ..ev("SessionStart")
+        };
+        apply(&mut a, &e);
+        apply(&mut a, &ev("Stop"));
+        assert_eq!(a.transcript_path.as_deref(), Some("/t.jsonl"));
     }
 
     #[test]

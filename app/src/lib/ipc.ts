@@ -27,6 +27,25 @@ export interface Agent {
   session_id: string | null;
   model: string | null;
   effort: string | null;
+  transcript_path: string | null;
+}
+
+export type Scope = "user" | "project" | "local" | "bot" | "orpheus";
+
+export interface Doc {
+  scope: Scope;
+  path: string;
+  content: string;
+}
+
+export interface AgentInfo {
+  memory: Doc[];
+  context: { used_tokens: number; window_tokens: number; model: string | null } | null;
+  rules: Doc[];
+  skills: { scope: Scope; name: string; description: string; path: string }[];
+  mcp: { scope: Scope; name: string; transport: string; target: string }[];
+  hooks: { scope: Scope; event: string; command: string; orpheus: boolean }[];
+  problems: { path: string; error: string }[];
 }
 
 export type Archived = Agent & { worktree_exists: boolean };
@@ -180,6 +199,7 @@ export const api = {
   resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
+  aiInfo: (id: string) => rpc<AgentInfo>("ai_info", { id }),
   bots: () => rpc<Bot[]>("list_bots"),
   messages: () => rpc<Message[]>("list_messages"),
   onEvent: (handler: (event: HubEvent) => void) =>

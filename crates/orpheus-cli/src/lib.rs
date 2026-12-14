@@ -149,6 +149,7 @@ fn trim_hook(source: &str, raw: &str) -> Result<Value> {
             "tool_input": if v["tool_input"].to_string().len() < 512 * 1024 { v["tool_input"].clone() } else { Value::Null },
             "notification_type": v["notification_type"],
             "session_id": v["session_id"],
+            "transcript_path": v["transcript_path"],
             "message": cut(&v["message"]),
             "prompt": cut(&v["prompt"]),
             "last_assistant_message": cut(&v["last_assistant_message"]),
@@ -218,4 +219,20 @@ fn call_within(path: &str, body: Option<Value>, wait: Duration) -> Result<Value>
         );
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hooks_keep_the_transcript_path() {
+        let raw = r#"{"hook_event_name":"Stop","transcript_path":"/t.jsonl"}"#;
+        for source in ["claude", "codex"] {
+            assert_eq!(
+                trim_hook(source, raw).unwrap()["transcript_path"],
+                "/t.jsonl"
+            );
+        }
+    }
 }

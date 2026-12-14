@@ -99,6 +99,19 @@ fn codex_hooks(cli: &Path) -> impl Iterator<Item = String> {
     })
 }
 
+/// The hooks `codex_hooks` sets, in the shape of a settings file.
+pub fn codex_hook_settings(cli: &Path) -> Value {
+    let command = format!("{} hook codex", shell_quote(&cli.to_string_lossy()));
+    let hooks: serde_json::Map<String, Value> = CODEX_HOOK_EVENTS
+        .iter()
+        .map(|event| {
+            let entry = json!([{ "hooks": [{ "type": "command", "command": command }] }]);
+            (event.to_string(), entry)
+        })
+        .collect();
+    json!({ "hooks": hooks })
+}
+
 /// Settings passed through `--settings`: the user's files are not touched.
 pub fn claude_settings(cli: &Path, allow_messaging: bool) -> Value {
     let command = format!("{} hook claude", shell_quote(&cli.to_string_lossy()));

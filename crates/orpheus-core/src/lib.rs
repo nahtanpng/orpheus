@@ -1,6 +1,7 @@
 //! Orpheus core: everything that is not interface.
 
 pub mod agent;
+pub mod ai_info;
 pub mod bots;
 pub mod client;
 pub mod daemon;

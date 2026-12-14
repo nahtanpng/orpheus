@@ -17,7 +17,7 @@ Estimated effort: **S** small, **M** medium, **L** large. Phases are listed in p
 - [x] Open a pull request from the app (M).
 - [x] Comment on the diff and send it back to the agent (M).
 - [x] Codex states and questions on the card (M/L, depends on what Codex exposes).
-- [ ] AI info tabs on the agent screen, like Orca: memory (CLAUDE.md / AGENTS.md / bot MEMORY.md), context in use, rules, skills, MCP servers and hooks (M).
+- [x] AI info tabs on the agent screen, like Orca: memory (CLAUDE.md / AGENTS.md / bot MEMORY.md), context in use, rules, skills, MCP servers and hooks (M).
 
 ## Phase 3: Differentiators
 
