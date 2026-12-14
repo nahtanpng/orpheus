@@ -63,6 +63,13 @@ pub enum Setup {
     Failed,
 }
 
+/// The GitHub issue a task came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueRef {
+    pub number: u64,
+    pub url: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Agent {
     pub id: String,
@@ -129,4 +136,6 @@ pub struct Agent {
     /// Checks and comments of the pull request already sent to the agent.
     #[serde(default)]
     pub pr_sent: Vec<String>,
+    #[serde(default)]
+    pub issue: Option<IssueRef>,
 }

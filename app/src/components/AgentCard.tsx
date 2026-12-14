@@ -64,6 +64,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
       <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
         <GitBranch size={12} aria-hidden />
         <span className="ell">{agent.branch ?? "no git"}</span>
+        {agent.issue && <span style={{ whiteSpace: "nowrap" }}>#{agent.issue.number}</span>}
         <span style={{ marginLeft: "auto" }} />
         {agent.saving && <Leaf size={12} role="img" aria-label="Saving tokens" />}
         {totalTokens(agent.total.tokens) > 0 && (

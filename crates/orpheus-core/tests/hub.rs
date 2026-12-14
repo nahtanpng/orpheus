@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use orpheus_core::agent::IssueRef;
 use orpheus_core::bots::BotSpec;
 use orpheus_core::client::Client;
 use orpheus_core::daemon;
@@ -1096,4 +1097,25 @@ esac
     let seen = terminal(&f.hub, &agent.id);
     until(|| shows(&seen, "--resume=s1") && shows(&seen, "Add a test"));
     assert!(f.hub.pr_status(&agent.id).unwrap().unwrap().comments[0].sent);
+}
+
+#[test]
+fn a_task_from_an_issue_names_the_branch_and_closes_it() {
+    let f = fixture();
+    let agent = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "#12 Fix the login\n\nIt fails.".into(),
+            worktree: true,
+            issue: Some(IssueRef {
+                number: 12,
+                url: "https://x/issues/12".into(),
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(agent.branch.as_deref(), Some("issue-12-fix-the-login"));
+    let draft = f.hub.pr_draft(&agent.id).unwrap();
+    assert!(draft.body.ends_with("Closes #12"));
 }

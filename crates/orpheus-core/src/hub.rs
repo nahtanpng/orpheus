@@ -9,10 +9,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{Agent, AgentKind, AgentState, Outcome, Report, Setup};
+use crate::agent::{Agent, AgentKind, AgentState, IssueRef, Outcome, Report, Setup};
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
-use crate::github::{self, Logged, Outcome as CheckOutcome, PrStatus};
+use crate::github::{self, Issue, Logged, Outcome as CheckOutcome, PrStatus};
 use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
@@ -97,6 +97,9 @@ pub struct CreateAgent {
     /// Set for workers only.
     #[serde(skip)]
     pub parent: Option<String>,
+    /// The issue the prompt was taken from.
+    #[serde(default)]
+    pub issue: Option<IssueRef>,
 }
 
 /// What `.orpheus.toml` asks to run.
@@ -117,6 +120,8 @@ pub struct RaceRequest {
     #[serde(default)]
     pub saving: Option<bool>,
     pub runners: Vec<Runner>,
+    #[serde(default)]
+    pub issue: Option<IssueRef>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -475,8 +480,9 @@ impl Hub {
                     "HEAD".into()
                 }
             };
-            let wanted = match &req.branch {
-                Some(b) if !b.is_empty() => b.clone(),
+            let wanted = match (&req.branch, &req.issue) {
+                (Some(b), _) if !b.is_empty() => b.clone(),
+                (_, Some(issue)) => issue_branch(issue.number, &title),
                 _ => worktree::slug(&title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
@@ -541,6 +547,7 @@ impl Hub {
             silent_stops: 0,
             setup: None,
             pr_sent: Vec::new(),
+            issue: req.issue,
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);
@@ -608,6 +615,7 @@ impl Hub {
                 branch: Some(format!("race/{slug}-{}", i + 1)),
                 base_branch: req.base_branch.clone(),
                 race: Some(race.clone()),
+                issue: req.issue.clone(),
                 ..Default::default()
             });
             match created {
@@ -1522,7 +1530,14 @@ impl Hub {
         let base = a
             .base_branch
             .context("the base branch of this agent is unknown")?;
-        merge::pr_draft(Path::new(&a.project), &branch, &base, &a.last_message)
+        let closes = a.issue.map(|i| i.number);
+        merge::pr_draft(
+            Path::new(&a.project),
+            &branch,
+            &base,
+            &a.last_message,
+            closes,
+        )
     }
 
     pub fn create_pr(&self, id: &str, title: &str, body: &str, draft: bool) -> Result<String> {
@@ -1539,6 +1554,10 @@ impl Hub {
         }
         let project = self.agent(id)?.project;
         merge::execute(Path::new(&project), &plan, method)
+    }
+
+    pub fn issues(&self, project: &str, search: &str) -> Result<Vec<Issue>> {
+        github::issues(&self.config.programs.gh, Path::new(project), search)
     }
 
     // ----- pull request feedback -----
@@ -1847,6 +1866,13 @@ fn paste(pty: Arc<Pty>, text: String, bracketed: bool) {
 }
 
 /// A request field left blank means "no choice".
+/// `issue-<n>-<title>`, without repeating the number the title starts with.
+fn issue_branch(number: u64, title: &str) -> String {
+    let prefix = format!("#{number} ");
+    let title = title.strip_prefix(&prefix).unwrap_or(title);
+    format!("issue-{number}-{}", worktree::slug(title))
+}
+
 fn chosen(value: Option<String>) -> Option<String> {
     value
         .map(|v| v.trim().to_string())

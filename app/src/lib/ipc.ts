@@ -37,7 +37,15 @@ export interface PrStatus {
   comments: PrComment[];
 }
 
+export interface IssueRef {
+  number: number;
+  url: string;
+}
+
+export type Issue = IssueRef & { title: string; body: string; labels: string[] };
+
 export interface Agent {
+  issue: IssueRef | null;
   pr_sent: string[];
   setup: "running" | "failed" | null;
   id: string;
@@ -205,6 +213,7 @@ export interface CreateAgent {
   base_branch?: string;
   saving?: boolean;
   coordinator?: boolean;
+  issue?: IssueRef;
 }
 
 export interface Runner {
@@ -215,6 +224,7 @@ export interface Runner {
 }
 
 export interface RaceRequest {
+  issue?: IssueRef;
   project: string;
   prompt: string;
   base_branch?: string;
@@ -279,6 +289,7 @@ export const api = {
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
+  issues: (project: string, search: string) => rpc<Issue[]>("list_issues", { project, search }),
   prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
   sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
   mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),
