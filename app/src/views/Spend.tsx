@@ -35,11 +35,10 @@ export function SpendView() {
         <span className="meta">estimated from list prices</span>
       </header>
       <div className="row" style={{ flex: "none", flexWrap: "wrap", gap: 6, padding: "10px 24px", borderBottom: "1px solid var(--line)" }}>
-        <span style={{ marginLeft: "auto" }} />
         {MODES.map(([value, label]) => (
           <button key={label} className={`opt ${saving === value ? "on" : ""}`} aria-pressed={saving === value} onClick={() => setSaving(value)}>{label}</button>
         ))}
-        <span style={{ width: 1, height: 20, background: "var(--line)" }} />
+        <span style={{ marginLeft: "auto" }} />
         {PERIODS.map(([id, label]) => (
           <button key={id} className={`opt ${period === id ? "on" : ""}`} aria-pressed={period === id} onClick={() => setPeriod(id)}>{label}</button>
         ))}
