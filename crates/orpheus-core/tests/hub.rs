@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use orpheus_core::agent::IssueRef;
+use orpheus_core::automations::{Automation, RunStatus};
 use orpheus_core::bots::BotSpec;
 use orpheus_core::client::Client;
 use orpheus_core::daemon;
@@ -1118,4 +1119,49 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
     assert_eq!(agent.branch.as_deref(), Some("issue-12-fix-the-login"));
     let draft = f.hub.pr_draft(&agent.id).unwrap();
     assert!(draft.body.ends_with("Closes #12"));
+}
+
+#[test]
+fn an_automation_runs_when_due_unless_the_precheck_fails() {
+    let f = fixture();
+    let draft = Automation {
+        name: "Bump deps".into(),
+        project: f.repo.to_string_lossy().into_owned(),
+        prompt: "bump the dependencies".into(),
+        schedule: "cron * * * * *".into(),
+        precheck: Some("test -f go".into()),
+        worktree: true,
+        enabled: true,
+        ..Default::default()
+    };
+    let saved = f.hub.save_automation(draft).unwrap();
+    let soon = saved.since + 61_000;
+    let runs = || f.hub.automation_runs(&saved.id).unwrap();
+
+    // Not due yet.
+    f.hub.run_due_automations(saved.since);
+    assert!(runs().is_empty());
+
+    f.hub.run_due_automations(soon);
+    assert_eq!(runs()[0].status, RunStatus::SkippedPrecheck);
+    assert!(f.hub.agents().is_empty());
+
+    std::fs::write(f.repo.join("go"), "").unwrap();
+    let run = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(run.status, RunStatus::Ran);
+    let agent = f.hub.agent(run.agent.as_deref().unwrap()).unwrap();
+    assert_eq!(agent.automation.as_deref(), Some("Bump deps"));
+    assert!(agent.branch.unwrap().starts_with("auto/bump-deps-"));
+
+    // Still at work, so the next one waits.
+    let again = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(again.status, RunStatus::SkippedRunning);
+    // Finished: it makes room for the next.
+    f.hub.handle_hook(&agent.id, &event("Stop"));
+    let next = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(next.status, RunStatus::Ran);
+    assert_eq!(f.hub.agent(&agent.id).unwrap().state, AgentState::Exited);
+
+    f.hub.delete_automation(&saved.id).unwrap();
+    assert!(f.hub.automations().unwrap().is_empty());
 }

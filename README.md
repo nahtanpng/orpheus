@@ -57,6 +57,7 @@ npm run tauri dev
 - Comments left on the diff are sent to the agent as one instruction.
 - On a new task, "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
 - Files dropped on the new task prompt or the reply box are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. Claude may ask before reading a file outside the task folder.
+- Automations run a prompt on a schedule (hourly, daily, weekdays, weekly or cron, in the computer's time), while the daemon is up. An optional precheck command skips the run when it fails. A run is also skipped while the previous one is still at work or the limit of agents is reached; a finished one is stopped to make room, and its card can be resumed. A run missed by less than 30 minutes happens when the daemon starts. The project's `.orpheus.toml` commands must already be trusted.
 - The PR tab of a task with a worktree lists the checks of its pull request and the unresolved review comments, read with `gh`. What you pick is sent as one instruction, with the end of each failed GitHub Actions log, and an agent that has exited is resumed to receive it. Comments from people who are not collaborators start unchecked.
 - "Approve and merge" uses `gh pr merge` when there is an open pull request. Otherwise it runs `git merge --no-ff` into the branch the worktree was created from, and aborts the merge on conflict.
 - Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), and the database and settings in `~/.local/share/orpheus/`.
@@ -71,6 +72,7 @@ npm run tauri dev
 | `Ctrl K` | search |
 | `Alt N` | jump to the agent that has been waiting the longest |
 | `Alt B` | board |
+| `Alt A` | automations |
 
 They can be changed in Settings.
 

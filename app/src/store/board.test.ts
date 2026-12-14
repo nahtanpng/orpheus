@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -124,5 +124,13 @@ describe("insertPaths", () => {
     expect(insertPaths("", 0, ["/a.png"])).toBe("/a.png ");
     expect(insertPaths("see now", 3, ["/a.png", "/b c"])).toBe('see /a.png "/b c" now');
     expect(insertPaths("x", 1, ['/q"t'])).toBe('x "/q\\"t" ');
+  });
+});
+
+describe("schedules", () => {
+  it("reads back what it writes", () => {
+    for (const text of ["hourly", "daily 07:30", "weekdays 09:00", "weekly fri 18:00", "cron */5 * * * *"]) {
+      expect(scheduleText(parseSchedule(text))).toBe(text);
+    }
   });
 });

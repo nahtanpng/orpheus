@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+chrono = "0.4.46"
+croner = "3"
 libc = "0.2"
 portable-pty = "0.9.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

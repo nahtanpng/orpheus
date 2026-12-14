@@ -138,4 +138,7 @@ pub struct Agent {
     pub pr_sent: Vec<String>,
     #[serde(default)]
     pub issue: Option<IssueRef>,
+    /// Name of the automation that started it.
+    #[serde(default)]
+    pub automation: Option<String>,
 }

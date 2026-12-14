@@ -6,6 +6,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::agent::Agent;
+use crate::automations::{Automation, Run};
 use crate::messages::Message;
 use crate::project_config::Commands;
 use crate::spend::Scan;
@@ -17,6 +18,8 @@ pub struct Store {
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS scans (agent TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS trusted_commands (project TEXT PRIMARY KEY, commands TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS automations (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS automation_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, automation TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, data TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS messages (
@@ -79,6 +82,48 @@ impl Store {
             params![project, serde_json::to_string(commands)?],
         )?;
         Ok(())
+    }
+
+    pub fn automations(&self) -> Result<Vec<Automation>> {
+        let mut q = self
+            .db
+            .prepare("SELECT data FROM automations ORDER BY rowid")?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+
+    pub fn save_automation(&self, automation: &Automation) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO automations (id, data) VALUES (?1, ?2)
+             ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+            params![automation.id, serde_json::to_string(automation)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_automation(&self, id: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM automations WHERE id = ?1", [id])?;
+        self.db
+            .execute("DELETE FROM automation_runs WHERE automation = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn add_run(&self, run: &Run) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO automation_runs (automation, data) VALUES (?1, ?2)",
+            params![run.automation, serde_json::to_string(run)?],
+        )?;
+        Ok(())
+    }
+
+    /// The latest runs of an automation, the newest first.
+    pub fn runs(&self, automation: &str, limit: u32) -> Result<Vec<Run>> {
+        let mut q = self.db.prepare(
+            "SELECT data FROM automation_runs WHERE automation = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = q.query_map(params![automation, limit], |r| r.get::<_, String>(0))?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
     }
 
     pub fn save_agent(&self, agent: &Agent) -> Result<()> {

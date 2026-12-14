@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod ai_info;
+pub mod automations;
 pub mod bots;
 pub mod client;
 pub mod daemon;
