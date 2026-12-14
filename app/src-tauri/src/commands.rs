@@ -2,6 +2,7 @@
 //! and disk don't freeze the window.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -16,6 +17,7 @@ pub struct Daemon {
     pub client: Client,
     /// The running daemon comes from another build and could not be restarted.
     pub outdated: bool,
+    data_dir: PathBuf,
     /// Set before stopping the daemon on purpose, so it isn't started again.
     pub quitting: AtomicBool,
     terminals: Mutex<HashMap<u64, Terminal>>,
@@ -23,10 +25,11 @@ pub struct Daemon {
 }
 
 impl Daemon {
-    pub fn new(client: Client, outdated: bool) -> Self {
+    pub fn new(client: Client, outdated: bool, data_dir: PathBuf) -> Self {
         Daemon {
             client,
             outdated,
+            data_dir,
             quitting: AtomicBool::new(false),
             terminals: Mutex::default(),
             next_terminal: AtomicU64::new(1),
@@ -41,6 +44,25 @@ fn text(e: anyhow::Error) -> String {
 #[tauri::command(async)]
 pub fn rpc(daemon: State<Daemon>, method: String, params: Value) -> Reply<Value> {
     daemon.client.call(&method, params).map_err(text)
+}
+
+const MAX_ATTACHMENT: usize = 20 * 1024 * 1024;
+
+/// Keeps a pasted image in a file, so its path can go into a prompt. It stays
+/// out of the worktree, where it would show in the diff.
+#[tauri::command(async)]
+pub fn save_attachment(daemon: State<Daemon>, bytes: Vec<u8>, extension: String) -> Reply<String> {
+    if !["png", "jpeg", "gif", "webp"].contains(&extension.as_str()) {
+        return Err(format!("{extension} images are not supported"));
+    }
+    if bytes.len() > MAX_ATTACHMENT {
+        return Err("the image is larger than 20 MB".into());
+    }
+    let dir = daemon.data_dir.join("attachments");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("{}.{extension}", uuid::Uuid::new_v4()));
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    Ok(file.to_string_lossy().into_owned())
 }
 
 /// Opens a web page in the user's browser.

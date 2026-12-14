@@ -258,3 +258,13 @@ export function reduce(data: Data, event: HubEvent): Data {
         : { ...data, messages: [...data.messages, event.message] };
   }
 }
+
+/** The text with the paths written at `at`, quoted when they hold spaces. */
+export function insertPaths(text: string, at: number, paths: string[]): string {
+  const quoted = paths.map((p) => (/[\s"']/.test(p) ? `"${p.replace(/["\\]/g, "\\$&")}"` : p)).join(" ");
+  const before = text.slice(0, at);
+  const after = text.slice(at);
+  const lead = before && !/\s$/.test(before) ? " " : "";
+  const trail = /^\s/.test(after) ? "" : " ";
+  return before + lead + quoted + trail + after;
+}

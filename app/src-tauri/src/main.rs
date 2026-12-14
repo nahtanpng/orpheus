@@ -53,13 +53,14 @@ fn main() {
             commands::pty_attach,
             commands::pty_detach,
             commands::pty_input,
+            commands::save_attachment,
         ])
         .setup(|app| {
             let data_dir = config()?.data_dir;
             let (client, outdated) = connect(&data_dir)?;
             // Subscribed before the window loads, so no event is lost.
             let events = client.events()?;
-            app.manage(Daemon::new(client, outdated));
+            app.manage(Daemon::new(client, outdated, data_dir.clone()));
             let tray = tray::create(app.handle());
             forward_events(app.handle().clone(), data_dir, events, tray);
             Ok(())

@@ -47,7 +47,7 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
   Starts at `worktree::create` and `worktree::remove`.
 - [x] 2. Send failing CI checks and PR review comments back to the agent (M). A PR tab on the agent screen, filled through `gh`, with the tail of failed logs. "Send to agent" builds one instruction, like diff comments do. Builds on `merge.rs`.
 - [x] 3. Start a task from a GitHub issue (M). The issue becomes the prompt and names the branch `issue-<n>-<slug>`; the card shows the link and the pull request closes the issue.
-- [ ] 4. Drag files and images into the new task prompt and the reply box (S). Files are copied into the worktree and their paths added to the text.
+- [x] 4. Drag files and images into the new task prompt and the reply box (S). Files are copied into the worktree and their paths added to the text.
 
 ### 4b: Run without you watching
 

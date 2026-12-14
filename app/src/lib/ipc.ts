@@ -298,6 +298,8 @@ export const api = {
   prDraft: (id: string) => rpc<{ body: string; base: string }>("pr_draft", { id }),
   createPr: (id: string, title: string, body: string, draft: boolean) =>
     rpc<string>("create_pr", { id, title, body, draft }),
+  saveAttachment: (bytes: Uint8Array, extension: string) =>
+    invoke<string>("save_attachment", { bytes: Array.from(bytes), extension }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   saveBot: (spec: BotSpec, create: boolean) => rpc<void>("save_bot", { spec, create }),
   saveBotDoc: (name: string, file: "SOUL.md" | "MEMORY.md", content: string) =>
