@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::github;
 use crate::worktree::{current_branch, git};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -52,22 +53,9 @@ struct Pr {
 }
 
 fn open_pr(repo: &Path, branch: &str) -> Option<Pr> {
-    let out = Command::new("gh")
-        .args([
-            "pr",
-            "view",
-            branch,
-            "--json",
-            "number,state,url,baseRefName,headRefOid",
-        ])
-        .env("GH_PROMPT_DISABLED", "1")
-        .current_dir(repo)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
+    let fields = "number,state,url,baseRefName,headRefOid";
+    let out = github::run("gh", repo, &["pr", "view", branch, "--json", fields]).ok()?;
+    let v: Value = serde_json::from_str(&out).ok()?;
     (v["state"] == "OPEN").then_some(Pr {
         number: v["number"].as_u64()?,
         url: v["url"].as_str()?.to_string(),
@@ -176,19 +164,9 @@ pub fn create_pr(
     if draft {
         args.push("--draft".into());
     }
-    let out = Command::new("gh")
-        .args(&args)
-        .env("GH_PROMPT_DISABLED", "1")
-        .current_dir(repo)
-        .output()
-        .context("running gh")?;
-    if !out.status.success() {
-        bail!(
-            "gh pr create: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout)
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = github::run("gh", repo, &args)?;
+    Ok(out
         .lines()
         .rev()
         .find(|l| l.starts_with("https://"))

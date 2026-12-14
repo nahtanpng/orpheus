@@ -56,6 +56,7 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
             claude: fake.to_string_lossy().into_owned(),
             codex: "true".into(),
             shell: "sh".into(),
+            gh: root.join("gh").to_string_lossy().into_owned(),
         },
     })
     .unwrap();

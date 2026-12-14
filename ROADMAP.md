@@ -38,14 +38,14 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 
 ### 4a: Close the task loop
 
-- [ ] 1. Worktree setup per project (S/M). `.orpheus.toml` at the repository root:
+- [x] 1. Worktree setup per project (S/M). `.orpheus.toml` at the repository root:
   - `setup`, run in the task's terminal before the agent; a failure shows on the card and can be retried;
   - `archive`, run before the worktree is removed;
   - `shared`, folders linked from the main checkout (`node_modules`, `.cache`);
   - `copy`, ignored files copied into the worktree (`.env`).
 
   Starts at `worktree::create` and `worktree::remove`.
-- [ ] 2. Send failing CI checks and PR review comments back to the agent (M). A PR tab on the agent screen, filled through `gh`, with the tail of failed logs. "Send to agent" builds one instruction, like diff comments do. Builds on `merge.rs`.
+- [x] 2. Send failing CI checks and PR review comments back to the agent (M). A PR tab on the agent screen, filled through `gh`, with the tail of failed logs. "Send to agent" builds one instruction, like diff comments do. Builds on `merge.rs`.
 - [ ] 3. Start a task from a GitHub issue (M). The issue becomes the prompt and names the branch `issue-<n>-<slug>`; the card shows the link and the pull request closes the issue.
 - [ ] 4. Drag files and images into the new task prompt and the reply box (S). Files are copied into the worktree and their paths added to the text.
 

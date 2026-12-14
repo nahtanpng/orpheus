@@ -38,6 +38,7 @@ pub struct Programs {
     pub claude: String,
     pub codex: String,
     pub shell: String,
+    pub gh: String,
 }
 
 impl Default for Programs {
@@ -45,6 +46,7 @@ impl Default for Programs {
         Programs {
             claude: "claude".into(),
             codex: "codex".into(),
+            gh: "gh".into(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "bash".into()),
         }
     }
@@ -273,12 +275,12 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("-c".into());
                 args.push(format!("developer_instructions={}", json!(s)));
             }
-            if let Some(id) = l.resume {
+            if l.resume.is_some() || !l.prompt.is_empty() {
                 args.push("--".into());
-                args.push(id.into());
-            } else if !l.prompt.is_empty() {
-                args.push("--".into());
-                args.push(l.prompt.into());
+                args.extend(l.resume.map(String::from));
+                if !l.prompt.is_empty() {
+                    args.push(l.prompt.into());
+                }
             }
             Ok((programs.codex.clone(), args))
         }
