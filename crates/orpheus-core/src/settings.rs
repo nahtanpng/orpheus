@@ -91,6 +91,7 @@ pub struct Settings {
     pub prices: BTreeMap<String, Price>,
     pub saving: Saving,
     pub auto_fix: AutoFix,
+    pub workers: Workers,
 }
 
 impl Default for Settings {
@@ -105,6 +106,7 @@ impl Default for Settings {
             prices: BTreeMap::new(),
             saving: Saving::default(),
             auto_fix: AutoFix::default(),
+            workers: Workers::default(),
         }
     }
 }
@@ -131,6 +133,23 @@ impl Default for AutoFix {
 impl AutoFix {
     pub fn seconds(&self) -> u32 {
         self.minutes.clamp(1, 24 * 60) * 60
+    }
+}
+
+/// How long a worker may not move before its coordinator hears about it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Workers {
+    pub waiting_minutes: u32,
+    pub quiet_minutes: u32,
+}
+
+impl Default for Workers {
+    fn default() -> Self {
+        Workers {
+            waiting_minutes: 10,
+            quiet_minutes: 30,
+        }
     }
 }
 

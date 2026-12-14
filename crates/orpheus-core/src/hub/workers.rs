@@ -2,6 +2,7 @@
 //! turn; a report, a question or a worker that stops wakes it up again.
 
 use super::*;
+use crate::settings::Workers;
 
 const MAX_LIVE_WORKERS: usize = 4;
 const MAX_LIVE_WORKERS_SAVING: usize = 2;
@@ -362,6 +363,40 @@ impl Hub {
         }
     }
 
+    /// Tells the coordinator about workers that are alive but not moving. Once
+    /// for each state they get stuck in.
+    pub fn check_stuck_workers(self: &Arc<Self>, now: u64) {
+        let limits = self.settings().workers;
+        let stuck: Vec<(Agent, &str)> = {
+            let inner = self.inner.lock().unwrap();
+            inner
+                .agents
+                .values()
+                .filter(|a| a.parent.is_some() && a.report.is_none() && !a.stuck_warned)
+                .filter_map(|a| {
+                    let output = inner.live.get(&a.id)?.last_output;
+                    let why = stuck(a.state, a.state_since, output, now, &limits)?;
+                    Some((a.clone(), why))
+                })
+                .collect()
+        };
+        for (worker, why) in stuck {
+            let Some(lead) = worker.parent.clone() else {
+                continue;
+            };
+            self.update(&worker.id, |a| a.stuck_warned = true);
+            let body = format!(
+                "worker:{0} {why}. It is still running: `orpheus worker read {0}` shows its \
+                 screen.\nLast message: {1}",
+                worker.id, worker.last_message
+            );
+            if let Err(e) = self.post(&worker, &lead, MessageKind::Escalation, String::new(), body)
+            {
+                eprintln!("orpheus: escalating {}: {e:#}", worker.id);
+            }
+        }
+    }
+
     /// A worker that ends a turn without reporting is reminded once; the next
     /// time, its coordinator hears about it.
     pub(super) fn after_turn(self: &Arc<Self>, id: &str) {
@@ -391,5 +426,46 @@ impl Hub {
             a.state = AgentState::Working;
         });
         paste(pty, REMINDER.into(), true);
+    }
+}
+
+/// Why a worker counts as stuck, if it does.
+fn stuck(
+    state: AgentState,
+    since: u64,
+    last_output: u64,
+    now: u64,
+    limits: &Workers,
+) -> Option<&'static str> {
+    let past = |from: u64, minutes: u32| now.saturating_sub(from) > u64::from(minutes) * 60_000;
+    match state {
+        AgentState::NeedsYou if past(since, limits.waiting_minutes) => {
+            Some("has been waiting for the user's answer")
+        }
+        AgentState::Working if past(since.max(last_output), limits.quiet_minutes) => {
+            Some("has gone quiet in the middle of its turn")
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_is_stuck_after_waiting_or_saying_nothing_for_long() {
+        let limits = Workers {
+            waiting_minutes: 10,
+            quiet_minutes: 30,
+        };
+        let at = |state, output, minutes: u64| {
+            stuck(state, 0, output, minutes * 60_000, &limits).is_some()
+        };
+        assert!(!at(AgentState::NeedsYou, 0, 9) && at(AgentState::NeedsYou, 0, 11));
+        assert!(!at(AgentState::Working, 0, 29) && at(AgentState::Working, 0, 31));
+        // Output starts the count again.
+        assert!(!at(AgentState::Working, 20 * 60_000, 31));
+        assert!(!at(AgentState::Idle, 0, 600));
     }
 }

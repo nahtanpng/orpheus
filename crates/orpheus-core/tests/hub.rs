@@ -1222,3 +1222,58 @@ esac
     f.hub.run_auto_fix();
     assert!(!card().auto_fix);
 }
+
+#[test]
+fn a_coordinator_hears_once_about_a_worker_that_waits_too_long() {
+    let f = fixture();
+    let lead = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "split it".into(),
+            coordinator: true,
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub
+        .worker(
+            &lead.id,
+            WorkerRequest::Start {
+                spec: "part one".into(),
+                agent: None,
+                new_worktree: false,
+                name: None,
+                model: None,
+                effort: None,
+            },
+        )
+        .unwrap();
+    let worker = f
+        .hub
+        .agents()
+        .into_iter()
+        .find(|a| a.parent.is_some())
+        .unwrap();
+    f.hub.handle_hook(
+        &worker.id,
+        &HookEvent {
+            notification_type: Some("permission_prompt".into()),
+            ..event("Notification")
+        },
+    );
+    assert_eq!(f.hub.agent(&worker.id).unwrap().state, AgentState::NeedsYou);
+    let escalations = || {
+        f.hub
+            .messages()
+            .unwrap()
+            .iter()
+            .filter(|m| m.kind == MessageKind::Escalation)
+            .count()
+    };
+    let later = f.hub.agent(&worker.id).unwrap().state_since + 11 * 60_000;
+    f.hub.check_stuck_workers(later - 2 * 60_000);
+    assert_eq!(escalations(), 0);
+    f.hub.check_stuck_workers(later);
+    f.hub.check_stuck_workers(later + 60_000);
+    assert_eq!(escalations(), 1);
+}

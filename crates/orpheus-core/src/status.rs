@@ -150,6 +150,7 @@ mod tests {
             report: None,
             silent_stops: 0,
             setup: None,
+            stuck_warned: false,
             auto_fix: false,
             auto_rounds: 0,
             auto_pr: None,

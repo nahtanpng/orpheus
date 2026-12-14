@@ -295,6 +295,7 @@ impl Hub {
                     std::thread::spawn(move || hub.run_auto_fix());
                 }
                 if tick.is_multiple_of(30) {
+                    hub.check_stuck_workers(now_ms());
                     // A precheck or a new worktree must not hold up the other chores.
                     std::thread::spawn(move || hub.run_due_automations(now_ms()));
                 }
@@ -577,6 +578,7 @@ impl Hub {
                 && req.auto_fix.unwrap_or(settings.auto_fix.enabled),
             auto_rounds: 0,
             auto_pr: None,
+            stuck_warned: false,
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);
@@ -1703,6 +1705,7 @@ impl Hub {
             change(agent);
             if agent.state != was {
                 agent.state_since = now_ms();
+                agent.stuck_warned = false;
             }
             if serde_json::to_value(&*agent).ok() == before {
                 return;

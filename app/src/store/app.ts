@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS: Settings = {
   worktrees_dir: null,
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
+  workers: { waiting_minutes: 10, quiet_minutes: 30 },
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 

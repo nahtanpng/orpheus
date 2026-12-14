@@ -268,6 +268,7 @@ export interface AgentDefaults {
 }
 
 export interface Settings {
+  workers: { waiting_minutes: number; quiet_minutes: number };
   auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
   claude: AgentDefaults;

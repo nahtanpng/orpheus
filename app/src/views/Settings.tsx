@@ -58,6 +58,10 @@ export function SettingsView() {
             </Row>
             <Limit label="Minutes between looks" value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
           </Section>
+          <Section title="Stuck workers" hint="After this long without moving, a worker's coordinator is told.">
+            <Limit label="Minutes waiting" value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
+            <Limit label="Minutes quiet" value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
+          </Section>
           <Section title="Prices" hint="USD per million tokens, to estimate spend. Yours replace the built-in list prices. A model name ending in +long applies to very long prompts.">
             <Prices custom={settings.prices} save={save} />
           </Section>

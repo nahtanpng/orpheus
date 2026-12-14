@@ -149,4 +149,7 @@ pub struct Agent {
     pub auto_rounds: u32,
     #[serde(default)]
     pub auto_pr: Option<u64>,
+    /// The coordinator already heard that this worker is stuck in this state.
+    #[serde(default)]
+    pub stuck_warned: bool,
 }
