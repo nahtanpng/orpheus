@@ -47,6 +47,17 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       .catch((e) => fail(e, "Nothing was sent"))
       .finally(() => setBusy(false));
   };
+  const auto = (
+    <button
+      className={`opt ${agent.auto_fix ? "on" : ""}`}
+      role="switch"
+      aria-checked={agent.auto_fix}
+      title="Send new failures and collaborators' comments without being asked, up to 3 times"
+      onClick={() => api.setAutoFix(agent.id, !agent.auto_fix).catch((e) => fail(e))}
+    >
+      <span className="sw" aria-hidden />Auto-fix
+    </button>
+  );
   const toggle = (key: string) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
   const refresh = <button className="btn sm ghost" onClick={() => setRound((n) => n + 1)}>Refresh</button>;
 
@@ -56,6 +67,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
         {error ? <span className="err" style={{ whiteSpace: "pre-wrap" }}>{error}</span> : <span className="meta">{pr === null ? "No open pull request for this branch." : "Asking GitHub…"}</span>}
         {pr === null && <button className="btn sm" onClick={onOpen}>Open pull request</button>}
         {(error || pr === null) && refresh}
+        {pr === null && auto}
       </div>
     );
 
@@ -65,6 +77,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
         <div className="row" style={{ gap: 8 }}>
           <strong style={{ fontWeight: 600 }}>Pull request #{pr.number}</strong>
           <span style={{ marginLeft: "auto" }} />
+          {auto}
           {refresh}
           <button className="btn sm" onClick={() => api.openUrl(pr.url).catch((e) => fail(e))}>View on GitHub</button>
         </div>

@@ -46,6 +46,7 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   worktrees_dir: null,
   prices: {},
+  auto_fix: { enabled: false, minutes: 3 },
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 

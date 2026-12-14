@@ -90,6 +90,7 @@ pub struct Settings {
     /// Model to price, over the built-in list.
     pub prices: BTreeMap<String, Price>,
     pub saving: Saving,
+    pub auto_fix: AutoFix,
 }
 
 impl Default for Settings {
@@ -103,7 +104,33 @@ impl Default for Settings {
             worktrees_dir: None,
             prices: BTreeMap::new(),
             saving: Saving::default(),
+            auto_fix: AutoFix::default(),
         }
+    }
+}
+
+/// Sending a pull request's failures to its agent without being asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoFix {
+    /// On for new tasks with a worktree.
+    pub enabled: bool,
+    /// How often GitHub is asked.
+    pub minutes: u32,
+}
+
+impl Default for AutoFix {
+    fn default() -> Self {
+        AutoFix {
+            enabled: false,
+            minutes: 3,
+        }
+    }
+}
+
+impl AutoFix {
+    pub fn seconds(&self) -> u32 {
+        self.minutes.clamp(1, 24 * 60) * 60
     }
 }
 

@@ -141,4 +141,12 @@ pub struct Agent {
     /// Name of the automation that started it.
     #[serde(default)]
     pub automation: Option<String>,
+    /// Failures of the pull request are sent without being asked.
+    #[serde(default)]
+    pub auto_fix: bool,
+    /// Times that happened on `auto_pr`.
+    #[serde(default)]
+    pub auto_rounds: u32,
+    #[serde(default)]
+    pub auto_pr: Option<u64>,
 }

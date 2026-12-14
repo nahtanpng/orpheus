@@ -72,6 +72,7 @@ export interface AutomationRun {
 export type Scheduled = Automation & { next_run_at: number | null; last_run: AutomationRun | null };
 
 export interface Agent {
+  auto_fix: boolean;
   automation: string | null;
   issue: IssueRef | null;
   pr_sent: string[];
@@ -242,6 +243,7 @@ export interface CreateAgent {
   saving?: boolean;
   coordinator?: boolean;
   issue?: IssueRef;
+  auto_fix?: boolean;
 }
 
 export interface Runner {
@@ -266,6 +268,7 @@ export interface AgentDefaults {
 }
 
 export interface Settings {
+  auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
   claude: AgentDefaults;
   codex: AgentDefaults;
@@ -323,6 +326,7 @@ export const api = {
   deleteAutomation: (id: string) => rpc<void>("delete_automation", { id }),
   runAutomation: (id: string) => rpc<AutomationRun>("run_automation", { id }),
   issues: (project: string, search: string) => rpc<Issue[]>("list_issues", { project, search }),
+  setAutoFix: (id: string, on: boolean) => rpc<void>("set_auto_fix", { id, on }),
   prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
   sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
   mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),

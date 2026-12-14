@@ -26,6 +26,7 @@ use crate::store::Store;
 use crate::{git_diff, now_ms, worktree};
 
 /// Guards against bots that keep replying to each other forever.
+mod auto_fix;
 mod automations;
 mod workers;
 
@@ -105,6 +106,9 @@ pub struct CreateAgent {
     /// Set by automations only.
     #[serde(skip)]
     pub automation: Option<String>,
+    /// The settings decide when absent.
+    #[serde(default)]
+    pub auto_fix: Option<bool>,
 }
 
 /// What `.orpheus.toml` asks to run.
@@ -228,6 +232,8 @@ pub struct Hub {
     server_url: OnceLock<String>,
     /// One automation starts at a time.
     automating: Mutex<()>,
+    /// One round of auto-fix at a time.
+    fixing: Mutex<()>,
     /// One transcript is read at a time.
     scanning: Mutex<()>,
     /// Set on shutdown: agents that exit then are not reported.
@@ -266,6 +272,7 @@ impl Hub {
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
             automating: Mutex::default(),
+            fixing: Mutex::default(),
             scanning: Mutex::default(),
             closing: AtomicBool::new(false),
         });
@@ -282,6 +289,10 @@ impl Hub {
                 hub.quiet_shells();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
+                }
+                if tick.is_multiple_of(hub.settings().auto_fix.seconds()) {
+                    let hub = hub.clone();
+                    std::thread::spawn(move || hub.run_auto_fix());
                 }
                 if tick.is_multiple_of(30) {
                     // A precheck or a new worktree must not hold up the other chores.
@@ -561,6 +572,11 @@ impl Hub {
             pr_sent: Vec::new(),
             issue: req.issue,
             automation: req.automation,
+            auto_fix: kind != AgentKind::Shell
+                && req.worktree
+                && req.auto_fix.unwrap_or(settings.auto_fix.enabled),
+            auto_rounds: 0,
+            auto_pr: None,
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);

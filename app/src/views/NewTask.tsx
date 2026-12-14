@@ -36,6 +36,7 @@ export function NewTask() {
   const [saving, setSaving] = useState(settings.saving.enabled);
   const [racing, setRacing] = useState(false);
   const [coordinating, setCoordinating] = useState(false);
+  const [autoFix, setAutoFix] = useState(settings.auto_fix.enabled);
   const [entries, setEntries] = useState<Entry[]>([
     { who: "claude", model: "", effort: "" },
     { who: "claude", model: "", effort: "" },
@@ -140,6 +141,7 @@ export function NewTask() {
         worktree,
         base_branch: worktree ? base || undefined : undefined,
         issue: shell ? undefined : issue,
+        auto_fix: !shell && worktree && autoFix,
       });
       draft = "";
       link(undefined);
@@ -211,6 +213,11 @@ export function NewTask() {
           {!shell && (
             <button className={`opt ${coordinating && !racing ? "on" : ""}`} role="switch" aria-checked={coordinating && !racing} onClick={() => (setCoordinating(!coordinating), setRacing(false))}>
               <span className="sw" aria-hidden />Coordinate
+            </button>
+          )}
+          {!racing && !shell && worktree && (
+            <button className={`opt ${autoFix ? "on" : ""}`} role="switch" aria-checked={autoFix} title="Send failing checks and review comments of the pull request without being asked" onClick={() => setAutoFix(!autoFix)}>
+              <span className="sw" aria-hidden />Auto-fix CI
             </button>
           )}
           {coordinating && !racing && !shell && <span className="meta" style={{ lineHeight: "32px" }}>splits the task between worker agents and reports back</span>}
