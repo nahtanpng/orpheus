@@ -11,7 +11,34 @@ export interface Commands {
 
 export type ProjectSetup = Commands & { trusted: boolean };
 
+export interface PrCheck {
+  key: string;
+  name: string;
+  outcome: "passed" | "failed" | "pending" | "skipped";
+  url: string;
+  sent: boolean;
+}
+
+export interface PrComment {
+  key: string;
+  author: string;
+  trusted: boolean;
+  path: string | null;
+  line: number | null;
+  body: string;
+  sent: boolean;
+}
+
+export interface PrStatus {
+  number: number;
+  url: string;
+  head: string;
+  checks: PrCheck[];
+  comments: PrComment[];
+}
+
 export interface Agent {
+  pr_sent: string[];
   setup: "running" | "failed" | null;
   id: string;
   kind: AgentKind;
@@ -252,6 +279,8 @@ export const api = {
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
+  prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
+  sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
   mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),
   merge: (id: string, pr: number | null, head: string, method: MergeMethod) =>
     rpc<void>("merge", { id, pr, head, method }),

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::{Agent, AgentKind, AgentState, Outcome, Report, Setup};
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
+use crate::github::{self, Logged, Outcome as CheckOutcome, PrStatus};
 use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
 use crate::messages::{Message, MessageKind, SendRequest, sanitize};
@@ -539,6 +540,7 @@ impl Hub {
             report: None,
             silent_stops: 0,
             setup: None,
+            pr_sent: Vec::new(),
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);
@@ -666,6 +668,11 @@ impl Hub {
 
     /// Starts an exited agent again, continuing its conversation.
     pub fn resume_agent(self: &Arc<Self>, id: &str) -> Result<Agent> {
+        self.resume_with(id, "")
+    }
+
+    /// Resumes the conversation with something to do, when there is a prompt.
+    fn resume_with(self: &Arc<Self>, id: &str, prompt: &str) -> Result<Agent> {
         let mut agent = self.agent(id)?;
         if agent.state != AgentState::Exited {
             bail!("the agent is still running");
@@ -694,6 +701,7 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
+            AgentKind::Codex if !prompt.is_empty() => AgentState::Working,
             _ => AgentState::Idle,
         };
         agent.state_since = now_ms();
@@ -702,7 +710,7 @@ impl Hub {
         agent.question = None;
         agent.last_message.clear();
         agent.setup = None;
-        self.spawn_process(&agent, "", system.as_deref(), session.as_deref(), None)?;
+        self.spawn_process(&agent, prompt, system.as_deref(), session.as_deref(), None)?;
         Ok(agent)
     }
 
@@ -1531,6 +1539,84 @@ impl Hub {
         }
         let project = self.agent(id)?.project;
         merge::execute(Path::new(&project), &plan, method)
+    }
+
+    // ----- pull request feedback -----
+
+    /// The open pull request of the task's branch, marking what was already sent.
+    pub fn pr_status(&self, id: &str) -> Result<Option<PrStatus>> {
+        let agent = self.agent(id)?;
+        let branch = agent.branch.context("this agent has no branch")?;
+        let program = &self.config.programs.gh;
+        let mut status = github::pr_status(program, Path::new(&agent.project), &branch)?;
+        if let Some(status) = &mut status {
+            let sent = |key: &String| agent.pr_sent.contains(key);
+            status.checks.iter_mut().for_each(|c| c.sent = sent(&c.key));
+            status
+                .comments
+                .iter_mut()
+                .for_each(|c| c.sent = sent(&c.key));
+        }
+        Ok(status)
+    }
+
+    /// Sends the picked checks and comments as one instruction, resuming an
+    /// agent that has exited.
+    pub fn send_pr_feedback(self: &Arc<Self>, id: &str, keys: &[String]) -> Result<()> {
+        let agent = self.agent(id)?;
+        if agent.kind == AgentKind::Shell {
+            bail!("a terminal takes no instructions");
+        }
+        // Pasted over a dialog, the text would be taken as its answer.
+        if agent.question.is_some() || agent.state == AgentState::NeedsYou {
+            bail!("answer the agent's question first");
+        }
+        let status = self
+            .pr_status(id)?
+            .context("there is no open pull request")?;
+        let repo = Path::new(&agent.project);
+        let program = &self.config.programs.gh;
+        let failed: Vec<_> = status
+            .checks
+            .iter()
+            .filter(|c| c.outcome == CheckOutcome::Failed && keys.contains(&c.key))
+            .collect();
+        let comments: Vec<_> = status
+            .comments
+            .iter()
+            .filter(|c| keys.contains(&c.key))
+            .collect();
+        if failed.is_empty() && comments.is_empty() {
+            bail!("pick a failed check or a comment; the pull request may have changed");
+        }
+        let checks: Vec<Logged> = failed
+            .iter()
+            .map(|c| Logged {
+                check: c.name.clone(),
+                url: c.url.clone(),
+                // Without the log the link still goes.
+                log: c
+                    .job
+                    .and_then(|job| github::failed_log(program, repo, job).ok())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let text = github::feedback_text(status.number, &checks, &comments);
+        if agent.state == AgentState::Exited {
+            self.resume_with(id, &sanitize(&text))?;
+        } else {
+            self.instruct(id, &text)?;
+        }
+        let sent: Vec<String> = failed
+            .iter()
+            .map(|c| c.key.clone())
+            .chain(comments.iter().map(|c| c.key.clone()))
+            .collect();
+        self.update(id, |a| {
+            a.pr_sent.retain(|k| !sent.contains(k));
+            a.pr_sent.extend(sent);
+        });
+        Ok(())
     }
 
     // ----- bots -----

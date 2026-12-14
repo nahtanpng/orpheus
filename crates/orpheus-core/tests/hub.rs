@@ -64,6 +64,7 @@ fn fixture() -> Fixture {
             claude: fake.to_string_lossy().into_owned(),
             codex: "true".into(),
             shell: "sh".into(),
+            gh: root.join("gh").to_string_lossy().into_owned(),
         },
     })
     .unwrap();
@@ -419,6 +420,7 @@ fn the_daemon_runs_agents_for_its_clients() {
             claude: fake.to_string_lossy().into_owned(),
             codex: "true".into(),
             shell: "sh".into(),
+            gh: root.join("gh").to_string_lossy().into_owned(),
         },
     };
     let server = std::thread::spawn(move || daemon::serve(config).unwrap());
@@ -1032,4 +1034,66 @@ fn a_failed_setup_shows_on_the_card_and_stops_with_the_agent() {
     let status = format!("/proc/{}/status", pid.trim());
     f.hub.kill_agent(&agent.id);
     until(|| std::fs::read_to_string(&status).map_or(true, |s| s.contains("State:\tZ")));
+}
+
+fn script(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn pull_request_feedback_goes_to_the_agent_and_resumes_it() {
+    let f = fixture();
+    let root = f.dir.path().canonicalize().unwrap();
+    // Also prints the arguments, to see what a resume was started with.
+    script(
+        &root.join("fake-claude"),
+        "#!/bin/sh\nprintf '%s\\n' \"$@\"\nstty -echo\nexec cat\n",
+    );
+    script(
+        &root.join("gh"),
+        r#"#!/bin/sh
+case "$1 $2" in
+"pr view") echo '{"number":7,"url":"https://x","state":"OPEN","headRefOid":"abc","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/1/job/2"}]}' ;;
+"api graphql") echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[{"databaseId":9,"body":"Add a test","authorAssociation":"OWNER","author":{"login":"ana"}}]}}}}}' ;;
+"run view") printf 'test\tRun\tassertion exploded\n' ;;
+esac
+"#,
+    );
+    let agent = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "do it".into(),
+            worktree: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let pr = f.hub.pr_status(&agent.id).unwrap().unwrap();
+    let keys = [pr.checks[0].key.clone(), pr.comments[0].key.clone()];
+    assert!(f.hub.send_pr_feedback(&agent.id, &[]).is_err());
+
+    let seen = terminal(&f.hub, &agent.id);
+    let shows = |seen: &Arc<Mutex<Vec<u8>>>, what: &str| {
+        String::from_utf8_lossy(&seen.lock().unwrap()).contains(what)
+    };
+    f.hub.send_pr_feedback(&agent.id, &keys[..1]).unwrap();
+    until(|| shows(&seen, "assertion exploded"));
+    assert!(!shows(&seen, "Add a test"));
+    let pr = f.hub.pr_status(&agent.id).unwrap().unwrap();
+    assert!(pr.checks[0].sent && !pr.comments[0].sent);
+
+    f.hub.handle_hook(
+        &agent.id,
+        &HookEvent {
+            session_id: Some("s1".into()),
+            ..event("Stop")
+        },
+    );
+    f.hub.kill_agent(&agent.id);
+    until(|| f.hub.agent(&agent.id).unwrap().state == AgentState::Exited);
+    f.hub.send_pr_feedback(&agent.id, &keys[1..]).unwrap();
+    let seen = terminal(&f.hub, &agent.id);
+    until(|| shows(&seen, "--resume=s1") && shows(&seen, "Add a test"));
+    assert!(f.hub.pr_status(&agent.id).unwrap().unwrap().comments[0].sent);
 }

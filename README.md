@@ -55,6 +55,7 @@ npm run tauri dev
   ```
 - A race gives the same task to 2 to 4 agents (2 when saving tokens), each on its own `race/` branch. Picking one stops and archives the others and removes their worktrees; their branches stay.
 - Comments left on the diff are sent to the agent as one instruction.
+- The PR tab of a task with a worktree lists the checks of its pull request and the unresolved review comments, read with `gh`. What you pick is sent as one instruction, with the end of each failed GitHub Actions log, and an agent that has exited is resumed to receive it. Comments from people who are not collaborators start unchecked.
 - "Approve and merge" uses `gh pr merge` when there is an open pull request. Otherwise it runs `git merge --no-ff` into the branch the worktree was created from, and aborts the merge on conflict.
 - Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), and the database and settings in `~/.local/share/orpheus/`.
 - `ORPHEUS_HOME=<folder>` keeps everything inside a single folder.

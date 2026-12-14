@@ -126,4 +126,7 @@ pub struct Agent {
     pub silent_stops: u8,
     #[serde(default)]
     pub setup: Option<Setup>,
+    /// Checks and comments of the pull request already sent to the agent.
+    #[serde(default)]
+    pub pr_sent: Vec<String>,
 }
