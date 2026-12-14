@@ -143,6 +143,7 @@ mod tests {
             transcript_path: None,
             spend: Default::default(),
             total: Default::default(),
+            saving: false,
         }
     }
 

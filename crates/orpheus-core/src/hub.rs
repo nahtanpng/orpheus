@@ -63,6 +63,9 @@ pub struct CreateAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// Token saving mode for this task; the settings decide when absent.
+    #[serde(default)]
+    pub saving: Option<bool>,
     #[serde(default)]
     pub worktree: bool,
     #[serde(default)]
@@ -98,6 +101,7 @@ pub struct TaskSpend {
     pub who: String,
     pub project: String,
     pub archived: bool,
+    pub saving: bool,
     #[serde(flatten)]
     pub sum: Sum,
 }
@@ -337,11 +341,32 @@ impl Hub {
         Ok(saved)
     }
 
+    // ----- limits -----
+
+    fn max_live_agents(&self) -> usize {
+        let saving = self.settings().saving;
+        if saving.enabled {
+            saving.max_live_agents.min(MAX_LIVE_AGENTS)
+        } else {
+            MAX_LIVE_AGENTS
+        }
+    }
+
+    fn max_thread_messages(&self, saver: bool) -> usize {
+        let saving = self.settings().saving;
+        if saver || saving.enabled {
+            saving.max_thread_messages.min(MAX_THREAD_MESSAGES)
+        } else {
+            MAX_THREAD_MESSAGES
+        }
+    }
+
     // ----- lifecycle -----
 
     pub fn create_agent(self: &Arc<Self>, req: CreateAgent) -> Result<Agent> {
-        if self.running() >= MAX_LIVE_AGENTS {
-            bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
+        let limit = self.max_live_agents();
+        if self.running() >= limit {
+            bail!("limit of {limit} running agents reached");
         }
         let project = self.add_project(&req.project)?;
         let bot = match &req.bot {
@@ -355,6 +380,12 @@ impl Hub {
             .or(req.kind)
             .unwrap_or(settings.default_agent);
         let defaults = settings.defaults_for(kind);
+        let saving = kind != AgentKind::Shell && req.saving.unwrap_or(settings.saving.enabled);
+        let cheap = if saving {
+            settings.saving.choice_for(kind)
+        } else {
+            Default::default()
+        };
         let worktrees = settings
             .worktrees_dir
             .as_ref()
@@ -422,14 +453,17 @@ impl Hub {
             base_branch,
             question: None,
             model: chosen(req.model)
+                .or(cheap.model)
                 .or_else(|| bot.as_ref().and_then(|b| b.model.clone()))
                 .or(defaults.model),
             effort: chosen(req.effort)
+                .or(cheap.effort)
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
             transcript_path: None,
             spend: Spend::default(),
             total: Sum::default(),
+            saving,
         };
 
         let system = bot.as_ref().map(Bot::system_prompt);
@@ -443,8 +477,9 @@ impl Hub {
         if agent.state != AgentState::Exited {
             bail!("the agent is still running");
         }
-        if self.running() >= MAX_LIVE_AGENTS {
-            bail!("limit of {MAX_LIVE_AGENTS} running agents reached");
+        let limit = self.max_live_agents();
+        if self.running() >= limit {
+            bail!("limit of {limit} running agents reached");
         }
         if !Path::new(&agent.cwd).is_dir() {
             bail!("the folder {} no longer exists", agent.cwd);
@@ -493,6 +528,7 @@ impl Hub {
                 kind,
                 prompt,
                 system_prompt,
+                brief: agent.saving && self.settings().saving.brief,
                 model: agent.model.as_deref(),
                 effort: agent.effort.as_deref(),
                 resume,
@@ -864,8 +900,9 @@ impl Hub {
         self.store.lock().unwrap().save_scan(id, &scan)
     }
 
-    /// Totals from the hour `since` on, archived agents included.
-    pub fn spend_report(&self, since: Option<&str>) -> Result<SpendReport> {
+    /// Totals from the hour `since` on, archived agents included. `saving` keeps
+    /// only the tasks that did, or did not, save tokens.
+    pub fn spend_report(&self, since: Option<&str>, saving: Option<bool>) -> Result<SpendReport> {
         let prices = self.settings().prices;
         let archived = self.store.lock().unwrap().archived_agents()?;
         let live = self.agents();
@@ -878,7 +915,7 @@ impl Hub {
             .chain(archived.iter().map(|a| (a, true)));
         for (agent, archived) in all {
             let sum = spend::sum(&agent.spend, since, &prices);
-            if sum.is_empty() {
+            if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
@@ -892,6 +929,7 @@ impl Hub {
                 who: display_name(agent),
                 project: agent.project.clone(),
                 archived,
+                saving: agent.saving,
                 sum,
             });
         }
@@ -1261,10 +1299,9 @@ impl Hub {
                 if target.state == AgentState::Exited {
                     bail!("the recipient has already exited");
                 }
-                if history.iter().filter(|m| m.thread == thread).count() >= MAX_THREAD_MESSAGES {
-                    bail!(
-                        "the conversation exceeded {MAX_THREAD_MESSAGES} messages; tell the user"
-                    );
+                let limit = self.max_thread_messages(from.saving || target.saving);
+                if history.iter().filter(|m| m.thread == thread).count() >= limit {
+                    bail!("the conversation exceeded {limit} messages; tell the user");
                 }
                 message.thread = thread;
                 message.to_agent = to.clone();
@@ -1292,6 +1329,8 @@ impl Hub {
                     project: from.project.clone(),
                     bot: Some(name.to_string()),
                     prompt: message.delivery_text(),
+                    // Work handed on by a saving agent keeps saving.
+                    saving: from.saving.then_some(true),
                     worktree: req.worktree.is_some(),
                     branch: req.worktree.clone(),
                     cwd: Some(from.cwd.clone()),

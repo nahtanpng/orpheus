@@ -62,4 +62,7 @@ pub struct Agent {
     /// `spend` added up at today's prices, filled in by the hub.
     #[serde(default)]
     pub total: crate::spend::Sum,
+    /// Started in token saving mode.
+    #[serde(default)]
+    pub saving: bool,
 }

@@ -35,6 +35,47 @@ impl Default for Notifications {
     }
 }
 
+/// Cheaper choices and tighter limits, to spend fewer tokens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saving {
+    /// New tasks save tokens unless told otherwise, and the limits apply to all.
+    pub enabled: bool,
+    pub claude: AgentDefaults,
+    pub codex: AgentDefaults,
+    pub max_thread_messages: usize,
+    pub max_live_agents: usize,
+    /// Asks for short answers in the system prompt.
+    pub brief: bool,
+}
+
+impl Default for Saving {
+    fn default() -> Self {
+        let low = |model: Option<&str>| AgentDefaults {
+            model: model.map(String::from),
+            effort: Some("low".into()),
+        };
+        Saving {
+            enabled: false,
+            claude: low(Some("haiku")),
+            codex: low(None),
+            max_thread_messages: 10,
+            max_live_agents: 4,
+            brief: true,
+        }
+    }
+}
+
+impl Saving {
+    pub fn choice_for(&self, kind: AgentKind) -> AgentDefaults {
+        match kind {
+            AgentKind::Claude => self.claude.clone(),
+            AgentKind::Codex => self.codex.clone(),
+            AgentKind::Shell => AgentDefaults::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -48,6 +89,7 @@ pub struct Settings {
     pub worktrees_dir: Option<String>,
     /// Model to price, over the built-in list.
     pub prices: BTreeMap<String, Price>,
+    pub saving: Saving,
 }
 
 impl Default for Settings {
@@ -60,6 +102,7 @@ impl Default for Settings {
             shortcuts: BTreeMap::new(),
             worktrees_dir: None,
             prices: BTreeMap::new(),
+            saving: Saving::default(),
         }
     }
 }
@@ -94,7 +137,12 @@ impl Settings {
 
     /// Trims blank values and checks the worktrees folder before writing.
     pub fn save(mut self, data_dir: &Path) -> Result<Settings> {
-        for agent in [&mut self.claude, &mut self.codex] {
+        for agent in [
+            &mut self.claude,
+            &mut self.codex,
+            &mut self.saving.claude,
+            &mut self.saving.codex,
+        ] {
             agent.model = text(&agent.model);
             agent.effort = text(&agent.effort);
         }
@@ -106,6 +154,11 @@ impl Settings {
             );
             std::fs::create_dir_all(dir).with_context(|| format!("creating {dir}"))?;
         }
+        ensure!(
+            self.saving.max_thread_messages >= 2,
+            "a conversation needs at least 2 messages"
+        );
+        ensure!(self.saving.max_live_agents >= 1, "allow at least 1 agent");
         ensure!(
             self.prices
                 .values()

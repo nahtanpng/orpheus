@@ -10,7 +10,10 @@ use crate::agent::AgentKind;
 pub struct Launch<'a> {
     pub kind: AgentKind,
     pub prompt: &'a str,
+    /// A bot's identity and memory.
     pub system_prompt: Option<&'a str>,
+    /// Ask for short answers.
+    pub brief: bool,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     /// Session to continue instead of starting a new one.
@@ -63,6 +66,12 @@ const CODEX_HOOK_EVENTS: [&str; 9] = [
     "SubagentStart",
     "SubagentStop",
 ];
+
+const BRIEF_GUIDE: &str = "\
+# Save tokens
+- Answer briefly. No recaps, no preambles.
+- Show only the code that changed.
+- Read only the files and lines you need.";
 
 const MESSAGING_GUIDE: &str = "\
 # Messaging in Orpheus
@@ -135,11 +144,18 @@ pub fn claude_settings(cli: &Path, allow_messaging: bool) -> Value {
 
 pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String>)> {
     let mut args = Vec::new();
-    let system = l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}"));
+    let bot = l.system_prompt.is_some();
+    let parts: Vec<String> = [
+        l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
+        l.brief.then(|| BRIEF_GUIDE.to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let system = (!parts.is_empty()).then(|| parts.join("\n\n"));
     match l.kind {
         AgentKind::Shell => Ok((programs.shell.clone(), args)),
         AgentKind::Claude => {
-            let bot = system.is_some();
             let name = if bot {
                 "claude-bot-settings.json"
             } else {
@@ -194,5 +210,37 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             }
             Ok((programs.codex.clone(), args))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brief_answers_are_asked_without_turning_the_agent_into_a_bot() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = |kind, brief, system_prompt| {
+            let launch = Launch {
+                kind,
+                prompt: "",
+                system_prompt,
+                brief,
+                model: None,
+                effort: None,
+                resume: None,
+                cli: Path::new("/x/orpheus"),
+                data_dir: dir.path(),
+            };
+            command(&Programs::default(), launch).unwrap().1.join(" ")
+        };
+        let plain = args(AgentKind::Claude, false, None);
+        assert!(!plain.contains("--append-system-prompt"));
+        let brief = args(AgentKind::Claude, true, None);
+        assert!(brief.contains("Save tokens") && brief.contains("claude-settings.json"));
+        assert!(!brief.contains("Messaging in Orpheus"));
+        let bot = args(AgentKind::Claude, true, Some("I am dev"));
+        assert!(bot.contains("claude-bot-settings.json") && bot.contains("Save tokens"));
+        assert!(args(AgentKind::Codex, true, None).contains("developer_instructions="));
     }
 }
