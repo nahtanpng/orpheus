@@ -4962,7 +4962,7 @@ dependencies = [
 
 [[package]]
 name = "orpheus-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -4984,7 +4984,7 @@ dependencies = [
 
 [[package]]
 name = "orpheus-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4996,7 +4996,7 @@ dependencies = [
 
 [[package]]
 name = "orpheus-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5018,7 +5018,7 @@ dependencies = [
 
 [[package]]
 name = "orpheus-gpui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
