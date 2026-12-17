@@ -97,7 +97,9 @@ impl AgentView {
         let client = st.client.clone();
         let data_dir = st.data_dir.clone();
         let agent = st.agents.get(&agent_id).cloned();
-        let is_claude = agent.as_ref().is_some_and(|a| a.kind == AgentKind::Claude);
+        let is_claude = agent.as_ref().is_some_and(|a| {
+            matches!(a.kind, AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity)
+        });
         let agent_keys = agent.as_ref().is_some_and(|a| a.kind != AgentKind::Shell);
         let panel_tab = initial_tab.unwrap_or(PanelTab::Info);
         let panel_open = initial_tab.is_some() || st.prefs.panel_open;
@@ -501,7 +503,10 @@ impl Render for AgentView {
         self.ensure_tab_loaded(cx);
 
         let col = column_of(agent.state);
-        let is_claude = agent.kind == AgentKind::Claude;
+        let is_claude = matches!(
+            agent.kind,
+            AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
+        );
         let mode = if is_claude {
             self.mode
         } else {

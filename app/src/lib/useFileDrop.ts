@@ -1,5 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { type ClipboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 import { useApp } from "../store/app";
 import { insertPaths } from "../store/board";
 import { api } from "./ipc";
@@ -40,7 +41,7 @@ export function takePastedImages(e: ClipboardEvent, insert: (paths: string[]) =>
   e.preventDefault();
   Promise.all(images.map(async (f) => api.saveAttachment(new Uint8Array(await f.arrayBuffer()), f.type.slice("image/".length))))
     .then(insert)
-    .catch((err) => useApp.getState().fail(err, "The image was not attached"));
+    .catch((err) => useApp.getState().fail(err, t().common.imageNotAttached));
   return true;
 }
 

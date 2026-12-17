@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
 import { Dialog } from "../components/ui";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
 import { baseName, columnOf, search } from "../store/board";
@@ -14,6 +15,7 @@ interface Item {
 }
 
 export function Palette() {
+  const t = useT();
   const agents = useApp((s) => s.agents);
   const keys = bindings(useApp((s) => s.settings.shortcuts));
   const [query, setQuery] = useState("");
@@ -22,18 +24,18 @@ export function Palette() {
   const close = () => useApp.setState({ modal: null });
 
   const actions: Item[] = [
-    { label: "New task", hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
-    { label: "Answer the oldest", hint: keys.jump, run: () => (close(), jumpOldest()) },
-    { label: "Go to the board", hint: "", run: () => open({ name: "board" }) },
-    { label: "Open bots", hint: "", run: () => open({ name: "bots" }) },
+    { label: t.sidebar.newTask, hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
+    { label: t.board.answerOldest, hint: keys.jump, run: () => (close(), jumpOldest()) },
+    { label: t.palette.goToBoard, hint: "", run: () => open({ name: "board" }) },
+    { label: t.palette.openBots, hint: "", run: () => open({ name: "bots" }) },
   ]
     .filter((a) => a.label.toLowerCase().includes(query.trim().toLowerCase()))
-    .map((a) => ({ ...a, group: "Actions", dot: "" }));
+    .map((a) => ({ ...a, group: t.palette.actions, dot: "" }));
   const found: Item[] = search(Object.values(agents), query)
     .slice(0, 8)
     .map((a) => ({
-      group: "Agents",
-      label: a.title || "untitled",
+      group: t.palette.agents,
+      label: a.title || t.common.untitled,
       hint: `${a.bot ?? a.kind} · ${baseName(a.project)}`,
       dot: columnOf(a.state),
       run: () => open({ name: "agent", id: a.id }),
@@ -42,14 +44,14 @@ export function Palette() {
   const selected = Math.min(index, items.length - 1);
 
   return (
-    <Dialog label="Search" width={600} top={120} onClose={close}>
+    <Dialog label={t.sidebar.search} width={600} top={120} onClose={close}>
       <div className="row" style={{ padding: "0 16px", height: 56, borderBottom: "1px solid var(--line)", gap: 12, flex: "none" }}>
         <Search size={18} color="var(--faint)" />
         <input
-          aria-label="Search agents or actions"
+          aria-label={t.palette.label}
           autoFocus
           style={{ flex: 1, minWidth: 0, height: 54, background: "transparent", border: 0, outline: "none", fontSize: 16 }}
-          placeholder="Search agent, project or action…"
+          placeholder={t.palette.placeholder}
           value={query}
           onChange={(e) => (setQuery(e.target.value), setIndex(0))}
           onKeyDown={(e) => {
@@ -73,7 +75,7 @@ export function Palette() {
             </button>
           </div>
         ))}
-        {items.length === 0 && <span className="muted" style={{ padding: "16px 14px" }}>Nothing found for "{query}".</span>}
+        {items.length === 0 && <span className="muted" style={{ padding: "16px 14px" }}>{t.palette.nothing(query)}</span>}
       </div>
     </Dialog>
   );

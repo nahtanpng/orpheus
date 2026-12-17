@@ -9,9 +9,11 @@ import { buildOffice, seatOrder } from "../office/layout";
 import { hit, Renderer } from "../office/render";
 import { DEMO_STEP_MS, demoStaff } from "../office/demo";
 import { Sim } from "../office/sim";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
-import { type Activity, ACTIVITY_NAMES, activityOf, mainAgent, talkTarget, type Tool } from "../store/office";
+import { type Activity, activityOf, mainAgent, talkTarget, type Tool } from "../store/office";
 
 const SEATS_KEY = "orpheus.office.seats";
 
@@ -35,13 +37,14 @@ interface Staff {
 function about({ bot, agent, tool, activity }: Staff): string {
   return [
     `${bot.name}${bot.role ? ` · ${bot.role}` : ""}`,
-    ACTIVITY_NAMES[activity],
+    texts().activities[activity],
     agent && activity !== "coffee" ? agent.title : "",
     agent?.state === "working" && tool ? `${tool.name} ${tool.summary}` : "",
   ].filter(Boolean).join("\n");
 }
 
 function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolean }) {
+  const t = useT();
   const open = useApp((s) => s.open);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const names = staff.map((s) => s.bot.name).sort().join("\n");
@@ -184,7 +187,7 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       <ul className="office-list">
         {staff.map((s) => (
           <li key={s.bot.name}>
-            <button onClick={() => visit(s.bot.name)}>{`${s.bot.name}: ${ACTIVITY_NAMES[s.activity]}`}</button>
+            <button onClick={() => visit(s.bot.name)}>{`${s.bot.name}: ${t.activities[s.activity]}`}</button>
           </li>
         ))}
       </ul>
@@ -193,6 +196,7 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
 }
 
 export function Office() {
+  const t = useT();
   const bots = useApp((s) => s.bots);
   const agents = useApp((s) => s.agents);
   const messages = useApp((s) => s.messages);
@@ -225,10 +229,10 @@ export function Office() {
   return (
     <main className="shell">
       <header className="top">
-        <h1>Office</h1>
+        <h1>{t.sidebar.office}</h1>
         {!fake && bots.length > 0 && (
           <span className="meta ell">
-            {bots.length} {bots.length === 1 ? "bot" : "bots"} · {count("working")} working · {count("turn")} waiting for you
+            {t.office.summary(bots.length, count("working"), count("turn"))}
           </span>
         )}
         {import.meta.env.DEV && (
@@ -241,17 +245,17 @@ export function Office() {
         <div style={{ flex: 1, display: "flex" }}>
           <div style={{ margin: "auto", display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center", maxWidth: 420 }}>
             <Filo pose="sleep" scale={6} />
-            <h2 style={{ fontSize: 20, fontWeight: 600 }}>The office is empty</h2>
-            <p className="muted">Create a bot and it gets a desk here.</p>
-            <button className="btn white" onClick={() => open({ name: "bots" })}>Create bot</button>
+            <h2 style={{ fontSize: 20, fontWeight: 600 }}>{t.office.empty}</h2>
+            <p className="muted">{t.office.emptyHint}</p>
+            <button className="btn white" onClick={() => open({ name: "bots" })}>{t.bots.create}</button>
           </div>
         </div>
       ) : (
         <>
           <Floor staff={staff} now={now} demo={fake !== null} />
           <div className="office-legend">
-            {(Object.keys(ACTIVITY_NAMES) as Activity[]).map((a) => (
-              <span key={a}>{ACTIVITY_NAMES[a]} <b>{staff.filter((s) => s.activity === a).length}</b></span>
+            {(Object.keys(t.activities) as Activity[]).map((a) => (
+              <span key={a}>{t.activities[a]} <b>{staff.filter((s) => s.activity === a).length}</b></span>
             ))}
           </div>
         </>

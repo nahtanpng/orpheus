@@ -53,6 +53,16 @@ pub fn list(kind: AgentKind, programs: &Programs, dir: &Path) -> Catalog {
     let (program, name, listed) = match kind {
         AgentKind::Claude => (&programs.claude, "Claude Code", claude(programs, dir)),
         AgentKind::Codex => (&programs.codex, "Codex", codex(programs, dir)),
+        AgentKind::OpenCode => (
+            &programs.opencode,
+            "OpenCode",
+            opencode(programs, dir),
+        ),
+        AgentKind::Antigravity => (
+            &programs.antigravity,
+            "Antigravity CLI",
+            antigravity(programs, dir),
+        ),
         AgentKind::Shell => return catalog(Vec::new(), Vec::new(), Source::Cli),
     };
     listed.unwrap_or_else(|e| {
@@ -95,6 +105,16 @@ fn built_in(kind: AgentKind) -> Catalog {
             ("gpt-6.2-astra", "GPT-6.2-Astra"),
             ("gpt-6.1-terra", "GPT-6.1 Terra"),
             ("gpt-6-luna", "GPT-6-Luna"),
+        ],
+        AgentKind::OpenCode => &[
+            ("opencode/big-pickle", "OpenCode Big Pickle"),
+            ("anthropic/claude-sonnet-4-5", "Claude Sonnet 4.5 (OpenCode)"),
+            ("openai/gpt-5", "GPT-5 (OpenCode)"),
+        ],
+        AgentKind::Antigravity => &[
+            ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+            ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
+            ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
         ],
         AgentKind::Shell => &[],
     };
@@ -146,6 +166,60 @@ fn codex(programs: &Programs, dir: &Path) -> Result<Catalog> {
         dir,
         LIMIT,
     )?)
+}
+
+fn opencode(programs: &Programs, dir: &Path) -> Result<Catalog> {
+    parse_opencode(&capture(&programs.opencode, &["models"], "", dir, LIMIT)?)
+}
+
+const ANTIGRAVITY_EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
+
+fn antigravity(programs: &Programs, dir: &Path) -> Result<Catalog> {
+    parse_antigravity(&capture(&programs.antigravity, &["models"], "", dir, LIMIT)?)
+}
+
+fn parse_opencode(out: &str) -> Result<Catalog> {
+    let models: Vec<Model> = out
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.contains(' '))
+        .map(|line| Model {
+            value: line.to_string(),
+            name: line.rsplit('/').next().unwrap_or(line).to_string(),
+            hint: line.split('/').next().unwrap_or("").to_string(),
+            efforts: None,
+            folded: false,
+        })
+        .collect();
+    if models.is_empty() {
+        bail!("OpenCode listed no models");
+    }
+    Ok(catalog(models, Vec::new(), Source::Cli))
+}
+
+fn parse_antigravity(out: &str) -> Result<Catalog> {
+    let models: Vec<Model> = out
+        .lines()
+        .filter_map(|line| {
+            let (value, name) = line.split_once('\t')?;
+            let value = value.trim();
+            (!value.is_empty()).then(|| Model {
+                value: value.to_string(),
+                name: name.trim().to_string(),
+                hint: "Antigravity CLI".into(),
+                efforts: Some(ANTIGRAVITY_EFFORTS.iter().map(|e| (*e).to_string()).collect()),
+                folded: false,
+            })
+        })
+        .collect();
+    if models.is_empty() {
+        bail!("Antigravity listed no models");
+    }
+    Ok(catalog(
+        models,
+        ANTIGRAVITY_EFFORTS.iter().map(|e| (*e).to_string()).collect(),
+        Source::Cli,
+    ))
 }
 
 fn text(value: &Value) -> String {
@@ -421,5 +495,27 @@ mod tests {
         assert_eq!(failed.source, Source::BuiltIn);
         let values: Vec<_> = failed.models.iter().map(|m| m.value.as_str()).collect();
         assert_eq!(values, ["fable", "opus", "sonnet", "haiku"]);
+    }
+}
+
+#[cfg(test)]
+mod new_provider_tests {
+    use super::*;
+
+    #[test]
+    fn parses_opencode_models() {
+        let listed = parse_opencode("opencode-go/deepseek-v4.1-flash\nanthropic/claude-sonnet-4-5\n").unwrap();
+        assert_eq!(listed.models.len(), 2);
+        assert_eq!(listed.models[0].value, "opencode-go/deepseek-v4.1-flash");
+        assert_eq!(listed.models[0].name, "deepseek-v4.1-flash");
+    }
+
+    #[test]
+    fn parses_antigravity_models_and_efforts() {
+        let listed = parse_antigravity("gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\nFetching available models...\n").unwrap();
+        assert_eq!(listed.models.len(), 1);
+        assert_eq!(listed.models[0].value, "gemini-4-hydrogen-high");
+        assert_eq!(listed.models[0].name, "Gemini 4 Hydrogen (High)");
+        assert_eq!(listed.default_efforts, ["none", "low", "medium", "high", "xhigh", "max"]);
     }
 }

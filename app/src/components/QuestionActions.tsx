@@ -1,5 +1,7 @@
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { type Agent, type Answer, api } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 
 export function useAnswer(agent: Agent) {
@@ -9,13 +11,14 @@ export function useAnswer(agent: Agent) {
     if (!agent.question) return;
     api
       .answer(agent.id, { ...answer, question_id: agent.question.id })
-      .then(() => !answer.release && toast({ text: `Answer sent to ${agent.bot ?? agent.kind}.` }))
-      .catch((e) => fail(e, "The answer was not sent"));
+      .then(() => !answer.release && toast({ text: texts().question.sent(agent.bot ?? agent.kind) }))
+      .catch((e) => fail(e, texts().question.notSent));
   };
 }
 
 /** Question inside the card. Only offers to answer if the whole text fits. */
 export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
+  const t = useT();
   const q = agent.question!;
   const answer = useAnswer(agent);
   const body = useRef<HTMLPreElement>(null);
@@ -51,11 +54,11 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
       <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
         {q.kind === "permission" && fits && (
           <>
-            <button className="btn sm turn" onClick={() => answer({ allow: true })}>Allow</button>
-            <button className="btn sm" onClick={() => answer({ allow: false })}>Deny</button>
+            <button className="btn sm turn" onClick={() => answer({ allow: true })}>{t.question.allow}</button>
+            <button className="btn sm" onClick={() => answer({ allow: false })}>{t.question.deny}</button>
           </>
         )}
-        <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={onOpen}>Open</button>
+        <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={onOpen}>{t.common.open}</button>
       </div>
     </div>
   );
@@ -63,14 +66,15 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
 
 /** Question on the agent screen: whole command and keys 1 to 9. */
 export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) {
+  const t = useT();
   const q = agent.question!;
   const answer = useAnswer(agent);
   const options =
     q.kind === "choice"
       ? q.options.map((label, i) => ({ label, run: () => answer({ choice: i }) }))
       : [
-          ...(q.complete ? [{ label: "Allow", run: () => answer({ allow: true }) }] : []),
-          { label: "Deny", run: () => answer({ allow: false }) },
+          ...(q.complete ? [{ label: t.question.allow, run: () => answer({ allow: true }) }] : []),
+          { label: t.question.deny, run: () => answer({ allow: false }) },
         ];
 
   /** The free text being written; null while the field is closed. */
@@ -101,11 +105,11 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
     <div className="askbox">
       <span className="row" style={{ color: "var(--turn)", fontWeight: 600, fontSize: 13 }}>
         <span className="dot turn" />
-        {agent.bot ?? agent.kind} asks
+        {t.question.asks(agent.bot ?? agent.kind)}
       </span>
       <span style={{ fontSize: 15, lineHeight: 1.5 }}>{q.text}</span>
       {q.detail && <pre className="cmd">{q.detail}</pre>}
-      {!q.complete && <span className="err">Command too large: check it and allow it in the terminal.</span>}
+      {!q.complete && <span className="err">{t.question.tooLarge}</span>}
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         {options.map((o, i) => (
           <button key={i} className={`btn ${i === 0 && q.kind === "permission" && q.complete ? "turn" : ""}`} onClick={o.run}>
@@ -116,13 +120,13 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
         <span style={{ marginLeft: "auto" }} />
         {note === null && (
           <button className="btn ghost" onClick={() => setNote("")}>
-            {permission ? "Deny with a note…" : "Answer with a note…"}
+            {permission ? t.question.denyWithNote : t.question.answerWithNote}
           </button>
         )}
         {/* Codex shows its own dialog only after the request is released. */}
         {agent.kind === "codex" && (
           <button className="btn ghost" onClick={() => answer({ release: true })}>
-            Answer in terminal
+            {t.question.answerInTerminal}
           </button>
         )}
       </div>
@@ -132,14 +136,14 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
             className="field"
             style={{ flex: 1 }}
             autoFocus
-            aria-label={permission ? "Why it is denied" : "Your answer"}
-            placeholder={permission ? "What should it do instead?" : "Your answer"}
+            aria-label={permission ? t.question.whyDenied : t.question.yourAnswer}
+            placeholder={permission ? t.question.instead : t.question.yourAnswer}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setNote(null))}
           />
           <button className="btn" style={{ height: 36 }} disabled={!note.trim()}>
-            {permission ? "Deny and send" : "Answer and send"}
+            {permission ? t.question.denyAndSend : t.question.answerAndSend}
           </button>
         </form>
       )}

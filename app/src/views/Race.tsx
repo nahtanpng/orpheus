@@ -5,11 +5,14 @@ import { DiffView } from "../components/DiffView";
 import { runnerName } from "../components/AgentRow";
 import { CloseButton, Dialog } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { columnOf, compact, elapsed, estimate, runnersOf, STATE_NAMES, totalTokens } from "../store/board";
+import { columnOf, compact, elapsed, estimate, runnersOf, totalTokens } from "../store/board";
 
 /** Compares the runners of a race and keeps one. */
 export function RaceView({ race }: { race: string }) {
+  const t = useT();
   const runners = useApp(useShallow((s) => runnersOf(Object.values(s.agents), race)));
   const { open, fail, toast } = useApp.getState();
   const [selected, setSelected] = useState<string>();
@@ -26,10 +29,10 @@ export function RaceView({ race }: { race: string }) {
     setBusy(true);
     try {
       await api.pickRace(winner.id);
-      toast({ text: `Kept ${runnerName(winner)}. The other runners were discarded.` });
+      toast({ text: texts().race.kept(runnerName(winner)) });
       open({ name: "agent", id: winner.id, tab: "diff" });
     } catch (e) {
-      fail(e, "Could not discard the other runners");
+      fail(e, texts().race.discardFailed);
       setBusy(false);
       setPicking(undefined);
     }
@@ -38,13 +41,13 @@ export function RaceView({ race }: { race: string }) {
   return (
     <main className="shell">
       <header className="top">
-        <button className="btn" aria-label="Back to the board" style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
+        <button className="btn" aria-label={t.agent.backToBoard} style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
           <ArrowLeft size={16} />
         </button>
-        <h1 className="ell" style={{ fontSize: 16 }}>{shown?.title ?? "Race"}</h1>
+        <h1 className="ell" style={{ fontSize: 16 }}>{shown?.title ?? t.newTask.modes.race.name}</h1>
       </header>
       {!shown ? (
-        <p className="meta" style={{ padding: 20 }}>this race is over</p>
+        <p className="meta" style={{ padding: 20 }}>{t.race.over}</p>
       ) : (
         <>
           <div style={{ flex: "none", display: "flex", gap: 10, padding: 12, overflowX: "auto", borderBottom: "1px solid var(--line)" }}>
@@ -53,7 +56,7 @@ export function RaceView({ race }: { race: string }) {
                 <div className="row">
                   <span className={`dot ${columnOf(a.state)}`} />
                   <span className="mono ell" style={{ fontSize: 13, fontWeight: 500 }}>{runnerName(a)}</span>
-                  <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{STATE_NAMES[columnOf(a.state)]} · {elapsed(a.state_since, now)}</span>
+                  <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{t.columns[columnOf(a.state)].title} · {elapsed(a.state_since, now)}</span>
                 </div>
                 <span className="meta">
                   <span style={{ color: "var(--done)" }}>+{a.added}</span> <span style={{ color: "var(--del)" }}>−{a.removed}</span>
@@ -62,9 +65,9 @@ export function RaceView({ race }: { race: string }) {
                 </span>
                 <span className="clamp muted" style={{ fontSize: 13, minHeight: 38 }}>{a.last_message}</span>
                 <div className="row">
-                  <button className="btn sm" aria-pressed={a.id === shown.id} onClick={() => setSelected(a.id)}>View diff</button>
-                  <button className="btn sm ghost" onClick={() => open({ name: "agent", id: a.id })}>Open</button>
-                  <button className="btn sm white" style={{ marginLeft: "auto" }} disabled={runners.length < 2} onClick={() => setPicking(a)}>Pick this one</button>
+                  <button className="btn sm" aria-pressed={a.id === shown.id} onClick={() => setSelected(a.id)}>{t.chat.viewDiff}</button>
+                  <button className="btn sm ghost" onClick={() => open({ name: "agent", id: a.id })}>{t.common.open}</button>
+                  <button className="btn sm white" style={{ marginLeft: "auto" }} disabled={runners.length < 2} onClick={() => setPicking(a)}>{t.race.pickThis}</button>
                 </div>
               </div>
             ))}
@@ -73,19 +76,19 @@ export function RaceView({ race }: { race: string }) {
         </>
       )}
       {picking && (
-        <Dialog label="Pick a runner" width={480} top={160} onClose={() => setPicking(undefined)}>
+        <Dialog label={t.race.pickRunner} width={480} top={160} onClose={() => setPicking(undefined)}>
           <div className="dhead">
             <div style={{ flex: 1 }}>
-              <h2>Keep {runnerName(picking)}?</h2>
+              <h2>{t.race.keepTitle(runnerName(picking))}</h2>
               <span className="muted" style={{ fontSize: 13 }}>
-                The other {runners.length - 1 === 1 ? "runner is" : "runners are"} stopped and archived, and their worktrees removed with any uncommitted changes. This can't be undone. Their branches stay.
+                {t.race.keepHint(runners.length - 1)}
               </span>
             </div>
             <CloseButton onClick={() => setPicking(undefined)} />
           </div>
           <div className="dfoot">
-            <button className="btn ghost" onClick={() => setPicking(undefined)}>Cancel</button>
-            <button className="btn danger solid" disabled={busy} onClick={() => void pick(picking)}>Keep and discard the others</button>
+            <button className="btn ghost" onClick={() => setPicking(undefined)}>{t.common.cancel}</button>
+            <button className="btn danger solid" disabled={busy} onClick={() => void pick(picking)}>{t.race.keepAndDiscard}</button>
           </div>
         </Dialog>
       )}
@@ -95,6 +98,7 @@ export function RaceView({ race }: { race: string }) {
 
 /** How many files the runner changed. */
 function Files({ agent }: { agent: Agent }) {
+  const t = useT();
   const [count, setCount] = useState<number>();
   useEffect(() => {
     let stale = false;
@@ -103,5 +107,5 @@ function Files({ agent }: { agent: Agent }) {
       stale = true;
     };
   }, [agent.id, agent.added, agent.removed]);
-  return count === undefined ? null : ` · ${count} ${count === 1 ? "file" : "files"}`;
+  return count === undefined ? null : ` · ${t.race.files(count)}`;
 }

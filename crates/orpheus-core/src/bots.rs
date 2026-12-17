@@ -54,6 +54,8 @@ pub fn load(root: &Path, name: &str) -> Result<Bot> {
     let file: BotFile = serde_json::from_str(&json)?;
     let agent = match file.agent.as_deref() {
         Some("codex") => AgentKind::Codex,
+        Some("opencode") => AgentKind::OpenCode,
+        Some("antigravity") => AgentKind::Antigravity,
         _ => AgentKind::Claude,
     };
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
@@ -102,7 +104,7 @@ pub fn save(root: &Path, spec: &BotSpec, create: bool) -> Result<()> {
         bail!("invalid name: use unaccented letters, numbers, - and _");
     }
     if spec.agent == AgentKind::Shell {
-        bail!("a bot uses Claude or Codex");
+        bail!("a bot needs an agent");
     }
     let dir = root.join(&spec.name);
     if create && dir.exists() {

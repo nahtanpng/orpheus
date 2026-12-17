@@ -9,7 +9,7 @@ use orpheus_core::bots::{Bot, BotSpec};
 use crate::assets::AVATARS;
 use crate::rpc;
 use crate::state::AppModel;
-use crate::state::board::{ColumnId, column_of, efforts_for_family};
+use crate::state::board::{ColumnId, column_of, efforts_for_kind};
 use crate::state::View;
 use crate::theme;
 use crate::ui::dialog::dialog_scrim;
@@ -93,11 +93,7 @@ impl BotsView {
             self.form_model.update(cx, |tf, cx| {
                 tf.set_text(b.model.clone().unwrap_or_default(), cx);
             });
-            self.form_agent = if b.agent == AgentKind::Codex {
-                AgentKind::Codex
-            } else {
-                AgentKind::Claude
-            };
+            self.form_agent = b.agent;
             self.form_effort = b.effort.clone().unwrap_or_default();
             self.form_avatar = b
                 .avatar
@@ -683,7 +679,7 @@ impl Render for BotsView {
                 let create = mode == BotFormMode::Create;
                 let close_weak = cx.entity().downgrade();
                 let current_bot = current.clone();
-                let efforts = efforts_for_family(self.form_agent == AgentKind::Codex);
+                let efforts = efforts_for_kind(self.form_agent);
 
                 let body: AnyElement = div()
                     .p(px(22.0))
@@ -799,6 +795,24 @@ impl Render for BotsView {
                                     .child("Codex")
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.form_agent = AgentKind::Codex;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                opt_pill("bf-open", self.form_agent == AgentKind::OpenCode)
+                                    .child(agent_icon(AgentKind::OpenCode, 15.0))
+                                    .child("OpenCode")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.form_agent = AgentKind::OpenCode;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                opt_pill("bf-anti", self.form_agent == AgentKind::Antigravity)
+                                    .child(agent_icon(AgentKind::Antigravity, 15.0))
+                                    .child("Antigravity")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.form_agent = AgentKind::Antigravity;
                                         cx.notify();
                                     })),
                             )

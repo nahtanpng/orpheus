@@ -1,6 +1,8 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { type ClipboardEvent, type RefObject, useEffect, useRef } from "react";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { api } from "../lib/ipc";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
@@ -19,6 +21,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
   /** There is no terminal to show: the process ended with a previous daemon. */
   onGone?: () => void;
 }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const fail = useApp((s) => s.fail);
   const covered = useRef(hidden);
@@ -99,7 +102,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
       .then(() => !covered.current && term.focus())
       .catch(() => {
         if (closed) return;
-        term.write("\r\n\x1b[2magent exited\x1b[0m\r\n");
+        term.write(`\r\n\x1b[2m${texts().terminal.exited}\x1b[0m\r\n`);
         gone.current?.();
       });
 
@@ -134,8 +137,8 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
       {over && (
         <div className="dropzone">
           <div style={{ textAlign: "center" }}>
-            <strong style={{ fontWeight: 600 }}>Drop to insert the path into the terminal</strong>
-            <div className="meta">it goes where the agent's cursor is · nothing is sent until you press Enter</div>
+            <strong style={{ fontWeight: 600 }}>{t.terminal.drop}</strong>
+            <div className="meta">{t.terminal.dropHint}</div>
           </div>
         </div>
       )}

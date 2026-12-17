@@ -2,19 +2,33 @@
 
 use orpheus_core::models::{Catalog, Model, Source};
 
-use super::board::efforts_for_family;
+use super::board::efforts_for_kind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Family {
     Claude,
     Codex,
+    OpenCode,
+    Antigravity,
 }
 
 impl Family {
+    pub fn from_kind(kind: orpheus_core::agent::AgentKind) -> Option<Self> {
+        match kind {
+            orpheus_core::agent::AgentKind::Claude => Some(Family::Claude),
+            orpheus_core::agent::AgentKind::Codex => Some(Family::Codex),
+            orpheus_core::agent::AgentKind::OpenCode => Some(Family::OpenCode),
+            orpheus_core::agent::AgentKind::Antigravity => Some(Family::Antigravity),
+            orpheus_core::agent::AgentKind::Shell => None,
+        }
+    }
+
     pub fn as_kind(self) -> orpheus_core::agent::AgentKind {
         match self {
             Family::Claude => orpheus_core::agent::AgentKind::Claude,
             Family::Codex => orpheus_core::agent::AgentKind::Codex,
+            Family::OpenCode => orpheus_core::agent::AgentKind::OpenCode,
+            Family::Antigravity => orpheus_core::agent::AgentKind::Antigravity,
         }
     }
 }
@@ -51,7 +65,7 @@ pub fn efforts_for(catalog: Option<&Catalog>, family: Family, model: &str) -> Ve
     {
         return cat.default_efforts.clone();
     }
-    efforts_for_family(family == Family::Codex)
+    efforts_for_kind(family.as_kind())
         .iter()
         .map(|s| (*s).to_string())
         .collect()

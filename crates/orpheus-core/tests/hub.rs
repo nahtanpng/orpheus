@@ -69,6 +69,7 @@ fn fixture() -> Fixture {
             codex: true_program(),
             shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     })
     .unwrap();
@@ -424,6 +425,7 @@ fn the_daemon_runs_agents_for_its_clients() {
             codex: true_program(),
             shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     };
     let server = std::thread::spawn(move || daemon::serve(config).unwrap());

@@ -10,7 +10,7 @@ use orpheus_core::hub::Scheduled;
 use crate::rpc;
 use crate::state::AppModel;
 use crate::state::board::{
-    Schedule, base_name, describe_schedule, format_timestamp, kind_slug, parse_schedule,
+    Schedule, base_name, describe_schedule, format_timestamp, kind_from_slug, kind_slug, parse_schedule,
     schedule_text,
 };
 use crate::state::View;
@@ -611,7 +611,12 @@ impl Render for AutomationsView {
                                 btn("aed-who", BtnKind::Default, true)
                                     .child(format!("Agent: {}", self.ed_who))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        let mut choices = vec!["claude".to_string(), "codex".to_string()];
+                                        let mut choices = vec![
+                                            "claude".to_string(),
+                                            "codex".to_string(),
+                                            "opencode".to_string(),
+                                            "antigravity".to_string(),
+                                        ];
                                         for b in &bots {
                                             choices.push(format!("bot:{}", b.name));
                                         }
@@ -654,13 +659,11 @@ impl Render for AutomationsView {
                                             name: this.ed_name.read(cx).text().trim().to_string(),
                                             project: this.ed_project.clone(),
                                             prompt: this.ed_prompt.read(cx).text().trim().to_string(),
-                                            kind: (!this.ed_who.starts_with("bot:")).then(|| {
-                                                if this.ed_who == "codex" {
-                                                    AgentKind::Codex
-                                                } else {
-                                                    AgentKind::Claude
-                                                }
-                                            }),
+                                            kind: (!this.ed_who.starts_with("bot:"))
+                                                .then(|| {
+                                                    kind_from_slug(&this.ed_who)
+                                                        .unwrap_or(AgentKind::Claude)
+                                                }),
                                             bot: this.ed_who.strip_prefix("bot:").map(String::from),
                                             model: base.model.clone(),
                                             effort: base.effort.clone(),

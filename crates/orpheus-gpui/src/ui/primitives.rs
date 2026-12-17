@@ -115,6 +115,14 @@ pub fn agent_icon(kind: orpheus_core::agent::AgentKind, size_px: f32) -> AnyElem
             .size(px(size_px))
             .flex_none()
             .into_any_element(),
+        orpheus_core::agent::AgentKind::OpenCode => img("agents/opencode.svg")
+            .size(px(size_px))
+            .flex_none()
+            .into_any_element(),
+        orpheus_core::agent::AgentKind::Antigravity => img("agents/antigravity.svg")
+            .size(px(size_px))
+            .flex_none()
+            .into_any_element(),
         orpheus_core::agent::AgentKind::Shell => div()
             .size(px(size_px))
             .rounded(px(3.0))

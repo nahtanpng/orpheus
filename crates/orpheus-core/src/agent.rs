@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 pub enum AgentKind {
     Claude,
     Codex,
+    #[serde(rename = "opencode")]
+    OpenCode,
+    Antigravity,
     Shell,
 }
 

@@ -300,6 +300,22 @@ impl Hub {
         let url = crate::hooks_server::serve(&hub)?;
         hub.server_url.set(url).expect("server started once");
 
+        let weak_usage = Arc::downgrade(&hub);
+        std::thread::spawn(move || loop {
+            if let Some(hub) = weak_usage.upgrade() {
+                let agents = hub.agents();
+                if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
+                    hub.refresh_antigravity_usage();
+                }
+                if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
+                    hub.refresh_opencode_usage();
+                }
+            } else {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        });
+
         let weak = Arc::downgrade(&hub);
         std::thread::spawn(move || {
             let mut tick = 0u32;
@@ -441,6 +457,8 @@ impl Hub {
         let a = self.agent(id)?;
         let orpheus = match a.kind {
             AgentKind::Codex => launch::codex_hook_settings(&self.cli),
+            AgentKind::OpenCode => launch::opencode_hook_settings(&self.cli),
+            AgentKind::Antigravity => launch::antigravity_hook_settings(&self.cli),
             _ => launch::claude_settings(
                 &self.cli,
                 a.bot.is_some() || a.coordinator || a.parent.is_some(),
@@ -460,13 +478,67 @@ impl Hub {
     /// the transcript.
     pub fn chat(&self, id: &str, after: Option<Cursor>, subagent: Option<&str>) -> Result<Chat> {
         let a = self.agent(id)?;
-        if a.kind != AgentKind::Claude {
-            bail!("only Claude has a chat view");
-        }
         let nothing = Chat {
             reset: after.is_some(),
             ..Chat::default()
         };
+        if a.kind == AgentKind::OpenCode {
+            let Some(session) = a.session_id.clone().filter(|s| !s.is_empty()) else {
+                return Ok(nothing);
+            };
+            let file = format!("opencode:{session}");
+            let (offset, reset) = match &after {
+                Some(c) if c.file == file => (c.offset, false),
+                Some(_) => (0, true),
+                None => (0, false),
+            };
+            let (entries, offset) = chat::read_opencode(&session, offset).unwrap_or_default();
+            return Ok(Chat {
+                cursor: Some(Cursor { file, offset }),
+                reset,
+                entries,
+                subagents: Vec::new(),
+            });
+        }
+        if a.kind == AgentKind::Antigravity {
+            let path = a
+                .transcript_path
+                .as_deref()
+                .map(PathBuf::from)
+                .or_else(|| {
+                    a.session_id.as_ref().map(|sid| {
+                        crate::platform::home_dir()
+                            .unwrap_or_default()
+                            .join(".gemini/antigravity-cli/brain")
+                            .join(sid)
+                            .join(".system_generated/logs/transcript.jsonl")
+                    })
+                });
+            let Some(path) = path else {
+                return Ok(nothing);
+            };
+            let length = match std::fs::metadata(&path) {
+                Ok(meta) => meta.len(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(nothing),
+                Err(e) => return Err(e).context("opening the transcript"),
+            };
+            let file = path.to_string_lossy().into_owned();
+            let (offset, reset) = match after {
+                Some(c) if c.file == file && c.offset <= length => (c.offset, false),
+                Some(_) => (0, true),
+                None => (0, false),
+            };
+            let (entries, offset) = chat::read_antigravity(&path, offset)?;
+            return Ok(Chat {
+                cursor: Some(Cursor { file, offset }),
+                reset,
+                entries,
+                subagents: Vec::new(),
+            });
+        }
+        if a.kind != AgentKind::Claude {
+            bail!("this agent has no chat view");
+        }
         let Some(main) = a.transcript_path.map(PathBuf::from) else {
             return Ok(nothing);
         };
@@ -643,7 +715,9 @@ impl Hub {
             cwd,
             state: match kind {
                 AgentKind::Claude => AgentState::Starting,
-                AgentKind::Codex if has_prompt => AgentState::Working,
+                AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if has_prompt => {
+                    AgentState::Working
+                }
                 _ => AgentState::Idle,
             },
             title,
@@ -860,7 +934,9 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
-            AgentKind::Codex if !prompt.is_empty() => AgentState::Working,
+            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if !prompt.is_empty() => {
+                AgentState::Working
+            }
             _ => AgentState::Idle,
         };
         agent.state_since = now_ms();
@@ -884,26 +960,26 @@ impl Hub {
     ) -> Result<()> {
         let id = agent.id.clone();
         let kind = agent.kind;
-        let (program, args) = launch::command(
-            &self.config.programs,
-            Launch {
-                kind,
-                prompt,
-                system_prompt,
-                brief: agent.saving && self.settings().saving.brief,
-                coordinator: agent.coordinator,
-                worker: agent.parent.as_deref().map(|coordinator| Worker {
-                    coordinator,
-                    own_branch: agent.worktree.is_some(),
-                }),
-                model: agent.model.as_deref(),
-                effort: agent.effort.as_deref(),
-                resume,
-                cli: &self.cli,
-                cwd: Path::new(&agent.cwd),
-                data_dir: &self.config.data_dir,
-            },
-        )?;
+        let launch = Launch {
+            kind,
+            agent_id: &id,
+            prompt,
+            system_prompt,
+            brief: agent.saving && self.settings().saving.brief,
+            coordinator: agent.coordinator,
+            worker: agent.parent.as_deref().map(|coordinator| Worker {
+                coordinator,
+                own_branch: agent.worktree.is_some(),
+            }),
+            model: agent.model.as_deref(),
+            effort: agent.effort.as_deref(),
+            resume,
+            cli: &self.cli,
+            cwd: Path::new(&agent.cwd),
+            data_dir: &self.config.data_dir,
+        };
+        let (program, args) = launch::command(&self.config.programs, launch)?;
+        let provider_env = launch::environment(&launch)?;
         let token = uuid::Uuid::new_v4().to_string();
         let path = agent_path(&self.config.data_dir.join("bin"));
         let (program, args) = match setup {
@@ -916,6 +992,7 @@ impl Hub {
             ("ORPHEUS_AGENT_ID".to_string(), id.clone()),
             ("PATH".to_string(), path),
         ];
+        env.extend(provider_env);
         if let Some(command) = setup {
             env.push(("ORPHEUS_SETUP".into(), command.to_string()));
             env.push((
@@ -973,7 +1050,11 @@ impl Hub {
         // Codex runs its first hook with the first prompt, so only then is the
         // silence meaningful.
         if setup.is_none()
-            && (kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()))
+            && (kind == AgentKind::Claude
+                || (matches!(
+                    kind,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                ) && !prompt.is_empty()))
         {
             self.expect_hooks(id);
         }
@@ -1041,7 +1122,9 @@ impl Hub {
                 a.setup = None;
                 a.state = match a.kind {
                     AgentKind::Claude => AgentState::Starting,
-                    AgentKind::Codex if prompted => AgentState::Working,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if prompted => {
+                        AgentState::Working
+                    }
                     _ => AgentState::Idle,
                 };
                 a.last_message.clear();
@@ -1053,7 +1136,11 @@ impl Hub {
             }
         });
         if code == Some(0)
-            && (agent.kind == AgentKind::Claude || (agent.kind == AgentKind::Codex && prompted))
+            && (agent.kind == AgentKind::Claude
+                || (matches!(
+                    agent.kind,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                ) && prompted))
         {
             self.expect_hooks(id.to_string());
         }
@@ -1412,6 +1499,18 @@ impl Hub {
     fn read_spend(self: &Arc<Self>, id: &str) -> Result<()> {
         let _one = self.scanning.lock().unwrap();
         let agent = self.agent(id)?;
+        if agent.kind == AgentKind::OpenCode {
+            let Some(session) = agent.session_id.clone().filter(|s| !s.is_empty()) else {
+                return Ok(());
+            };
+            let used = spend::opencode_spend(&session);
+            let total = spend::sum(&used, None, &self.settings().prices);
+            self.update(id, |a| {
+                a.spend = used;
+                a.total = total;
+            });
+            return Ok(());
+        }
         let Some(transcript) = &agent.transcript_path else {
             return Ok(());
         };
@@ -1492,6 +1591,46 @@ impl Hub {
 
     pub fn usage(&self) -> Vec<Usage> {
         self.limits.lock().unwrap().all()
+    }
+
+    fn refresh_opencode_usage(&self) {
+        let program = &self.config.programs.opencode;
+        let (target, leading) = crate::platform::launch_target(program);
+        let Ok(output) = std::process::Command::new(target)
+            .args(leading)
+            .args(["api", "--standalone", "GET", "/api/experimental/usage/limits"])
+            .current_dir(&self.config.data_dir)
+            .output()
+        else {
+            return;
+        };
+        if !output.status.success() {
+            return;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(usage) = usage::opencode(&text, now_ms()) {
+            self.keep_limits(|limits| limits.read(usage));
+        }
+    }
+
+    fn refresh_antigravity_usage(&self) {
+        let program = &self.config.programs.antigravity;
+        let (target, leading) = crate::platform::launch_target(program);
+        let Ok(output) = std::process::Command::new(target)
+            .args(leading)
+            .args(["usage", "--json"])
+            .current_dir(&self.config.data_dir)
+            .output()
+        else {
+            return;
+        };
+        if !output.status.success() {
+            return;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(usage) = usage::antigravity(&text, now_ms()) {
+            self.keep_limits(|limits| limits.read(usage));
+        }
     }
 
     /// The `rate_limits` an agent's status line was given.
@@ -1671,7 +1810,12 @@ impl Hub {
             bail!("write the instruction");
         }
         let agent = self.agent(id)?;
-        if agent.state == AgentState::Exited && agent.kind == AgentKind::Claude {
+        if agent.state == AgentState::Exited
+            && matches!(
+                agent.kind,
+                AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
+            )
+        {
             self.resume_with(id, &text)?;
             return Ok(());
         }

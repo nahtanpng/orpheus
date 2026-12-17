@@ -183,7 +183,7 @@ impl Render for SpendView {
                                         .font_family(mono.clone())
                                         .text_size(px(12.0))
                                         .text_color(theme::faint())
-                                        .child("Nothing reported yet. The numbers arrive with an agent's answers, on a Claude or ChatGPT plan."),
+                                        .child("Nothing reported yet. The numbers arrive when a provider reports a Claude, Codex, or Antigravity plan."),
                                 )
                             })
                             .children(usage.iter().map(|u| {

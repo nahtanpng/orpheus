@@ -45,6 +45,7 @@ fn reports_the_plan_limits_and_still_draws_the_users_line() {
             codex: true_program(),
             shell: shell(),
             gh: true_program(),
+            ..Programs::default()
         },
     })
     .unwrap();

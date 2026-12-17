@@ -12,7 +12,7 @@ use orpheus_core::hub::{Branches, CreateAgent, ProjectSetup, RaceRequest, Runner
 
 use crate::rpc;
 use crate::state::board::{
-    KINDS, base_name, insert_paths, kind_label, kind_slug, slugify,
+    KINDS, base_name, insert_paths, kind_from_slug, kind_label, kind_slug, slugify,
 };
 use crate::state::models::{Family, efforts_for, model_name, model_rows};
 use crate::state::task::{base_rows, proposed_branch};
@@ -194,23 +194,11 @@ impl NewTaskModal {
         if let Some(bot_name) = self.who.strip_prefix("bot:")
             && let Some(bot) = st.bots.iter().find(|b| b.name == bot_name)
         {
-            let fam = if bot.agent == AgentKind::Codex {
-                Family::Codex
-            } else {
-                Family::Claude
-            };
+            let fam = Family::from_kind(bot.agent).unwrap_or(Family::Claude);
             return (bot.agent, fam, bot.name.clone());
         }
-        let kind = match self.who.as_str() {
-            "codex" => AgentKind::Codex,
-            "shell" => AgentKind::Shell,
-            _ => AgentKind::Claude,
-        };
-        let fam = if kind == AgentKind::Codex {
-            Family::Codex
-        } else {
-            Family::Claude
-        };
+        let kind = kind_from_slug(&self.who).unwrap_or(AgentKind::Claude);
+        let fam = Family::from_kind(kind).unwrap_or(Family::Claude);
         (kind, fam, kind_label(kind).to_string())
     }
 
@@ -365,11 +353,8 @@ impl NewTaskModal {
             .iter()
             .take(max_runners)
             .map(|r| Runner {
-                kind: (!r.who.starts_with("bot:")).then_some(match r.who.as_str() {
-                    "codex" => AgentKind::Codex,
-                    "shell" => AgentKind::Shell,
-                    _ => AgentKind::Claude,
-                }),
+                kind: (!r.who.starts_with("bot:"))
+                    .then(|| kind_from_slug(&r.who).unwrap_or(AgentKind::Claude)),
                 bot: r.who.strip_prefix("bot:").map(String::from),
                 model: (!r.model.is_empty()).then(|| r.model.clone()),
                 effort: (!r.effort.is_empty()).then(|| r.effort.clone()),
@@ -748,11 +733,9 @@ impl Render for NewTaskModal {
                                                         r.model.clone()
                                                     })
                                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                                        let fam = if this.runners[ri].who == "codex" {
-                                                            Family::Codex
-                                                        } else {
-                                                            Family::Claude
-                                                        };
+                                                        let fam = kind_from_slug(&this.runners[ri].who)
+                                                            .and_then(Family::from_kind)
+                                                            .unwrap_or(Family::Claude);
                                                         this.model.update(cx, |m, cx| {
                                                             m.load_models(fam, false, cx);
                                                         });
@@ -1101,13 +1084,9 @@ impl NewTaskModal {
                 .into_any_element(),
             SubPopover::Model(runner_idx) => {
                 let target_fam = match runner_idx {
-                    Some(ri) => {
-                        if self.runners[ri].who == "codex" {
-                            Family::Codex
-                        } else {
-                            Family::Claude
-                        }
-                    }
+                    Some(ri) => kind_from_slug(&self.runners[ri].who)
+                        .and_then(Family::from_kind)
+                        .unwrap_or(Family::Claude),
                     None => family,
                 };
                 let cat = catalogs.get(&target_fam);

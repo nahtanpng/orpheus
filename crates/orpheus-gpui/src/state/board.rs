@@ -237,9 +237,11 @@ pub fn can_resume(a: &Agent) -> bool {
     a.state == AgentState::Exited && (a.kind == AgentKind::Shell || a.session_id.is_some())
 }
 
-pub const KINDS: [(AgentKind, &str); 3] = [
+pub const KINDS: [(AgentKind, &str); 5] = [
     (AgentKind::Claude, "Claude Code"),
     (AgentKind::Codex, "Codex"),
+    (AgentKind::OpenCode, "OpenCode"),
+    (AgentKind::Antigravity, "Antigravity CLI"),
     (AgentKind::Shell, "Terminal"),
 ];
 
@@ -247,6 +249,8 @@ pub fn kind_label(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Claude => "Claude Code",
         AgentKind::Codex => "Codex",
+        AgentKind::OpenCode => "OpenCode",
+        AgentKind::Antigravity => "Antigravity CLI",
         AgentKind::Shell => "Terminal",
     }
 }
@@ -255,15 +259,30 @@ pub fn kind_slug(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Claude => "claude",
         AgentKind::Codex => "codex",
+        AgentKind::OpenCode => "opencode",
+        AgentKind::Antigravity => "antigravity",
         AgentKind::Shell => "shell",
     }
 }
 
-pub fn efforts_for_family(is_codex: bool) -> &'static [&'static str] {
-    if is_codex {
-        &["low", "medium", "high", "xhigh"]
-    } else {
-        &["low", "medium", "high", "xhigh", "max"]
+pub fn kind_from_slug(slug: &str) -> Option<AgentKind> {
+    match slug {
+        "claude" => Some(AgentKind::Claude),
+        "codex" => Some(AgentKind::Codex),
+        "opencode" => Some(AgentKind::OpenCode),
+        "antigravity" => Some(AgentKind::Antigravity),
+        "shell" => Some(AgentKind::Shell),
+        _ => None,
+    }
+}
+
+pub fn efforts_for_kind(kind: AgentKind) -> &'static [&'static str] {
+    match kind {
+        AgentKind::Claude => &["low", "medium", "high", "xhigh", "max"],
+        AgentKind::Codex => &["low", "medium", "high", "xhigh"],
+        AgentKind::OpenCode => &[],
+        AgentKind::Antigravity => &["none", "low", "medium", "high", "xhigh", "max"],
+        AgentKind::Shell => &[],
     }
 }
 
@@ -378,6 +397,8 @@ pub fn provider_label(kind: AgentKind) -> &'static str {
     match kind {
         AgentKind::Claude => "Claude",
         AgentKind::Codex => "Codex",
+        AgentKind::OpenCode => "OpenCode",
+        AgentKind::Antigravity => "Antigravity",
         AgentKind::Shell => "Terminal",
     }
 }

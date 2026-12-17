@@ -60,6 +60,7 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
             codex: true_program(),
             shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     })
     .unwrap();

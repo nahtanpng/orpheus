@@ -1,21 +1,10 @@
 // Board rules without React, so they can be tested.
+import { locale, t } from "../i18n";
 import type { Agent, AgentKind, AgentState, HubEvent, LimitWindow, Message, Sum, Tokens, Usage } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
-export const COLUMNS: { id: ColumnId; title: string; empty: string }[] = [
-  { id: "turn", title: "Your turn", empty: "Nobody is waiting for you." },
-  { id: "working", title: "Working", empty: "No agent running." },
-  { id: "done", title: "Done", empty: "Nothing to review." },
-  { id: "idle", title: "Idle", empty: "Nobody idle." },
-];
-
-export const STATE_NAMES: Record<ColumnId, string> = {
-  turn: "Your turn",
-  working: "Working",
-  done: "Done",
-  idle: "Idle",
-};
+export const COLUMNS: ColumnId[] = ["turn", "working", "done", "idle"];
 
 export function columnOf(state: AgentState): ColumnId {
   switch (state) {
@@ -124,7 +113,7 @@ export function search(agents: Agent[], query: string): Agent[] {
 
 export function elapsed(since: number, now: number): string {
   const m = Math.floor(Math.max(0, now - since) / 60_000);
-  if (m < 1) return "now";
+  if (m < 1) return t().time.now;
   if (m < 60) return `${m}min`;
   if (m < 1440) return `${Math.floor(m / 60)}h`;
   return `${Math.floor(m / 1440)}d`;
@@ -133,18 +122,18 @@ export function elapsed(since: number, now: number): string {
 export const money = (usd: number) => (usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`);
 
 /** The estimate of a sum, saying when a model without a price was left out. */
-export const estimate = (s: Sum) => (!s.unpriced ? money(s.usd) : s.usd > 0 ? `${money(s.usd)} + unpriced` : "no price");
+export const estimate = (s: Sum) => (!s.unpriced ? money(s.usd) : s.usd > 0 ? `${money(s.usd)} + ${t().spending.unpriced}` : t().spending.noPrice);
 
 export const totalTokens = (t: Tokens) => t.input + t.output + t.cache_read + t.cache_write + t.cache_write_1h;
 
-export const compact = (n: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+export const compact = (n: number) => new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
-export const breakdown = (t: Tokens) =>
+export const breakdown = (tokens: Tokens) =>
   [
-    `input ${compact(t.input)}`,
-    `output ${compact(t.output)}`,
-    `cache read ${compact(t.cache_read)}`,
-    `cache write ${compact(t.cache_write + t.cache_write_1h)}`,
+    `${t().spending.input} ${compact(tokens.input)}`,
+    `${t().spending.output} ${compact(tokens.output)}`,
+    `${t().spending.cacheRead} ${compact(tokens.cache_read)}`,
+    `${t().spending.cacheWrite} ${compact(tokens.cache_write + tokens.cache_write_1h)}`,
   ].join(" · ");
 
 /** Share of a plan limit from which it is pointed out. */
@@ -181,7 +170,7 @@ export function limitWarnings(usage: Usage[], now: number) {
 export function clock(at: number, now: number): string {
   const date = new Date(at);
   const today = date.toDateString() === new Date(now).toDateString();
-  return date.toLocaleString("en-US", { weekday: today ? undefined : "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return date.toLocaleString(locale(), { weekday: today ? undefined : "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /**
@@ -196,7 +185,7 @@ export function limitNote(agent: Agent, usage: Usage[], now: number): string | n
   const name = PROVIDERS[agent.kind];
   // Every window that is full has to reset.
   const at = reached.every((w) => w.resets_at !== null) ? Math.max(...reached.map((w) => w.resets_at!)) : null;
-  return `${name} limit reached${at === null ? "" : ` · resets ${clock(at, now)}`}`;
+  return `${t().limits.reached(name)}${at === null ? "" : ` · ${t().limits.resets(clock(at, now))}`}`;
 }
 
 export type Period = "today" | "7d" | "30d" | "all";
@@ -350,9 +339,10 @@ export function scheduleText({ every, time, day, cron }: Schedule): string {
 
 export function describeSchedule(text: string): string {
   const { every, time, day, cron } = parseSchedule(text);
-  if (every === "hourly") return "every hour";
-  if (every === "daily") return `every day at ${time}`;
-  if (every === "weekdays") return `weekdays at ${time}`;
-  if (every === "weekly") return `every ${day} at ${time}`;
+  const say = t().schedule;
+  if (every === "hourly") return say.hourly;
+  if (every === "daily") return say.daily(time);
+  if (every === "weekdays") return say.weekdays(time);
+  if (every === "weekly") return say.weekly(say.days[day] ?? day, time);
   return `cron ${cron}`;
 }

@@ -64,7 +64,7 @@ fn suggest(programs: &Programs, kind: AgentKind, prompt: &str, dir: &Path) -> Op
                 "-",
             ],
         ),
-        AgentKind::Shell => return None,
+        AgentKind::OpenCode | AgentKind::Antigravity | AgentKind::Shell => return None,
     };
     let out = models::capture(program, args, &input, dir, LIMIT).ok()?;
     valid(&out)

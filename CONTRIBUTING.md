@@ -68,6 +68,7 @@ The interface has a dark theme only, and amber means only "your turn". Read [des
 - Title it in the [Conventional Commits](https://www.conventionalcommits.org) style, `type: summary`, for example `feat: …` or `fix: …`.
 - Run the tests and Clippy above before you open the pull request. CI runs them again on Linux and macOS.
 - If the change is visible to users, update `README.md` and `docs/guide.md`, and their Portuguese versions.
+- New interface text goes in `app/src/i18n/en.ts` and `app/src/i18n/pt.ts` (the build fails if one is missing a key); text for the tray and notifications goes in `app/src-tauri/src/i18n.rs`.
 
 ## Releasing
 

@@ -35,6 +35,19 @@ impl Default for Notifications {
     }
 }
 
+/// The language of the interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    /// Follows the system's language.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+}
+
 /// Cheaper choices and tighter limits, to spend fewer tokens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -43,6 +56,8 @@ pub struct Saving {
     pub enabled: bool,
     pub claude: AgentDefaults,
     pub codex: AgentDefaults,
+    pub opencode: AgentDefaults,
+    pub antigravity: AgentDefaults,
     pub max_thread_messages: usize,
     pub max_live_agents: usize,
     /// Asks for short answers in the system prompt.
@@ -59,6 +74,8 @@ impl Default for Saving {
             enabled: false,
             claude: low(Some("haiku")),
             codex: low(None),
+            opencode: AgentDefaults::default(),
+            antigravity: low(None),
             max_thread_messages: 10,
             max_live_agents: 4,
             brief: true,
@@ -71,6 +88,8 @@ impl Saving {
         match kind {
             AgentKind::Claude => self.claude.clone(),
             AgentKind::Codex => self.codex.clone(),
+            AgentKind::OpenCode => self.opencode.clone(),
+            AgentKind::Antigravity => self.antigravity.clone(),
             AgentKind::Shell => AgentDefaults::default(),
         }
     }
@@ -79,9 +98,12 @@ impl Saving {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub language: Language,
     pub default_agent: AgentKind,
     pub claude: AgentDefaults,
     pub codex: AgentDefaults,
+    pub opencode: AgentDefaults,
+    pub antigravity: AgentDefaults,
     pub notifications: Notifications,
     /// Action to key combination; a missing action keeps the interface default.
     pub shortcuts: BTreeMap<String, String>,
@@ -98,9 +120,12 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: Language::default(),
             default_agent: AgentKind::Claude,
             claude: AgentDefaults::default(),
             codex: AgentDefaults::default(),
+            opencode: AgentDefaults::default(),
+            antigravity: AgentDefaults::default(),
             notifications: Notifications::default(),
             shortcuts: BTreeMap::new(),
             worktrees_dir: None,
@@ -179,6 +204,8 @@ impl Settings {
         match kind {
             AgentKind::Claude => self.claude.clone(),
             AgentKind::Codex => self.codex.clone(),
+            AgentKind::OpenCode => self.opencode.clone(),
+            AgentKind::Antigravity => self.antigravity.clone(),
             AgentKind::Shell => AgentDefaults::default(),
         }
     }
@@ -199,8 +226,12 @@ impl Settings {
         for agent in [
             &mut self.claude,
             &mut self.codex,
+            &mut self.opencode,
+            &mut self.antigravity,
             &mut self.saving.claude,
             &mut self.saving.codex,
+            &mut self.saving.opencode,
+            &mut self.saving.antigravity,
         ] {
             agent.model = text(&agent.model);
             agent.effort = text(&agent.effort);
@@ -244,6 +275,20 @@ mod tests {
         let settings = Settings::load(dir.path());
         assert_eq!(settings.default_agent, AgentKind::Codex);
         assert_eq!(settings.editor, Editor::default());
+    }
+
+    #[test]
+    fn the_language_follows_the_system_until_one_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), r#"{"default_agent":"codex"}"#).unwrap();
+        let mut settings = Settings::load(dir.path());
+        assert_eq!(settings.language, Language::Auto);
+
+        settings.language = Language::PtBr;
+        settings.save(dir.path()).unwrap();
+        let json = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+        assert!(json.contains(r#""language": "pt-BR""#));
+        assert_eq!(Settings::load(dir.path()).language, Language::PtBr);
     }
 
     #[test]

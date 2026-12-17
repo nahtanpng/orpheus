@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { locale, t as texts } from "./i18n";
+import { useT } from "./i18n/useT";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
@@ -19,6 +21,10 @@ import { Welcome } from "./views/Welcome";
 
 export default function App() {
   const view = useApp((s) => s.view);
+  const t = useT();
+  useEffect(() => {
+    document.documentElement.lang = locale();
+  }, [t]);
   const modal = useApp((s) => s.modal);
   const fresh = useApp((s) => s.loaded && s.projects.length === 0 && Object.keys(s.agents).length === 0);
 
@@ -30,12 +36,12 @@ export default function App() {
       api.onReset(() => void refresh().catch(fail)),
       api.onTrayOpen((id) => open({ name: "agent", id })),
     ]);
-    void listening.then(refresh).catch((e) => fail(e, "Orpheus did not load"));
+    void listening.then(refresh).catch((e) => fail(e, texts().app.loadFailed));
     void api.daemonOutdated().then((outdated) => {
       if (outdated) {
         useApp.getState().toast({
-          text: "Orpheus was updated, but agents are still running on the previous version.",
-          detail: "Use “Quit and stop agents” in the tray when they finish, then open Orpheus again.",
+          text: texts().app.outdated,
+          detail: texts().app.outdatedDetail,
           error: true,
         });
       }
@@ -43,8 +49,8 @@ export default function App() {
     void api.gitBashMissing().then((missing) => {
       if (missing) {
         useApp.getState().toast({
-          text: "Git for Windows was not found.",
-          detail: "Project commands and shell agents need its Git Bash. Install it from https://gitforwindows.org/ and open Orpheus again.",
+          text: texts().app.noGitBash,
+          detail: texts().app.noGitBashDetail,
           error: true,
         });
       }

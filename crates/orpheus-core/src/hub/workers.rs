@@ -22,7 +22,7 @@ If you are waiting for something, say what and end your turn.";
 pub enum WorkerRequest {
     Start {
         spec: String,
-        /// `claude`, `codex` or `bot:<name>`; the coordinator's kind when empty.
+        /// `claude`, `codex`, `opencode`, `antigravity` or `bot:<name>`; the coordinator's kind when empty.
         #[serde(default)]
         agent: Option<String>,
         #[serde(default)]
@@ -174,9 +174,11 @@ impl Hub {
             "" => req.kind = Some(lead.kind),
             "claude" => req.kind = Some(AgentKind::Claude),
             "codex" => req.kind = Some(AgentKind::Codex),
+            "opencode" => req.kind = Some(AgentKind::OpenCode),
+            "antigravity" => req.kind = Some(AgentKind::Antigravity),
             other => match other.strip_prefix("bot:") {
                 Some(name) => req.bot = Some(name.to_string()),
-                None => bail!("--agent takes claude, codex or bot:<name>"),
+                None => bail!("--agent takes claude, codex, opencode, antigravity or bot:<name>"),
             },
         }
         if req.kind == Some(AgentKind::Shell) {

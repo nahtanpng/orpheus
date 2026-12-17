@@ -1,5 +1,6 @@
 import { Clock, GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
 import { AgentRow } from "./AgentRow";
@@ -8,15 +9,16 @@ import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
 
 export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: number; workers?: Agent[] }) {
+  const t = useT();
   const open = useApp((s) => s.open);
   const column = columnOf(agent.state);
   const show = () => open({ name: "agent", id: agent.id });
   const time = elapsed(agent.state_since, now);
   const message =
     agent.state === "exited"
-      ? `Exited (code ${agent.exit_code ?? "?"}).`
+      ? `${t.common.exited(agent.exit_code ?? "?")}.`
       : agent.waiting_on
-        ? `Waiting for ${agent.waiting_on}.`
+        ? t.card.waitingFor(agent.waiting_on)
         : agent.last_message;
 
   const asking = column === "turn" || workers.some((w) => columnOf(w.state) === "turn");
@@ -33,10 +35,10 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
           <span className="meta ell" style={{ display: "block" }}>{baseName(agent.project)}</span>
         </span>
         <span className={`meta ${column === "turn" ? "tm-turn" : ""}`} style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
-          {column === "turn" && time !== "now" ? `${time} ago` : time}
+          {column === "turn" ? t.time.ago(time) : time}
         </span>
       </div>
-      <button className="stretch clamp" onClick={show}>{agent.title || "untitled"}</button>
+      <button className="stretch clamp" onClick={show}>{agent.title || t.common.untitled}</button>
       {agent.question ? (
         <CardQuestion agent={agent} onOpen={show} />
       ) : (
@@ -46,32 +48,32 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
       {column === "done" && agent.worktree && (
         <div className="lift row">
           <button className="btn sm" onClick={() => open({ name: "agent", id: agent.id, tab: "diff" })}>
-            Review diff
+            {t.card.reviewDiff}
           </button>
         </div>
       )}
       {canResume(agent) && (
         <div className="lift row">
           <button className="btn sm" onClick={() => void useApp.getState().resume(agent.id)}>
-            Resume
+            {t.common.resume}
           </button>
         </div>
       )}
       {workers.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <span className="meta">{workers.length} {workers.length === 1 ? "worker" : "workers"} · {reported} reported</span>
-          {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || "untitled"} now={now} />)}
+          <span className="meta">{t.card.workers(workers.length, reported)}</span>
+          {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || t.common.untitled} now={now} />)}
         </div>
       )}
       <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
         <GitBranch size={12} aria-hidden />
-        <span className="ell">{agent.branch ?? "no git"}</span>
+        <span className="ell">{agent.branch ?? t.card.noGit}</span>
         {agent.issue && <span style={{ whiteSpace: "nowrap" }}>#{agent.issue.number}</span>}
         <span style={{ marginLeft: "auto" }} />
-        {agent.automation && <Clock size={12} role="img" aria-label={`Started by ${agent.automation}`} />}
-        {agent.saving && <Leaf size={12} role="img" aria-label="Saving tokens" />}
+        {agent.automation && <Clock size={12} role="img" aria-label={t.card.startedBy(agent.automation)} />}
+        {agent.saving && <Leaf size={12} role="img" aria-label={t.card.saving} />}
         {totalTokens(agent.total.tokens) > 0 && (
-          <span style={{ whiteSpace: "nowrap" }} title="Estimated spend">{estimate(agent.total)}</span>
+          <span style={{ whiteSpace: "nowrap" }} title={t.card.estimated}>{estimate(agent.total)}</span>
         )}
         {(agent.added > 0 || agent.removed > 0) && (
           <span style={{ whiteSpace: "nowrap" }}>

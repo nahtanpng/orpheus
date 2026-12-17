@@ -12,10 +12,12 @@ import { Avatar } from "../components/Sprite";
 import { Terminal } from "../components/Terminal";
 import { CloseButton, Dialog } from "../components/ui";
 import { type Agent, api } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { loadMode, type Mode, saveMode } from "../store/chat";
-import { baseName, canResume, columnOf, elapsed, STATE_NAMES } from "../store/board";
+import { baseName, canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
@@ -28,6 +30,7 @@ const CHIP = {
 };
 
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
+  const t = useT();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
@@ -152,7 +155,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
     setFloated(true);
   }, [initialTab]);
 
-  if (!agent) return <main className="shell"><p className="meta" style={{ padding: 20 }}>agent archived</p></main>;
+  if (!agent) return <main className="shell"><p className="meta" style={{ padding: 20 }}>{t.agent.archived}</p></main>;
   const column = columnOf(agent.state);
   const exited = agent.state === "exited";
   const shell = agent.kind === "shell";
@@ -176,46 +179,46 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
   return (
     <main className="shell">
       <header className="top">
-        <button className="btn" aria-label="Back to the board" style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
+        <button className="btn" aria-label={t.agent.backToBoard} style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
           <ArrowLeft size={16} />
         </button>
         <Avatar bot={agent.bot} />
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || "untitled"}</h1>
-          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && " · saving tokens"}</span>
+          <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
+          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
         </div>
         <span style={{ marginLeft: "auto" }} />
-        <div className="switch" role="group" aria-label="View">
+        <div className="switch" role="group" aria-label={t.agent.view}>
           {claude && (
-            <button aria-pressed={chat && !editing} aria-label="Chat" onClick={() => choose("chat")}>
+            <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
               <MessageSquare size={13} />
-              {!narrow && "Chat"}
+              {!narrow && t.agent.chat}
             </button>
           )}
-          <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded} title={stranded ? "Nothing is left of the terminal" : undefined} onClick={toTerminal}>
+          <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
             <SquareTerminal size={13} />
             {!narrow && "Terminal"}
           </button>
-          <button aria-pressed={editing} aria-label="Editor" onClick={() => showEditor(true)}>
+          <button aria-pressed={editing} aria-label={t.agent.editor} onClick={() => showEditor(true)}>
             <Code size={13} />
-            {!narrow && "Editor"}
+            {!narrow && t.agent.editor}
           </button>
         </div>
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? `Exited (code ${agent.exit_code ?? "?"})` : narrow && claude ? time : `${STATE_NAMES[column]} · ${column === "turn" && time !== "now" ? `${time} ago` : time}`}
+          {exited ? t.common.exited(agent.exit_code ?? "?") : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
-          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>Compare {rivals + 1} runners</button>
+          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
         )}
         {/* A narrow chat has its own Stop, by the composer. */}
         {column === "working" && !shell && !(narrow && chat) && (
-          <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />Pause</button>
+          <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
         )}
-        {!exited && <button className="btn sm ghost" onClick={() => void api.kill(id)}>Stop</button>}
+        {!exited && <button className="btn sm ghost" onClick={() => void api.kill(id)}>{t.agent.stop}</button>}
         <OpenInEditor agent={id} narrow={narrow} />
-        <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label="Sidebar" aria-pressed={shown} title={`${shown ? "Hide" : "Show"} the sidebar (${combo})`} onClick={() => show(!shown)}>
+        <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
           {!shown && <Changes agent={agent} />}
           {!shown && !narrow && <span className="kbd">{combo}</span>}
@@ -294,6 +297,7 @@ function lastLines(term: XTerm, count: number): string {
 
 /** Footer of an exited agent: archive, with or without the worktree. */
 function Ended({ agent }: { agent: Agent }) {
+  const t = useT();
   const { open, fail, toast } = useApp.getState();
   const [dirty, setDirty] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -309,49 +313,49 @@ function Ended({ agent }: { agent: Agent }) {
         void api.editorStop(agent.id).catch(() => {});
         open({ name: "board" });
         toast({
-          text: removeWorktree ? "Agent archived and worktree removed." : "Agent archived.",
+          text: removeWorktree ? texts().agent.archivedAndRemoved : texts().agent.archivedToast,
           undo: removeWorktree ? undefined : () => void api.unarchive(agent.id).catch((e) => fail(e)),
         });
       })
-      .catch((e) => (String(e).includes("the archive command") ? setRefused(String(e)) : fail(e, "Could not archive")));
+      .catch((e) => (String(e).includes("the archive command") ? setRefused(String(e)) : fail(e, texts().agent.archiveFailed)));
 
   return (
     <div className="composer" style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
       <div style={{ marginRight: "auto", fontSize: 13, flex: "1 1 220px" }}>
-        <span className="muted">The process has ended. The branch and files stay on disk.</span>{" "}
-        {dirty.length > 0 && <span className="err">{dirty.length} uncommitted files.</span>}
+        <span className="muted">{t.agent.ended}</span>{" "}
+        {dirty.length > 0 && <span className="err">{t.agent.uncommitted(dirty.length)}</span>}
       </div>
       {canResume(agent) && (
-        <button className="btn white" onClick={() => void useApp.getState().resume(agent.id)}>Resume</button>
+        <button className="btn white" onClick={() => void useApp.getState().resume(agent.id)}>{t.common.resume}</button>
       )}
-      <button className="btn" onClick={() => archive(false)}>Archive</button>
+      <button className="btn" onClick={() => archive(false)}>{t.agent.archive}</button>
       {agent.worktree && (
         <button className="btn danger" onClick={() => (dirty.length ? setConfirming(true) : archive(true))}>
-          Archive and remove worktree
+          {t.agent.archiveAndRemove}
         </button>
       )}
       {refused && (
-        <Dialog label="Remove worktree" width={480} top={160} onClose={() => setRefused("")}>
+        <Dialog label={t.agent.removeWorktree} width={480} top={160} onClose={() => setRefused("")}>
           <div className="dhead">
             <div style={{ flex: 1 }}>
-              <h2>Remove it anyway?</h2>
-              <span className="muted" style={{ fontSize: 13 }}>Uncommitted changes would be lost. The branch stays.</span>
+              <h2>{t.agent.removeAnywayTitle}</h2>
+              <span className="muted" style={{ fontSize: 13 }}>{t.agent.changesLost}</span>
             </div>
             <CloseButton onClick={() => setRefused("")} />
           </div>
           <div className="dbody"><span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span></div>
           <div className="dfoot">
-            <button className="btn ghost" onClick={() => setRefused("")}>Cancel</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>Remove anyway</button>
+            <button className="btn ghost" onClick={() => setRefused("")}>{t.common.cancel}</button>
+            <button className="btn danger solid" onClick={() => archive(true, true)}>{t.agent.removeAnyway}</button>
           </div>
         </Dialog>
       )}
       {confirming && (
-        <Dialog label="Remove worktree" width={480} top={160} onClose={() => setConfirming(false)}>
+        <Dialog label={t.agent.removeWorktree} width={480} top={160} onClose={() => setConfirming(false)}>
           <div className="dhead">
             <div style={{ flex: 1 }}>
-              <h2>Discard the uncommitted changes?</h2>
-              <span className="muted" style={{ fontSize: 13 }}>This can't be undone. The branch stays.</span>
+              <h2>{t.agent.discardTitle}</h2>
+              <span className="muted" style={{ fontSize: 13 }}>{t.agent.cantUndo}</span>
             </div>
             <CloseButton onClick={() => setConfirming(false)} />
           </div>
@@ -361,8 +365,8 @@ function Ended({ agent }: { agent: Agent }) {
             </div>
           </div>
           <div className="dfoot">
-            <button className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>Discard and remove</button>
+            <button className="btn ghost" onClick={() => setConfirming(false)}>{t.common.cancel}</button>
+            <button className="btn danger solid" onClick={() => archive(true, true)}>{t.agent.discardAndRemove}</button>
           </div>
         </Dialog>
       )}

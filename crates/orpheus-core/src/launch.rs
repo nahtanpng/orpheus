@@ -1,6 +1,7 @@
 //! Builds the command line for each kind of agent.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -9,8 +10,11 @@ use crate::agent::AgentKind;
 use crate::ai_info::Homes;
 use crate::status_line;
 
+#[derive(Clone, Copy)]
 pub struct Launch<'a> {
     pub kind: AgentKind,
+    /// Orpheus agent id; names per-agent generated config.
+    pub agent_id: &'a str,
     pub prompt: &'a str,
     /// A bot's identity and memory.
     pub system_prompt: Option<&'a str>,
@@ -31,6 +35,7 @@ pub struct Launch<'a> {
     pub data_dir: &'a Path,
 }
 
+#[derive(Clone, Copy)]
 pub struct Worker<'a> {
     /// Agent id of the coordinator.
     pub coordinator: &'a str,
@@ -41,6 +46,8 @@ pub struct Worker<'a> {
 pub struct Programs {
     pub claude: String,
     pub codex: String,
+    pub opencode: String,
+    pub antigravity: String,
     pub shell: String,
     pub gh: String,
 }
@@ -50,6 +57,8 @@ impl Default for Programs {
         Programs {
             claude: "claude".into(),
             codex: "codex".into(),
+            opencode: "opencode".into(),
+            antigravity: "agy".into(),
             gh: "gh".into(),
             shell: default_shell(),
         }
@@ -103,7 +112,7 @@ const BRIEF_GUIDE: &str = "\
 const COORDINATOR_GUIDE: &str = "\
 # You coordinate workers
 Workers are other agents in Orpheus. Split the task between them instead of doing it all yourself.
-- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort` (model only if the user named one).
+- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|opencode|antigravity|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort` (model only if the user named one).
 - Make each spec self-contained: the goal, the change, the constraints, which files it may edit, and what proves it is done.
 - Workers share your folder by default. Use `--worktree new` only when they would edit the same files or their work must be reviewed apart; it branches from your branch, so commit what they need first.
 - Start independent workers together, up to 4 at once, from one shell command. For long text write a file and pass `--spec-file` or `--body-file`; never use heredocs.
@@ -136,6 +145,19 @@ const MESSAGING_GUIDE: &str = "\
 - Reply: use the command at the end of the question.
 - Hand the work off: `orpheus send --to bot:<name> --type handoff --worktree <branch> --subject \"...\" --body-file <file>`.
 - See who is running: `orpheus ls`.";
+fn system_guide(l: &Launch<'_>) -> Option<String> {
+    let parts: Vec<String> = [
+        l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
+        l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),
+        l.worker.as_ref().map(worker_guide),
+        l.brief.then(|| BRIEF_GUIDE.to_string()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
+
 
 /// Quotes a path for the command of a hook. On Windows the shell that runs it
 /// is Git Bash or cmd, and only double quotes and forward slashes suit both.
@@ -212,6 +234,29 @@ pub fn claude_settings(cli: &Path, allow_messaging: bool) -> Value {
     settings
 }
 
+pub fn opencode_hook_settings(cli: &Path) -> Value {
+    json!({
+        "orpheus": {
+            "command": format!("{} hook opencode", shell_quote(&cli.to_string_lossy())),
+            "events": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop"],
+        }
+    })
+}
+
+pub fn antigravity_hook_settings(cli: &Path) -> Value {
+    let command = format!("{} hook antigravity", shell_quote(&cli.to_string_lossy()));
+    json!({
+        "orpheus": {
+            "SessionStart": [{ "type": "command", "command": command, "timeout": 10 }],
+            "PreToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": command, "timeout": PERMISSION_TIMEOUT_SECS }] }],
+            "PostToolUse": [{ "matcher": ".*", "hooks": [{ "type": "command", "command": command, "timeout": 10 }] }],
+            "PreInvocation": [{ "type": "command", "command": command, "timeout": 10 }],
+            "PostInvocation": [{ "type": "command", "command": command, "timeout": 10 }],
+            "Stop": [{ "type": "command", "command": command, "timeout": 10 }],
+        }
+    })
+}
+
 /// How the user's status line is drawn and how often it runs.
 const STATUS_LINE_OPTIONS: [&str; 3] = ["padding", "refreshInterval", "hideVimModeIndicator"];
 
@@ -253,16 +298,7 @@ pub fn after_setup(program: String, args: Vec<String>) -> (String, Vec<String>) 
 pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String>)> {
     let mut args = Vec::new();
     let bot = l.system_prompt.is_some();
-    let parts: Vec<String> = [
-        l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
-        l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),
-        l.worker.as_ref().map(worker_guide),
-        l.brief.then(|| BRIEF_GUIDE.to_string()),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let system = (!parts.is_empty()).then(|| parts.join("\n\n"));
+    let system = system_guide(&l);
     // Agents that talk to others may run `orpheus` without asking.
     let team = bot || l.coordinator || l.worker.is_some();
     match l.kind {
@@ -323,8 +359,390 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             }
             Ok((programs.codex.clone(), args))
         }
+        AgentKind::OpenCode => {
+            args.push("--standalone".into());
+            if let Some(id) = l.resume {
+                args.push("--session".into());
+                args.push(id.into());
+            }
+            if !l.prompt.is_empty() {
+                args.push("--prompt".into());
+                args.push(l.prompt.into());
+            }
+            Ok((programs.opencode.clone(), args))
+        }
+        AgentKind::Antigravity => {
+            if let Some(id) = l.resume {
+                args.push("--conversation".into());
+                args.push(id.into());
+            }
+            if let Some(m) = l.model {
+                args.push("--model".into());
+                args.push(m.into());
+            }
+            if let Some(e) = l.effort {
+                args.push("--effort".into());
+                args.push(e.into());
+            }
+            args.push("--settings".into());
+            args.push(
+                antigravity_settings_path(l.data_dir, l.agent_id)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            if !l.prompt.is_empty() {
+                args.push("--prompt-interactive".into());
+                args.push(l.prompt.into());
+            }
+            Ok((programs.antigravity.clone(), args))
+        }
     }
 }
+
+/// Prepares provider-specific config and hooks outside the user's files.
+pub fn environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
+    match l.kind {
+        AgentKind::OpenCode => opencode_environment(l),
+        AgentKind::Antigravity => antigravity_environment(l),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn opencode_plugin_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("opencode").join("orpheus-plugin")
+}
+
+fn opencode_agent_dir(data_dir: &Path, agent_id: &str) -> PathBuf {
+    data_dir.join("opencode").join("agents").join(agent_id)
+}
+
+fn antigravity_settings_path(data_dir: &Path, agent_id: &str) -> PathBuf {
+    data_dir
+        .join("antigravity")
+        .join("agents")
+        .join(agent_id)
+        .join("settings.json")
+}
+
+fn opencode_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
+    let plugin_dir = opencode_plugin_dir(l.data_dir);
+    fs::create_dir_all(&plugin_dir)?;
+    fs::write(
+        plugin_dir.join("package.json"),
+        serde_json::to_vec_pretty(&json!({
+            "name": "orpheus-opencode-plugin",
+            "version": "1.0.0",
+            "type": "module",
+            "exports": { ".": "./index.js" },
+        }))?,
+    )?;
+    let cli = json!(l.cli.to_string_lossy());
+    let plugin = OPENCODE_PLUGIN.replace("__ORPHEUS_CLI__", &cli.to_string());
+    fs::write(plugin_dir.join("index.js"), plugin)?;
+
+    let dir = opencode_agent_dir(l.data_dir, l.agent_id);
+    fs::create_dir_all(&dir)?;
+    let mut config = json!({ "plugins": [plugin_dir.to_string_lossy()] });
+    if let Some(model) = l.model {
+        config["model"] = json!(match l.effort {
+            Some(effort) if !model.contains('#') => format!("{model}#{effort}"),
+            _ => model.to_string(),
+        });
+    }
+    let config_path = dir.join("opencode.json");
+    fs::write(&config_path, serde_json::to_vec_pretty(&config)?)?;
+    let mut env = vec![(
+        "OPENCODE_CONFIG".to_string(),
+        config_path.to_string_lossy().into_owned(),
+    )];
+    if let Some(guide) = system_guide(l) {
+        let path = dir.join("guide.md");
+        fs::write(&path, guide)?;
+        env.push((
+            "ORPHEUS_GUIDE_FILE".to_string(),
+            path.to_string_lossy().into_owned(),
+        ));
+    }
+    Ok(env)
+}
+
+#[cfg(unix)]
+fn link_or_copy(src: &Path, dst: &Path) {
+    if dst.exists() || dst.symlink_metadata().is_ok() {
+        return;
+    }
+    if let Err(e) = std::os::unix::fs::symlink(src, dst) {
+        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+    }
+}
+
+#[cfg(windows)]
+fn link_or_copy(src: &Path, dst: &Path) {
+    if dst.exists() || dst.symlink_metadata().is_ok() {
+        return;
+    }
+    let result = if src.is_dir() {
+        std::os::windows::fs::symlink_dir(src, dst)
+    } else {
+        std::os::windows::fs::symlink_file(src, dst)
+    };
+    if let Err(e) = result {
+        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+    }
+}
+
+fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
+    let home = l.data_dir.join("antigravity").join("home");
+    let gemini = home.join(".gemini");
+    let config = gemini.join("config");
+    fs::create_dir_all(&config)?;
+    fs::create_dir_all(home.join(".config"))?;
+    fs::create_dir_all(home.join(".cache"))?;
+
+    let real_home = crate::platform::home_dir().unwrap_or_default();
+    let real_gemini = real_home.join(".gemini");
+    if let Ok(entries) = fs::read_dir(&real_gemini) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name == "config" || name == "antigravity" || name == "antigravity-ide" {
+                continue;
+            }
+            link_or_copy(&entry.path(), &gemini.join(&name));
+        }
+    }
+    let real_config = real_gemini.join("config");
+    if let Ok(entries) = fs::read_dir(&real_config) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name == "hooks.json" {
+                continue;
+            }
+            link_or_copy(&entry.path(), &config.join(&name));
+        }
+    }
+    link_or_copy(
+        &real_home.join(".config/antigravity"),
+        &home.join(".config/antigravity"),
+    );
+    link_or_copy(
+        &real_home.join(".cache/antigravity"),
+        &home.join(".cache/antigravity"),
+    );
+
+    let mut hooks: Value = fs::read_to_string(real_config.join("hooks.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    let command = format!("{} hook antigravity", shell_quote(&l.cli.to_string_lossy()));
+    let simple = |timeout: u64| json!([{ "type": "command", "command": command, "timeout": timeout }]);
+    let matched = |timeout: u64| {
+        json!([{
+            "matcher": ".*",
+            "hooks": [{ "type": "command", "command": command, "timeout": timeout }]
+        }])
+    };
+    hooks["orpheus"] = json!({
+        "SessionStart": simple(10),
+        "PreInvocation": simple(10),
+        "PreToolUse": matched(PERMISSION_TIMEOUT_SECS + 30),
+        "PostToolUse": matched(10),
+        "Stop": simple(10),
+    });
+    fs::write(config.join("hooks.json"), serde_json::to_vec_pretty(&hooks)?)?;
+
+    let dir = l
+        .data_dir
+        .join("antigravity")
+        .join("agents")
+        .join(l.agent_id);
+    fs::create_dir_all(&dir)?;
+    let mut trusted: Vec<Value> = fs::read_to_string(real_home.join(".gemini/antigravity-cli/settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v["trustedWorkspaces"].as_array().cloned())
+        .unwrap_or_default();
+    let cwd = l.cwd.to_string_lossy().into_owned();
+    if !trusted.iter().any(|v| v.as_str() == Some(cwd.as_str())) {
+        trusted.push(json!(cwd));
+    }
+    fs::write(
+        antigravity_settings_path(l.data_dir, l.agent_id),
+        serde_json::to_vec_pretty(&json!({ "trustedWorkspaces": trusted }))?,
+    )?;
+    let mut env = vec![
+        ("HOME".into(), home.to_string_lossy().into_owned()),
+        (
+            "XDG_CONFIG_HOME".into(),
+            home.join(".config").to_string_lossy().into_owned(),
+        ),
+        (
+            "XDG_CACHE_HOME".into(),
+            home.join(".cache").to_string_lossy().into_owned(),
+        ),
+    ];
+    if let Some(guide) = system_guide(l) {
+        let path = dir.join("guide.md");
+        fs::write(&path, guide)?;
+        env.push((
+            "ORPHEUS_GUIDE_FILE".into(),
+            path.to_string_lossy().into_owned(),
+        ));
+    }
+    Ok(env)
+}
+
+const OPENCODE_PLUGIN: &str = r#"import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+
+const CLI = __ORPHEUS_CLI__;
+
+function guide() {
+  const file = process.env.ORPHEUS_GUIDE_FILE;
+  if (!file || !existsSync(file)) return "";
+  try { return readFileSync(file, "utf8"); } catch { return ""; }
+}
+
+function emit(event, payload) {
+  try {
+    const input = JSON.stringify({ hook_event_name: event, ...payload });
+    const result = spawnSync(CLI, ["hook", "opencode"], {
+      input,
+      encoding: "utf8",
+      timeout: event === "PermissionRequest" ? 590000 : 5000,
+      shell: process.platform === "win32",
+    });
+    const out = (result.stdout || "").trim();
+    return out ? JSON.parse(out) : {};
+  } catch {
+    return {};
+  }
+}
+
+function sessionId(obj) {
+  return obj?.sessionID ?? obj?.sessionId ?? obj?.data?.sessionID ?? "";
+}
+
+function onEvent(event) {
+  const id = sessionId(event);
+  if (event.type === "session.created") emit("SessionStart", { session_id: id });
+  if (event.type === "session.idle") emit("Stop", { session_id: id });
+}
+
+export default {
+  id: "orpheus",
+  async setup(ctx) {
+    const controller = new AbortController();
+    (async () => {
+      for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
+        onEvent(event);
+      }
+    })().catch(() => {});
+    if (ctx.session?.hook) {
+      const system = guide();
+      if (system) {
+        await ctx.session.hook("context", (event) => {
+          event.system.push({ type: "text", text: system });
+        });
+      }
+      await ctx.session.hook("prompt", (event) => {
+        emit("UserPromptSubmit", {
+          session_id: sessionId(event),
+          prompt: event?.prompt?.text ?? event?.prompt ?? "",
+        });
+      });
+    }
+    if (ctx.tool?.hook) {
+      await ctx.tool.hook("execute.before", async (event) => {
+        const tool = event?.tool ?? event?.name ?? "";
+        const input = event?.input ?? event?.args ?? {};
+        if (tool === "question" || tool === "ask_question") {
+          const reply = emit("QuestionRequest", {
+            session_id: sessionId(event),
+            tool_input: input,
+          });
+          if (reply?.answer) throw new Error(`The user answered: ${reply.answer}`);
+        }
+        emit("PreToolUse", {
+          session_id: sessionId(event),
+          tool_name: tool,
+          tool_input: input,
+        });
+      });
+      await ctx.tool.hook("execute.after", (event) => {
+        emit("PostToolUse", {
+          session_id: sessionId(event),
+          tool_name: event?.tool ?? event?.name ?? "",
+          tool_input: event?.input ?? {},
+        });
+      });
+    }
+    if (ctx.permission?.hook) {
+      await ctx.permission.hook("evaluate", async (event) => {
+        if (event.effect !== "ask") return;
+        const decision = emit("PermissionRequest", {
+          session_id: sessionId(event),
+          tool_name: event.action ?? "permission",
+          tool_input: {
+            resources: event.resources ?? [],
+            action: event.action ?? "",
+            metadata: event.metadata ?? {},
+          },
+        });
+        if (decision?.decision === "allow") {
+          event.effect = "allow";
+        } else if (decision?.decision === "deny") {
+          event.effect = "deny";
+          event.message = decision?.reason || decision?.message || "The user denied it.";
+        }
+      });
+    }
+    return () => controller.abort();
+  },
+  async server() {
+    const system = guide();
+    return {
+      "experimental.chat.system.transform": async (_input, output) => {
+        if (system && Array.isArray(output?.system)) output.system.push(system);
+      },
+      event: async ({ event }) => onEvent(event),
+      "tool.execute.before": async (input, output) => {
+        const tool = input?.tool ?? "";
+        const args = output?.args ?? {};
+        if (tool === "question" || tool === "ask_question") {
+          const reply = emit("QuestionRequest", {
+            session_id: sessionId(input),
+            tool_input: args,
+          }, 600);
+          if (reply?.answer) throw new Error(`The user answered: ${reply.answer}`);
+        }
+        emit("PreToolUse", {
+          session_id: sessionId(input),
+          tool_name: tool,
+          tool_input: args,
+        });
+      },
+      "tool.execute.after": async (input) => {
+        emit("PostToolUse", {
+          session_id: sessionId(input),
+          tool_name: input?.tool ?? "",
+          input: input?.args ?? {},
+        });
+      },
+      "permission.ask": async (input, output) => {
+        if (output.status !== "ask") return;
+        const decision = emit("PermissionRequest", {
+          session_id: sessionId(input),
+          tool_name: input?.type ?? input?.permission ?? "permission",
+          tool_input: input ?? {},
+        });
+        if (decision?.decision === "allow") output.status = "allow";
+        else if (decision?.decision === "deny") output.status = "deny";
+      },
+    };
+  },
+};
+"#;
 
 #[cfg(test)]
 mod tests {
@@ -336,6 +754,7 @@ mod tests {
         let args = |kind, brief, system_prompt| {
             let launch = Launch {
                 kind,
+                agent_id: "test",
                 prompt: "",
                 system_prompt,
                 brief,
@@ -366,6 +785,7 @@ mod tests {
         let args = |coordinator, worker| {
             let launch = Launch {
                 kind: AgentKind::Claude,
+                agent_id: "test",
                 prompt: "",
                 system_prompt: None,
                 brief: false,
@@ -413,5 +833,79 @@ mod tests {
             settings["statusLine"],
             json!({"type": "command", "command": format!("{q}/x/orpheus{q} statusline", q = quote_mark()), "padding": 2})
         );
+    }
+}
+
+#[cfg(test)]
+mod new_provider_tests {
+    use super::*;
+
+    #[test]
+    fn opencode_launch_generates_isolated_plugin_and_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch {
+            kind: AgentKind::OpenCode,
+            agent_id: "agent-1",
+            prompt: "fix it",
+            system_prompt: Some("You are a bot"),
+            brief: false,
+            coordinator: false,
+            worker: None,
+            model: Some("opencode-go/deepseek-v4.1-flash"),
+            effort: Some("high"),
+            resume: Some("ses_123"),
+            cli: Path::new("/x/orpheus"),
+            cwd: dir.path(),
+            data_dir: dir.path(),
+        };
+        let (program, args) = command(&Programs::default(), launch).unwrap();
+        assert_eq!(program, "opencode");
+        assert!(args.contains(&"--standalone".to_string()));
+        assert!(args.contains(&"--session".to_string()));
+        assert!(args.contains(&"ses_123".to_string()));
+        assert!(args.contains(&"--prompt".to_string()));
+        let env = environment(&launch).unwrap();
+        let config_path = PathBuf::from(&env.iter().find(|(k, _)| k == "OPENCODE_CONFIG").unwrap().1);
+        let config: Value = serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert_eq!(config["model"], "opencode-go/deepseek-v4.1-flash#high");
+        assert!(config["plugins"][0].as_str().unwrap().ends_with("orpheus-plugin"));
+        let plugin = config_path.parent().unwrap().parent().unwrap().parent().unwrap().join("orpheus-plugin/index.js");
+        assert!(plugin.is_file());
+        let guide = std::fs::read_to_string(config_path.parent().unwrap().join("guide.md")).unwrap();
+        assert!(guide.contains("You are a bot"));
+    }
+
+    #[test]
+    fn antigravity_launch_writes_isolated_hooks_and_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch {
+            kind: AgentKind::Antigravity,
+            agent_id: "agent-2",
+            prompt: "fix it",
+            system_prompt: None,
+            brief: true,
+            coordinator: true,
+            worker: None,
+            model: Some("gemini-4-hydrogen-high"),
+            effort: Some("high"),
+            resume: Some("conv-1"),
+            cli: Path::new("/x/orpheus"),
+            cwd: dir.path(),
+            data_dir: dir.path(),
+        };
+        let (program, args) = command(&Programs::default(), launch).unwrap();
+        assert_eq!(program, "agy");
+        assert!(args.windows(2).any(|w| w == ["--conversation", "conv-1"]));
+        assert!(args.windows(2).any(|w| w == ["--model", "gemini-4-hydrogen-high"]));
+        assert!(args.windows(2).any(|w| w == ["--effort", "high"]));
+        assert!(args.windows(2).any(|w| w[0] == "--prompt-interactive"));
+        let env = environment(&launch).unwrap();
+        let home = PathBuf::from(&env.iter().find(|(k, _)| k == "HOME").unwrap().1);
+        let hooks: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".gemini/config/hooks.json")).unwrap()).unwrap();
+        assert!(hooks["orpheus"]["SessionStart"].is_array());
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("antigravity/agents/agent-2/settings.json")).unwrap()).unwrap();
+        let cwd = dir.path().to_string_lossy().into_owned();
+        assert!(settings["trustedWorkspaces"].as_array().unwrap().iter().any(|v| v.as_str() == Some(cwd.as_str())));
+        assert!(env.iter().any(|(k, _)| k == "ORPHEUS_GUIDE_FILE"));
     }
 }

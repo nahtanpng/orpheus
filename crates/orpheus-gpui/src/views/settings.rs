@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use gpui::{AnyElement, AsyncApp, Context, Entity, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
 use orpheus_core::prices::Price;
+use orpheus_core::agent::AgentKind;
 use orpheus_core::settings::Settings;
 
 use crate::daemon_client::{self, FoundEditor};
 use crate::rpc;
 use crate::state::AppModel;
-use crate::state::board::{KINDS, efforts_for_family};
+use crate::state::board::{KINDS, efforts_for_kind};
 use crate::state::shortcuts::{ACTIONS, Action, combo_for, combo_of_keystroke};
 use crate::state::View;
 use crate::theme;
@@ -89,6 +90,8 @@ pub struct SettingsView {
     server_path_input: Entity<TextField>,
     claude_model_input: Entity<TextField>,
     codex_model_input: Entity<TextField>,
+    opencode_model_input: Entity<TextField>,
+    antigravity_model_input: Entity<TextField>,
     price_name_input: Entity<TextField>,
     price_in_input: Entity<TextField>,
     price_out_input: Entity<TextField>,
@@ -123,6 +126,16 @@ impl SettingsView {
                 .monospace(true)
                 .with_text(s.codex.model.clone().unwrap_or_default())
         });
+        let opencode_model_input = cx.new(|cx| {
+            TextField::new("Default model", cx)
+                .monospace(true)
+                .with_text(s.opencode.model.clone().unwrap_or_default())
+        });
+        let antigravity_model_input = cx.new(|cx| {
+            TextField::new("Default model", cx)
+                .monospace(true)
+                .with_text(s.antigravity.model.clone().unwrap_or_default())
+        });
         let price_name_input = cx.new(|cx| TextField::new("model name", cx).monospace(true));
         let price_in_input = cx.new(|cx| TextField::new("input $/1M", cx).monospace(true));
         let price_out_input = cx.new(|cx| TextField::new("output $/1M", cx).monospace(true));
@@ -153,6 +166,8 @@ impl SettingsView {
             server_path_input,
             claude_model_input,
             codex_model_input,
+            opencode_model_input,
+            antigravity_model_input,
             price_name_input,
             price_in_input,
             price_out_input,
@@ -390,7 +405,7 @@ impl SettingsView {
                                 .flex_row()
                                 .flex_wrap()
                                 .gap(px(6.0))
-                                .children(efforts_for_family(false).iter().enumerate().map(|(ei, &eff)| {
+                                .children(efforts_for_kind(AgentKind::Claude).iter().enumerate().map(|(ei, &eff)| {
                                     let active = s.claude.effort.as_deref() == Some(eff);
                                     opt_pill(("sa-ce", ei), active)
                                         .h(px(28.0))
@@ -441,7 +456,7 @@ impl SettingsView {
                                 .flex_row()
                                 .flex_wrap()
                                 .gap(px(6.0))
-                                .children(efforts_for_family(true).iter().enumerate().map(|(ei, &eff)| {
+                                .children(efforts_for_kind(AgentKind::Codex).iter().enumerate().map(|(ei, &eff)| {
                                     let active = s.codex.effort.as_deref() == Some(eff);
                                     opt_pill(("sa-xe", ei), active)
                                         .h(px(28.0))
@@ -450,6 +465,77 @@ impl SettingsView {
                                             this.save_with(
                                                 |st| {
                                                     st.codex.effort = if active {
+                                                        None
+                                                    } else {
+                                                        Some(eff.to_string())
+                                                    }
+                                                },
+                                                cx,
+                                            );
+                                        }))
+                                })),
+                        )
+                        .into_any_element(),
+                ))
+                .child(setting_row(
+                    "OpenCode model",
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(8.0))
+                        .child(div().flex_1().child(self.opencode_model_input.clone()))
+                        .child(
+                            btn("sa-om-save", BtnKind::Default, false)
+                                .child("Save")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let v = this.opencode_model_input.read(cx).text().trim().to_string();
+                                    this.save_with(
+                                        |st| st.opencode.model = (!v.is_empty()).then_some(v),
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .into_any_element(),
+                ))
+                .child(setting_row(
+                    "Antigravity CLI model & effort",
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap(px(8.0))
+                                .child(div().flex_1().child(self.antigravity_model_input.clone()))
+                                .child(
+                                    btn("sa-am-save", BtnKind::Default, false)
+                                        .child("Save")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let v = this.antigravity_model_input.read(cx).text().trim().to_string();
+                                            this.save_with(
+                                                |st| st.antigravity.model = (!v.is_empty()).then_some(v),
+                                                cx,
+                                            );
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap(px(6.0))
+                                .children(efforts_for_kind(AgentKind::Antigravity).iter().enumerate().map(|(ei, &eff)| {
+                                    let active = s.antigravity.effort.as_deref() == Some(eff);
+                                    opt_pill(("sa-ae", ei), active)
+                                        .h(px(28.0))
+                                        .child(eff)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.save_with(
+                                                |st| {
+                                                    st.antigravity.effort = if active {
                                                         None
                                                     } else {
                                                         Some(eff.to_string())
