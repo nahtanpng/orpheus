@@ -1,78 +1,87 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
+import { type Copy, t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
 
 type Save = (change: Partial<Settings>) => Promise<unknown>;
-type PageId = "agents" | "accounts" | "saving" | "autofix" | "workers" | "worktrees" | "editor" | "notifications" | "shortcuts" | "prices";
+type PageId = keyof Copy["settings"]["pages"];
 
-type Page = { id: PageId; title: string; hint: string; icon: LucideIcon; soon?: boolean };
+type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
 
 const PAGES: Page[] = [
-  { id: "agents", title: "Agents", hint: "Used by new tasks. A bot's own model and effort come first.", icon: Bot },
-  { id: "accounts", title: "Accounts", hint: "Several accounts per provider. Planned, not built yet (roadmap 12).", icon: UserRound, soon: true },
-  { id: "saving", title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's.", icon: MinusCircle },
-  { id: "autofix", title: "Auto-fix CI", hint: "Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own.", icon: Wrench },
-  { id: "workers", title: "Stuck workers", hint: "After this long without moving, a worker's coordinator is told.", icon: Clock },
-  { id: "worktrees", title: "Worktrees", hint: "Where new worktrees are created. Existing worktrees stay where they are.", icon: GitBranch },
-  { id: "editor", title: "Editor", hint: "Edit a task's files by hand: in your own editor, or in VS Code inside Orpheus.", icon: Code },
-  { id: "notifications", title: "Notifications", hint: "Shown while Orpheus is open.", icon: Bell },
-  { id: "shortcuts", title: "Shortcuts", hint: "Click one and press the new combination. Esc cancels.", icon: Keyboard },
-  { id: "prices", title: "Prices", hint: "USD per million tokens, to estimate spend. Yours replace the built-in list prices. A model name ending in +long applies to very long prompts.", icon: DollarSign },
+  { id: "agents", icon: Bot },
+  { id: "accounts", icon: UserRound, soon: true },
+  { id: "saving", icon: MinusCircle },
+  { id: "autofix", icon: Wrench },
+  { id: "workers", icon: Clock },
+  { id: "worktrees", icon: GitBranch },
+  { id: "editor", icon: Code },
+  { id: "language", icon: Languages },
+  { id: "notifications", icon: Bell },
+  { id: "shortcuts", icon: Keyboard },
+  { id: "prices", icon: DollarSign },
 ];
 
-const GROUPS: [string, PageId[]][] = [
-  ["Agents", ["agents", "accounts"]],
-  ["Tasks", ["saving", "autofix", "workers", "worktrees", "editor"]],
-  ["App", ["notifications", "shortcuts", "prices"]],
+const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
+  ["agents", ["agents", "accounts"]],
+  ["tasks", ["saving", "autofix", "workers", "worktrees", "editor"]],
+  ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
 
 /** Every row the search can reach. `id` matches the row's `data-setting`. */
-const INDEX: { id: string; page: PageId; label: string; words?: string }[] = [
-  { id: "default-agent", page: "agents", label: "Default agent", words: "claude codex terminal" },
-  { id: "claude-model", page: "agents", label: "Model, Claude Code", words: "opus sonnet haiku" },
-  { id: "claude-effort", page: "agents", label: "Effort, Claude Code", words: "reasoning" },
-  { id: "codex-model", page: "agents", label: "Model, Codex", words: "gpt" },
-  { id: "codex-effort", page: "agents", label: "Effort, Codex", words: "reasoning" },
-  { id: "saving-default", page: "saving", label: "Save tokens by default", words: "tokens" },
-  { id: "saving-brief", page: "saving", label: "Ask for short answers", words: "brief" },
-  { id: "saving-claude-model", page: "saving", label: "Model, Claude Code, when saving" },
-  { id: "saving-claude-effort", page: "saving", label: "Effort, Claude Code, when saving" },
-  { id: "saving-codex-model", page: "saving", label: "Model, Codex, when saving" },
-  { id: "saving-codex-effort", page: "saving", label: "Effort, Codex, when saving" },
-  { id: "saving-messages", page: "saving", label: "Messages per chat", words: "limits thread" },
-  { id: "saving-agents", page: "saving", label: "Running agents", words: "limits live" },
-  { id: "autofix-default", page: "autofix", label: "Turn auto-fix on for tasks with a worktree", words: "ci checks review comments spends tokens" },
-  { id: "autofix-minutes", page: "autofix", label: "Minutes between looks", words: "github poll" },
-  { id: "workers-waiting", page: "workers", label: "Minutes waiting", words: "answer coordinator" },
-  { id: "workers-quiet", page: "workers", label: "Minutes quiet", words: "activity coordinator" },
-  { id: "worktrees-folder", page: "worktrees", label: "Folder", words: "directory path" },
-  { id: "editor-command", page: "editor", label: "Editor command", words: "zed code vscode cursor open external" },
-  { id: "editor-server", page: "editor", label: "VS Code inside Orpheus", words: "download code-server web install remove" },
-  { id: "notify-needs", page: "notifications", label: "When an agent needs me", words: "question permission" },
-  { id: "notify-done", page: "notifications", label: "When an agent finishes" },
-  ...ACTIONS.map((a) => ({ id: `shortcut-${a.id}`, page: "shortcuts" as PageId, label: a.label, words: "keys combination" })),
-  { id: "prices-custom", page: "prices", label: "Set a price", words: "usd million tokens cost spend input output cache" },
-];
+type Row = { id: string; page: PageId; label: string; words: string };
 
-const titleOf = (id: PageId) => PAGES.find((p) => p.id === id)!.title;
+function indexOf(t: Copy): Row[] {
+  const rows = t.settings.index;
+  const row = (id: keyof typeof rows, page: PageId): Row => ({ id, page, label: rows[id][0], words: rows[id][1] });
+  return [
+    row("default-agent", "agents"),
+    row("claude-model", "agents"),
+    row("claude-effort", "agents"),
+    row("codex-model", "agents"),
+    row("codex-effort", "agents"),
+    row("saving-default", "saving"),
+    row("saving-brief", "saving"),
+    row("saving-claude-model", "saving"),
+    row("saving-claude-effort", "saving"),
+    row("saving-codex-model", "saving"),
+    row("saving-codex-effort", "saving"),
+    row("saving-messages", "saving"),
+    row("saving-agents", "saving"),
+    row("autofix-default", "autofix"),
+    row("autofix-minutes", "autofix"),
+    row("workers-waiting", "workers"),
+    row("workers-quiet", "workers"),
+    row("worktrees-folder", "worktrees"),
+    row("editor-command", "editor"),
+    row("editor-server", "editor"),
+    row("language", "language"),
+    row("notify-needs", "notifications"),
+    row("notify-done", "notifications"),
+    ...ACTIONS.map((a): Row => ({ id: `shortcut-${a.id}`, page: "shortcuts", label: t.shortcuts[a.id], words: t.settings.shortcutWords })),
+    row("prices-custom", "prices"),
+  ];
+}
 
-function matches(query: string) {
+function matches(query: string, t: Copy) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
-  return INDEX.filter((r) => {
-    const hay = `${r.label} ${r.words ?? ""} ${titleOf(r.page)}`.toLowerCase();
-    return terms.every((t) => hay.includes(t));
+  return indexOf(t).filter((r) => {
+    const hay = `${r.label} ${r.words} ${t.settings.pages[r.page].title}`.toLowerCase();
+    return terms.every((term) => hay.includes(term));
   });
 }
 
 export function SettingsView() {
+  const t = useT();
   const settings = useApp((s) => s.settings);
   const { fail, apply, open } = useApp.getState();
   const [page, setPage] = useState<PageId>("agents");
@@ -85,9 +94,9 @@ export function SettingsView() {
     api
       .saveSettings({ ...useApp.getState().settings, ...change })
       .then((saved) => apply({ type: "settings", settings: saved }))
-      .catch((e) => fail(e, "The settings were not saved"));
+      .catch((e) => fail(e, texts().settings.notSaved));
 
-  const results = useMemo(() => matches(query), [query]);
+  const results = useMemo(() => matches(query, t), [query, t]);
   const searching = query.trim() !== "";
   const shown = searching && results.length > 0 ? results : null;
 
@@ -103,7 +112,7 @@ export function SettingsView() {
     setHit(null);
     body.current?.scrollTo({ top: 0 });
   };
-  const choose = (r: (typeof INDEX)[number]) => {
+  const choose = (r: Row) => {
     setPage(r.page);
     setHit(r.id);
   };
@@ -135,31 +144,31 @@ export function SettingsView() {
 
   return (
     <div className="page" style={{ flex: 1, minWidth: 0 }}>
-      <nav aria-label="Settings" className="setnav">
+      <nav aria-label={t.settings.title} className="setnav">
         <button type="button" className="btn ghost" style={{ justifyContent: "flex-start", padding: "0 8px", alignSelf: "flex-start" }} onClick={() => open({ name: "board" })}>
-          <ArrowLeft size={14} aria-hidden />Back to app
+          <ArrowLeft size={14} aria-hidden />{t.settings.back}
         </button>
-        <h1 style={{ fontSize: 18, fontWeight: 600, padding: "0 8px" }}>Settings</h1>
+        <h1 style={{ fontSize: 18, fontWeight: 600, padding: "0 8px" }}>{t.settings.title}</h1>
         <div role="search" className="setsearch">
           <Search size={14} aria-hidden style={{ color: "var(--faint)" }} />
           <input
-            aria-label="Search settings"
-            placeholder="Search settings"
+            aria-label={t.settings.search}
+            placeholder={t.settings.search}
             value={query}
             onChange={(e) => (setQuery(e.target.value), setCursor(0))}
             onKeyDown={onSearchKey}
           />
           {query && (
-            <button type="button" className="btn sm ghost" aria-label="Clear search" style={{ height: 24, padding: "0 4px" }} onClick={clear}>
+            <button type="button" className="btn sm ghost" aria-label={t.settings.clearSearch} style={{ height: 24, padding: "0 4px" }} onClick={clear}>
               <X size={13} aria-hidden />
             </button>
           )}
         </div>
         {searching ? (
           shown ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }} role="listbox" aria-label="Results">
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }} role="listbox" aria-label={t.settings.results}>
               <span className="meta" style={{ padding: "0 10px" }}>
-                {shown.length} {shown.length === 1 ? "result" : "results"} · ↑ ↓ Enter · Esc clears
+                {t.settings.resultCount(shown.length)}
               </span>
               {shown.map((r, i) => (
                 <button
@@ -172,24 +181,24 @@ export function SettingsView() {
                   onClick={() => choose(r)}
                 >
                   <span>{r.label}</span>
-                  <span className="meta">{titleOf(r.page)}</span>
+                  <span className="meta">{t.settings.pages[r.page].title}</span>
                 </button>
               ))}
             </div>
           ) : (
-            <span className="hint" style={{ padding: "0 10px" }}>No settings match “{query.trim()}”.</span>
+            <span className="hint" style={{ padding: "0 10px" }}>{t.settings.noMatch(query.trim())}</span>
           )
         ) : (
           GROUPS.map(([group, ids]) => (
             <div key={group} style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              <span className="grp">{group}</span>
+              <span className="grp">{t.settings.groups[group]}</span>
               {ids.map((id) => {
                 const p = PAGES.find((x) => x.id === id)!;
                 return (
                   <button key={id} type="button" className={`nav ${page === id ? "on" : ""}`} aria-current={page === id ? "page" : undefined} onClick={() => go(id)}>
                     <p.icon size={15} aria-hidden />
-                    {p.title}
-                    {p.soon && <span className="kbd" style={{ marginLeft: "auto" }}>coming</span>}
+                    {t.settings.pages[id].title}
+                    {p.soon && <span className="kbd" style={{ marginLeft: "auto" }}>{t.settings.comingTag}</span>}
                   </button>
                 );
               })}
@@ -200,19 +209,19 @@ export function SettingsView() {
       <main className="shell" style={{ margin: "8px 8px 8px 0" }}>
         {searching && !shown ? (
           <div className="empty" style={{ margin: 32, border: 0 }}>
-            <span style={{ color: "var(--muted)" }}>No settings match “{query.trim()}”.</span>
-            <button type="button" className="btn sm" onClick={clear}>Clear search</button>
+            <span style={{ color: "var(--muted)" }}>{t.settings.noMatch(query.trim())}</span>
+            <button type="button" className="btn sm" onClick={clear}>{t.settings.clearSearch}</button>
           </div>
         ) : (
           <>
             <header className="sethead">
               <div style={{ maxWidth: 760, margin: "0 auto" }}>
                 <div className="row">
-                  <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.02em" }}>{current.title}</h2>
+                  <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
                   <span style={{ marginLeft: "auto" }} />
-                  {!current.soon && <span className="meta">saved as you change them</span>}
+                  {!current.soon && <span className="meta">{t.settings.autosaved}</span>}
                 </div>
-                <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{current.hint}</p>
+                <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.settings.pages[page].hint}</p>
               </div>
             </header>
             <div ref={body} className="setbody">
@@ -230,6 +239,8 @@ export function SettingsView() {
 type Ctx = { settings: Settings; save: Save; hit: string | null };
 
 function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
+  const t = useT();
+  const s = t.settings;
   const ctx = { settings, save, hit };
   const savingSave = (change: Partial<Settings["saving"]>) => save({ saving: { ...settings.saving, ...change } });
   switch (page) {
@@ -237,7 +248,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       return (
         <>
           <Card>
-            <Item id="default-agent" hit={hit} title="Default agent" desc="Selected when you open a new task.">
+            <Item id="default-agent" hit={hit} title={s.defaultAgent} desc={s.defaultAgentDesc}>
               {KINDS.map(([kind, label]) => (
                 <Option key={kind} on={settings.default_agent === kind} onClick={() => save({ default_agent: kind })}>
                   <AgentIcon kind={kind} />{label}
@@ -248,10 +259,10 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
           {(["claude", "codex"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
-          <Soon title="More agents">
-            <SoonRow title="OpenCode" desc="Next built-in agents" tag="roadmap 9" />
-            <SoonRow title="Gemini CLI" desc="Next built-in agents" tag="roadmap 9" />
-            <SoonRow title="Your own agent" desc="Defined in ~/.orpheus/agents/<id>.toml" tag="roadmap 9" />
+          <Soon title={s.moreAgents}>
+            <SoonRow title="OpenCode" desc={s.nextAgents} tag="roadmap 9" />
+            <SoonRow title="Gemini CLI" desc={s.nextAgents} tag="roadmap 9" />
+            <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
           </Soon>
         </>
       );
@@ -259,17 +270,17 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       return (
         <>
           <Card>
-            <Item title="Claude Code" desc="Uses the login of the installed CLI." stack={false}>
-              <span className="meta">today</span>
+            <Item title="Claude Code" desc={s.cliLogin} stack={false}>
+              <span className="meta">{s.today}</span>
             </Item>
-            <Item title="Codex" desc="Uses the login of the installed CLI." stack={false}>
-              <span className="meta">today</span>
+            <Item title="Codex" desc={s.cliLogin} stack={false}>
+              <span className="meta">{s.today}</span>
             </Item>
           </Card>
-          <Soon title="Coming">
-            <SoonRow title="Add several accounts per provider" tag="roadmap 12" />
-            <SoonRow title="Choose one for each task" tag="roadmap 12" />
-            <SoonRow title="Optionally move to the next one when a limit is reached" tag="roadmap 12" />
+          <Soon title={s.coming}>
+            <SoonRow title={s.severalAccounts} tag="roadmap 12" />
+            <SoonRow title={s.accountPerTask} tag="roadmap 12" />
+            <SoonRow title={s.nextAccount} tag="roadmap 12" />
           </Soon>
         </>
       );
@@ -277,20 +288,20 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       return (
         <>
           <Card>
-            <Item id="saving-default" hit={hit} title="Save tokens by default" desc="Save tokens on new tasks and apply the limits to all.">
-              <Toggle label="Save tokens by default" on={settings.saving.enabled} onClick={() => savingSave({ enabled: !settings.saving.enabled })} />
+            <Item id="saving-default" hit={hit} title={s.saveByDefault} desc={s.saveByDefaultDesc}>
+              <Toggle label={s.saveByDefault} on={settings.saving.enabled} onClick={() => savingSave({ enabled: !settings.saving.enabled })} />
             </Item>
-            <Item id="saving-brief" hit={hit} title="Ask for short answers">
-              <Toggle label="Ask for short answers" on={settings.saving.brief} onClick={() => savingSave({ brief: !settings.saving.brief })} />
+            <Item id="saving-brief" hit={hit} title={s.shortAnswers}>
+              <Toggle label={s.shortAnswers} on={settings.saving.brief} onClick={() => savingSave({ brief: !settings.saving.brief })} />
             </Item>
           </Card>
           {(["claude", "codex"] as const).map((kind) => (
-            <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note="when saving" />
+            <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note={s.whenSaving} />
           ))}
-          <Group title="Limits">
+          <Group title={s.limits}>
             <Card>
-              <Limit id="saving-messages" hit={hit} label="Messages per chat" desc="Between bots, at least 2." value={settings.saving.max_thread_messages} min={2} save={(n) => savingSave({ max_thread_messages: n })} />
-              <Limit id="saving-agents" hit={hit} label="Running agents" desc="At least 1." value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
+              <Limit id="saving-messages" hit={hit} label={s.messagesPerChat} desc={s.messagesPerChatDesc} value={settings.saving.max_thread_messages} min={2} save={(n) => savingSave({ max_thread_messages: n })} />
+              <Limit id="saving-agents" hit={hit} label={s.runningAgents} desc={s.runningAgentsDesc} value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
             </Card>
           </Group>
         </>
@@ -298,26 +309,26 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
     case "autofix":
       return (
         <Card>
-          <Item id="autofix-default" hit={hit} title="On by default" desc="Turn it on for new tasks with a worktree.">
-            <Toggle label="On by default" on={settings.auto_fix.enabled} onClick={() => save({ auto_fix: { ...settings.auto_fix, enabled: !settings.auto_fix.enabled } })} />
+          <Item id="autofix-default" hit={hit} title={s.onByDefault} desc={s.onByDefaultDesc}>
+            <Toggle label={s.onByDefault} on={settings.auto_fix.enabled} onClick={() => save({ auto_fix: { ...settings.auto_fix, enabled: !settings.auto_fix.enabled } })} />
           </Item>
-          <Limit id="autofix-minutes" hit={hit} label="Minutes between looks" desc="How often GitHub is asked." value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
+          <Limit id="autofix-minutes" hit={hit} label={s.minutesBetween} desc={s.minutesBetweenDesc} value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
         </Card>
       );
     case "workers":
       return (
         <Card>
-          <Limit id="workers-waiting" hit={hit} label="Minutes waiting" desc="The worker is waiting for an answer." value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
-          <Limit id="workers-quiet" hit={hit} label="Minutes quiet" desc="The worker shows no activity." value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
+          <Limit id="workers-waiting" hit={hit} label={s.minutesWaiting} desc={s.minutesWaitingDesc} value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
+          <Limit id="workers-quiet" hit={hit} label={s.minutesQuiet} desc={s.minutesQuietDesc} value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
         </Card>
       );
     case "worktrees":
       return (
         <>
           <Card>
-            <Item id="worktrees-folder" hit={hit} title="Folder" stack>
+            <Item id="worktrees-folder" hit={hit} title={s.folder} stack>
               <div className="pathbox mono" title={settings.worktrees_dir ?? undefined}>
-                <span className="ell">{settings.worktrees_dir ?? "~/.orpheus/worktrees (default)"}</span>
+                <span className="ell">{settings.worktrees_dir ?? `~/.orpheus/worktrees (${t.newTask.default})`}</span>
               </div>
               <button
                 type="button"
@@ -328,30 +339,41 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
                   if (dir) void save({ worktrees_dir: dir });
                 }}
               >
-                Choose…
+                {s.choose}
               </button>
               {settings.worktrees_dir && (
                 <button type="button" className="btn sm ghost" style={{ height: 32 }} onClick={() => save({ worktrees_dir: null })}>
-                  Use default
+                  {s.useDefault}
                 </button>
               )}
             </Item>
           </Card>
-          <Soon title="Cleanup">
-            <SoonRow title="Clean up old worktrees" desc="Lists the worktrees of archived and merged tasks with size and git state, with a preview before removing. Branches with unmerged commits are never deleted." tag="roadmap 11" />
+          <Soon title={s.cleanup}>
+            <SoonRow title={s.cleanupTitle} desc={s.cleanupDesc} tag="roadmap 11" />
           </Soon>
         </>
       );
     case "editor":
       return <EditorPage {...ctx} />;
+    case "language":
+      return (
+        <Card>
+          <Item id="language" hit={hit} title={s.language} desc={s.languageDesc} stack>
+            {/* Each language is named in itself, so it can be found from the other one. */}
+            {([["auto", s.languageAuto], ["en", "English"], ["pt-BR", "Português (Brasil)"]] as const).map(([value, label]) => (
+              <Option key={value} on={(settings.language ?? "auto") === value} onClick={() => save({ language: value })}>{label}</Option>
+            ))}
+          </Item>
+        </Card>
+      );
     case "notifications":
       return (
         <Card>
-          <Item id="notify-needs" hit={hit} title="When an agent needs me" desc="A question or a permission is waiting.">
-            <Toggle label="When an agent needs me" on={settings.notifications.needs_you} onClick={() => save({ notifications: { ...settings.notifications, needs_you: !settings.notifications.needs_you } })} />
+          <Item id="notify-needs" hit={hit} title={s.notifyNeeds} desc={s.notifyNeedsDesc}>
+            <Toggle label={s.notifyNeeds} on={settings.notifications.needs_you} onClick={() => save({ notifications: { ...settings.notifications, needs_you: !settings.notifications.needs_you } })} />
           </Item>
-          <Item id="notify-done" hit={hit} title="When an agent finishes">
-            <Toggle label="When an agent finishes" on={settings.notifications.done} onClick={() => save({ notifications: { ...settings.notifications, done: !settings.notifications.done } })} />
+          <Item id="notify-done" hit={hit} title={s.notifyDone}>
+            <Toggle label={s.notifyDone} on={settings.notifications.done} onClick={() => save({ notifications: { ...settings.notifications, done: !settings.notifications.done } })} />
           </Item>
         </Card>
       );
@@ -359,7 +381,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       return (
         <Card>
           {ACTIONS.map((a) => (
-            <Shortcut key={a.id} action={a.id} label={a.label} custom={settings.shortcuts} save={save} hit={hit} />
+            <Shortcut key={a.id} action={a.id} label={t.shortcuts[a.id]} custom={settings.shortcuts} save={save} hit={hit} />
           ))}
         </Card>
       );
@@ -371,6 +393,8 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 function EditorPage({ settings, save, hit }: Ctx) {
+  const t = useT();
+  const s = t.settings;
   const { fail } = useApp.getState();
   const [found, setFound] = useState<FoundEditor[]>([]);
   const [status, setStatus] = useState<EditorStatus | null>(null);
@@ -406,9 +430,9 @@ function EditorPage({ settings, save, hit }: Ctx) {
   return (
     <>
       <Card>
-        <Item id="editor-command" hit={hit} title="Editor command" desc="Opens the task's folder: “Open in editor” in a task. Empty uses the first editor found." stack>
+        <Item id="editor-command" hit={hit} title={s.editorCommand} desc={s.editorCommandDesc} stack>
           <input
-            aria-label="Editor command"
+            aria-label={s.editorCommand}
             className="field mono"
             style={{ width: "100%" }}
             placeholder={found[0]?.command ?? "zed"}
@@ -418,45 +442,45 @@ function EditorPage({ settings, save, hit }: Ctx) {
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
         </Item>
-        <Item title="Found on this computer" stack>
-          {found.length === 0 && <span className="hint" style={{ color: "var(--muted)" }}>Nothing found. Type the command above.</span>}
+        <Item title={s.found} stack>
+          {found.length === 0 && <span className="hint" style={{ color: "var(--muted)" }}>{s.nothingFound}</span>}
           <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
             {found.map((f) => (
               <div key={f.id} className="row" style={{ gap: 10 }}>
                 <span style={{ fontWeight: 500, width: 110 }}>{f.label}</span>
                 <span className="meta mono ell" style={{ flex: 1 }} title={f.command}>{f.command}</span>
                 {chosen === f.command ? (
-                  <span className="kbd">default</span>
+                  <span className="kbd">{t.newTask.default}</span>
                 ) : (
-                  <button type="button" className="btn sm" onClick={() => void editor({ open_command: f.command })}>Use</button>
+                  <button type="button" className="btn sm" onClick={() => void editor({ open_command: f.command })}>{s.use}</button>
                 )}
               </div>
             ))}
           </div>
         </Item>
       </Card>
-      <Group title="VS Code inside Orpheus">
+      <Group title={s.vscodeInside}>
         <Card>
           <Item
             id="editor-server"
             hit={hit}
-            title={status?.installed ? "Installed" : "Not downloaded"}
-            desc={status ? `code-server ${status.version}${status.custom ? ", from the path below" : status.supported ? `, about ${mb(status.size)}` : ", not available on this system"}` : undefined}
+            title={status?.installed ? s.installed : s.notDownloaded}
+            desc={status ? `code-server ${status.version}${status.custom ? s.fromPathBelow : status.supported ? s.aboutSize(mb(status.size)) : s.notAvailable}` : undefined}
           >
             {downloading ? (
-              <span className="meta mono">{progress?.phase === "download" ? `${mb(progress.done)} of ${mb(progress.total)}` : progress?.phase === "verify" ? "checking…" : progress?.phase === "extract" ? "unpacking…" : "starting…"}</span>
+              <span className="meta mono">{progress?.phase === "download" ? s.downloaded(mb(progress.done), mb(progress.total)) : progress?.phase === "verify" ? s.checking : progress?.phase === "extract" ? s.unpacking : s.starting}</span>
             ) : status?.installed && !status.custom ? (
               <>
-                <button type="button" className="btn sm" onClick={() => run(api.editorInstall())}>Download again</button>
-                <button type="button" className="btn sm danger" onClick={() => run(api.editorUninstall())}>Remove</button>
+                <button type="button" className="btn sm" onClick={() => run(api.editorInstall())}>{s.downloadAgain}</button>
+                <button type="button" className="btn sm danger" onClick={() => run(api.editorUninstall())}>{s.remove}</button>
               </>
             ) : !status?.installed && status?.supported ? (
-              <button type="button" className="btn sm white" onClick={() => run(api.editorInstall())}>Download</button>
+              <button type="button" className="btn sm white" onClick={() => run(api.editorInstall())}>{s.download}</button>
             ) : null}
           </Item>
-          <Item title="Use my own server" desc="Path to a code-server program, in place of the download." stack>
+          <Item title={s.ownServer} desc={s.ownServerDesc} stack>
             <input
-              aria-label="Server path"
+              aria-label={s.serverPath}
               className="field mono"
               style={{ width: "100%" }}
               placeholder="/usr/bin/code-server"
@@ -468,7 +492,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
           </Item>
         </Card>
         <span className="hint" style={{ fontSize: 12, color: "var(--muted)" }}>
-          It runs only on this computer, one server for each task you open (up to 3 at once), with your VS Code settings and extensions kept between tasks.
+          {s.serverNote}
         </span>
       </Group>
     </>
@@ -526,6 +550,7 @@ function SoonRow({ title, desc, tag }: { title: string; desc?: string; tag: stri
 }
 
 function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex"; settings: Pick<Settings, "claude" | "codex">; save: Save; hit: string | null; prefix: string; note?: string }) {
+  const t = useT();
   const current = settings[kind];
   const name = kind === "claude" ? "Claude Code" : "Codex";
   const catalog = useCatalog(kind);
@@ -543,15 +568,15 @@ function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude"
         <div className="row" style={{ gap: 10 }}>
           <AgentIcon kind={kind} />
           <span style={{ fontWeight: 600 }}>{name}</span>
-          <span className="meta">{note ?? "built in"}</span>
+          <span className="meta">{note ?? t.settings.builtIn}</span>
         </div>
       </div>
-      <Item id={`${prefix}${kind}-model`} hit={hit} title="Model">
-        <ModelChip label={`${name} model`} family={kind} value={current.model ?? ""} onPick={pick} icon wide />
+      <Item id={`${prefix}${kind}-model`} hit={hit} title={t.models.model}>
+        <ModelChip label={t.settings.modelOf(name)} family={kind} value={current.model ?? ""} onPick={pick} icon wide />
       </Item>
-      <Item id={`${prefix}${kind}-effort`} hit={hit} title="Effort" stack>
+      <Item id={`${prefix}${kind}-effort`} hit={hit} title={t.newTask.effort} stack>
         {["", ...efforts].map((v) => (
-          <Option key={v} on={(current.effort ?? "") === v} onClick={() => save({ [kind]: { ...current, effort: v || null } })}>{v || "default"}</Option>
+          <Option key={v} on={(current.effort ?? "") === v} onClick={() => save({ [kind]: { ...current, effort: v || null } })}>{v || t.newTask.default}</Option>
         ))}
       </Item>
     </Card>
@@ -573,10 +598,11 @@ function Limit({ id, hit, label, desc, value, min, save }: { id: string; hit: st
   );
 }
 
-const PRICE_FIELDS: [keyof Price, string][] = [["input", "Input"], ["output", "Output"], ["cache_read", "Cache read"], ["cache_write", "Cache write"]];
+const PRICE_FIELDS: (keyof Price)[] = ["input", "output", "cache_read", "cache_write"];
 const EMPTY = { model: "", input: "", output: "", cache_read: "", cache_write: "" };
 
 function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save; hit: string | null }) {
+  const t = useT();
   const [builtIn, setBuiltIn] = useState<Settings["prices"]>({});
   const [draft, setDraft] = useState(EMPTY);
   useEffect(() => void api.priceTable().then(setBuiltIn).catch(() => {}), []);
@@ -602,11 +628,11 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
   return (
     <>
       {entries.length > 0 && (
-        <Group title="Your prices">
+        <Group title={t.settings.yourPrices}>
           <Card>
             {entries.map(([model, price]) => (
               <Item key={model} title={model} stack>
-                <span className="meta">{PRICE_FIELDS.map(([f, name]) => `${name.toLowerCase()} $${price[f]}`).join(" · ")}</span>
+                <span className="meta">{PRICE_FIELDS.map((f) => `${t.settings.priceFields[f].toLowerCase()} $${price[f]}`).join(" · ")}</span>
                 <span style={{ flex: 1 }} />
                 <button
                   type="button"
@@ -617,35 +643,35 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
                     void save({ prices: rest });
                   }}
                 >
-                  Remove
+                  {t.settings.remove}
                 </button>
               </Item>
             ))}
           </Card>
         </Group>
       )}
-      <Group title="Set a price">
+      <Group title={t.settings.setAPrice}>
         <Card>
           <div className="setitem" data-setting="prices-custom" data-hit={hit === "prices-custom" ? "" : undefined}>
             <form style={{ display: "flex", flexDirection: "column", gap: 10 }} onSubmit={add}>
               <div className="row" style={{ flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
                 <label className="pricefield" style={{ flex: "1 1 220px" }}>
-                  <span className="hint">Model</span>
-                  <input className="field mono" list="price-models" placeholder="model" value={draft.model} onChange={(e) => choose(e.target.value)} />
+                  <span className="hint">{t.models.model}</span>
+                  <input className="field mono" list="price-models" placeholder={t.models.model.toLowerCase()} value={draft.model} onChange={(e) => choose(e.target.value)} />
                 </label>
                 <datalist id="price-models">
                   {Object.keys(builtIn).map((m) => <option key={m} value={m} />)}
                 </datalist>
-                {PRICE_FIELDS.map(([field, name]) => (
+                {PRICE_FIELDS.map((field) => (
                   <label key={field} className="pricefield" style={{ width: 112 }}>
-                    <span className="hint">{name}</span>
+                    <span className="hint">{t.settings.priceFields[field]}</span>
                     <input className="field mono" type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
                   </label>
                 ))}
               </div>
               <div className="row">
-                <span className="hint" style={{ flex: 1 }}>A known model starts from its list price. You can also type a name.</span>
-                <button type="submit" className="btn sm">Set price</button>
+                <span className="hint" style={{ flex: 1 }}>{t.settings.priceHint}</span>
+                <button type="submit" className="btn sm">{t.settings.setPrice}</button>
               </div>
             </form>
           </div>
@@ -656,6 +682,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
 }
 
 function Shortcut({ action, label, custom, save, hit }: { action: Action; label: string; custom: Settings["shortcuts"]; save: Save; hit: string | null }) {
+  const t = useT();
   const [recording, setRecording] = useState(false);
   const [problem, setProblem] = useState("");
   const combos = bindings(custom);
@@ -668,11 +695,11 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
     if (e.key === "Escape") return (setRecording(false), setProblem(""));
     const combo = comboOf(e);
     if (!combo) {
-      if (!["Control", "Alt", "Shift", "Meta"].includes(e.key)) setProblem("Use Ctrl, Alt or an F key.");
+      if (!["Control", "Alt", "Shift", "Meta"].includes(e.key)) setProblem(t.settings.useModifier);
       return;
     }
     const taken = ACTIONS.find((a) => a.id !== action && combos[a.id] === combo);
-    if (taken) return setProblem(`Already used by “${taken.label}”.`);
+    if (taken) return setProblem(t.settings.alreadyUsed(t.shortcuts[taken.id]));
     setRecording(false);
     setProblem("");
     void save({ shortcuts: { ...custom, [action]: combo } });
@@ -686,7 +713,7 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
 
   return (
     <Item id={`shortcut-${action}`} hit={hit} title={label} desc={problem || undefined}>
-      {custom[action] && <button type="button" className="btn sm ghost" onClick={reset}>Reset</button>}
+      {custom[action] && <button type="button" className="btn sm ghost" onClick={reset}>{t.settings.reset}</button>}
       <button
         type="button"
         className={`opt mono ${recording ? "on" : ""}`}
@@ -695,7 +722,7 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
         onBlur={() => (setRecording(false), setProblem(""))}
         onKeyDown={record}
       >
-        {recording ? "press keys…" : combos[action]}
+        {recording ? t.settings.pressKeys : combos[action]}
       </button>
     </Item>
   );
@@ -706,9 +733,10 @@ function Option({ on, onClick, children }: { on: boolean; onClick: () => void; c
 }
 
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  const t = useT();
   return (
     <button type="button" className={`opt ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={onClick}>
-      <span className="sw" aria-hidden />{on ? "On" : "Off"}
+      <span className="sw" aria-hidden />{on ? t.settings.on : t.settings.off}
     </button>
   );
 }

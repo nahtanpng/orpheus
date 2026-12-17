@@ -3,9 +3,11 @@ import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, C
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, sessionsOf, STATE_NAMES, nested } from "../store/board";
+import { baseName, columnOf, sessionsOf, nested } from "../store/board";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
@@ -19,12 +21,13 @@ export async function addProject(): Promise<string | null> {
     useApp.setState({ projects: await api.projects() });
     return root;
   } catch (e) {
-    useApp.getState().fail(e, "Could not add the project");
+    useApp.getState().fail(e, texts().sidebar.addProjectFailed);
     return null;
   }
 }
 
 export function Sidebar() {
+  const t = useT();
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
@@ -39,46 +42,46 @@ export function Sidebar() {
   const botsWorking = new Set(agents.filter((a) => a.bot && columnOf(a.state) === "working").map((a) => a.bot)).size;
 
   return (
-    <nav aria-label="Navigation" className="side">
+    <nav aria-label={t.sidebar.navigation} className="side">
       <div className="row" style={{ gap: 10, padding: "0 6px", height: 36, flex: "none" }}>
         <Logo waiting={turns > 0} />
         <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.03em" }}>orpheus</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <button className="btn white" style={{ justifyContent: "space-between", width: "100%" }} onClick={() => useApp.setState({ modal: "new" })}>
-          <span className="row"><Plus size={16} />New task</span>
+          <span className="row"><Plus size={16} />{t.sidebar.newTask}</span>
           <span className="kbd">{keys.new_task}</span>
         </button>
         <button className="btn" style={{ justifyContent: "space-between", width: "100%", color: "var(--muted)" }} onClick={() => useApp.setState({ modal: "palette" })}>
-          <span className="row"><Search size={16} />Search</span>
+          <span className="row"><Search size={16} />{t.sidebar.search}</span>
           <span className="kbd">{keys.search}</span>
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <button className={`nav ${view.name === "board" && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
-          <Columns3 size={16} />Board<span className="n">{agents.length}</span>
+          <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length}</span>
         </button>
         <button className="nav" style={{ color: "var(--text)" }} onClick={jumpOldest}>
-          <span className="dot turn" style={{ margin: "0 4px" }} />Your turn<span className="n turn">{turns}</span>
+          <span className="dot turn" style={{ margin: "0 4px" }} />{t.sidebar.yourTurn}<span className="n turn">{turns}</span>
         </button>
         <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
-          <Bot size={16} />Bots<span className="n">{bots}</span>
+          <Bot size={16} />{t.sidebar.bots}<span className="n">{bots}</span>
         </button>
         <button className={`nav ${view.name === "office" ? "on" : ""}`} onClick={() => open({ name: "office" })}>
-          <Building2 size={16} />Office<span className="n">{botsWorking || ""}</span>
+          <Building2 size={16} />{t.sidebar.office}<span className="n">{botsWorking || ""}</span>
         </button>
         <button className={`nav ${view.name === "archive" ? "on" : ""}`} onClick={() => open({ name: "archive" })}>
-          <Archive size={16} />Archived
+          <Archive size={16} />{t.sidebar.archived}
         </button>
         <button className={`nav ${view.name === "automations" ? "on" : ""}`} onClick={() => open({ name: "automations" })}>
-          <Clock size={16} />Automations
+          <Clock size={16} />{t.sidebar.automations}
         </button>
         <button className={`nav ${view.name === "spend" ? "on" : ""}`} onClick={() => open({ name: "spend" })}>
-          <CircleDollarSign size={16} />Spend
+          <CircleDollarSign size={16} />{t.sidebar.spend}
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <span className="grp">Projects</span>
+        <span className="grp">{t.sidebar.projects}</span>
         {projects.map((p) => {
           const sessions = sessionsOf(agents, p);
           const expanded = sessions.length > 0 && !collapsed[p];
@@ -98,7 +101,7 @@ export function Sidebar() {
                 {sessions.length > 0 && (
                   <button
                     className="fold"
-                    aria-label={`Sessions of ${baseName(p)}`}
+                    aria-label={t.sidebar.sessionsOf(baseName(p))}
                     aria-expanded={expanded}
                     onClick={() => setCollapsed({ ...collapsed, [p]: expanded })}
                   >
@@ -110,18 +113,18 @@ export function Sidebar() {
                 <div className="sessions">
                   {nested(sessions).map(({ agent: a, depth }) => {
                     const column = columnOf(a.state);
-                    const title = a.title || "untitled";
+                    const title = a.title || t.common.untitled;
                     const on = view.name === "agent" && view.id === a.id;
                     return (
                       <button
                         key={a.id}
                         className={`nav ${on ? "on" : ""}`}
                         style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
-                        title={`${title} · ${STATE_NAMES[column]}`}
+                        title={`${title} · ${t.columns[column].title}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}
                       >
-                        <span className={`dot ${column}`} role="img" aria-label={STATE_NAMES[column]} />
+                        <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         <span className="ell">{title}</span>
                       </button>
                     );
@@ -132,17 +135,17 @@ export function Sidebar() {
           );
         })}
         <button className="nav" style={{ color: "var(--faint)" }} onClick={() => void addProject()}>
-          <Plus size={16} />Add project
+          <Plus size={16} />{t.sidebar.addProject}
         </button>
       </div>
       <button className={`nav ${view.name === "settings" ? "on" : ""}`} style={{ marginTop: "auto", flex: "none" }} onClick={() => open({ name: "settings" })}>
-        <Settings size={16} />Settings
+        <Settings size={16} />{t.sidebar.settings}
       </button>
       <UpdateButton />
       <LimitChip />
       <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
         <span className={`dot ${working > 0 ? "working" : "idle"}`} />
-        <span className="muted" style={{ fontSize: 13 }}>{working} working now</span>
+        <span className="muted" style={{ fontSize: 13 }}>{t.sidebar.workingNow(working)}</span>
       </div>
     </nav>
   );

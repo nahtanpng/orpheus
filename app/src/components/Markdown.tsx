@@ -2,6 +2,8 @@ import { Check, Copy } from "lucide-react";
 import { type ComponentProps, isValidElement, memo, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { api } from "../lib/ipc";
 import { useApp } from "../store/app";
 
@@ -16,6 +18,7 @@ function Link({ href, children }: ComponentProps<"a">) {
 }
 
 function Code({ children }: ComponentProps<"pre">) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const code = isValidElement<ComponentProps<"code">>(children) ? children.props : null;
   const language = code?.className?.replace("language-", "") ?? "";
@@ -27,14 +30,14 @@ function Code({ children }: ComponentProps<"pre">) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       })
-      .catch((e) => useApp.getState().fail(e, "Could not copy"));
+      .catch((e) => useApp.getState().fail(e, texts().common.copyFailed));
   return (
     <div className="codeblock">
       <div className="row">
         <span className="meta">{language}</span>
         <button type="button" className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={copy}>
           {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? "Copied" : "Copy"}
+          {copied ? t.common.copied : t.common.copy}
         </button>
       </div>
       <pre>{text}</pre>
@@ -46,7 +49,7 @@ const COMPONENTS: Components = {
   a: Link,
   pre: Code,
   // Nothing is fetched from where the text says: the address can be opened.
-  img: ({ src, alt }) => <Link href={typeof src === "string" ? src : undefined}>{alt || "image"}</Link>,
+  img: ({ src, alt }) => <Link href={typeof src === "string" ? src : undefined}>{alt || texts().common.image}</Link>,
 };
 
 /** What the agent wrote. Raw HTML is left out. */

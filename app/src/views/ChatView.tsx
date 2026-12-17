@@ -5,6 +5,8 @@ import { Markdown } from "../components/Markdown";
 import { AgentQuestion } from "../components/QuestionActions";
 import { Filo } from "../components/Sprite";
 import { type Agent, api, type ChatSubagent } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useChat } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
@@ -34,6 +36,7 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
   onTerminal: () => void;
   onDiff: () => void;
 }) {
+  const t = useT();
   const id = agent.id;
   const who = agent.bot ?? agent.kind;
   const editChat = useApp((s) => s.editChat);
@@ -86,7 +89,7 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
           pending: answering ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
         })),
       )
-      .catch((e) => fail(e, "The message was not sent"))
+      .catch((e) => fail(e, texts().chat.notSent))
       .finally(() => setSending(false));
   };
   const stop = () => void api.pause(id).catch((e) => fail(e));
@@ -112,21 +115,21 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
         <Scroll follow={[chat.items, waiting.length, question?.id, blocked, limit, working]}>
           {chat.error ? (
             <div className="chat-note">
-              <span className="err">Could not read the conversation.</span>
+              <span className="err">{t.chat.readFailed}</span>
               <span className="meta">{chat.error}</span>
               <div className="row">
-                <button className="btn sm" onClick={chat.retry}>Retry</button>
-                <button className="btn sm" onClick={onTerminal}>Open Terminal</button>
+                <button className="btn sm" onClick={chat.retry}>{t.common.retry}</button>
+                <button className="btn sm" onClick={onTerminal}>{t.chat.openTerminal}</button>
               </div>
             </div>
           ) : !chat.loaded ? (
-            <p className="meta">loading…</p>
+            <p className="meta">{t.common.loading}</p>
           ) : (
             chat.items.length === 0 && !blocked && (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: 32, textAlign: "center" }}>
                 <Filo pose="idle" scale={2} />
-                <span>Nothing said yet.</span>
-                <span className="meta">Messages show up as {who} writes them to its transcript.</span>
+                <span>{t.chat.empty}</span>
+                <span className="meta">{t.chat.emptyHint(who)}</span>
               </div>
             )
           )}
@@ -134,7 +137,7 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
-              <span style={{ fontSize: 13 }}>{starting ? "Starting…" : "Working"}</span>
+              <span style={{ fontSize: 13 }}>{starting ? t.chat.starting : t.columns.working.title}</span>
               {running?.type === "tool" && <span className="meta ell">{relative(running.summary, agent.cwd)}</span>}
             </div>
           )}
@@ -143,16 +146,16 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
               <span className="mono" style={{ fontSize: 12 }}>
                 <span style={{ color: "var(--done)" }}>+{agent.added}</span> <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
               </span>
-              <span className="meta">in this task</span>
-              <button className="btn sm" style={{ marginLeft: "auto" }} onClick={onDiff}>View diff</button>
+              <span className="meta">{t.chat.inThisTask}</span>
+              <button className="btn sm" style={{ marginLeft: "auto" }} onClick={onDiff}>{t.chat.viewDiff}</button>
             </div>
           )}
           {question && <AgentQuestion key={question.id} agent={agent} keys={keys && composing} />}
           {limit && !exited && (
             <Turn title={limit}>
-              <span>The session stays open; send a message after the reset.</span>
+              <span>{t.chat.afterReset}</span>
               <div className="row">
-                <button className="btn sm" onClick={onTerminal}>Open Terminal</button>
+                <button className="btn sm" onClick={onTerminal}>{t.chat.openTerminal}</button>
               </div>
             </Turn>
           )}
@@ -164,9 +167,9 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
         <div className="chat-foot">
           {waiting.map((p) => (
             <div key={p.id} className="pending">
-              <span className="meta">{working ? "queued" : "sent"}</span>
+              <span className="meta">{working ? t.chat.queued : t.chat.sent}</span>
               <span className="ell" title={p.text}>{p.text}</span>
-              <button className="btn sm ghost" style={{ marginLeft: "auto", padding: "0 6px" }} aria-label="Dismiss" title="Stop waiting for it here" onClick={() => editChat(id, (box) => ({ pending: box.pending.filter((q) => q.id !== p.id) }))}>
+              <button className="btn sm ghost" style={{ marginLeft: "auto", padding: "0 6px" }} aria-label={t.common.dismiss} title={t.chat.stopWaiting} onClick={() => editChat(id, (box) => ({ pending: box.pending.filter((q) => q.id !== p.id) }))}>
                 <X size={13} />
               </button>
             </div>
@@ -175,7 +178,7 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {files.map((f) => (
-                  <button key={f} className="btn sm" title={`${f} · remove`} onClick={() => editChat(id, (box) => ({ files: box.files.filter((x) => x !== f) }))}>
+                  <button key={f} className="btn sm" title={`${f} · ${t.chat.remove}`} onClick={() => editChat(id, (box) => ({ files: box.files.filter((x) => x !== f) }))}>
                     {baseName(f)}
                     <X size={12} />
                   </button>
@@ -184,34 +187,34 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
             )}
             <textarea
               ref={field}
-              aria-label="Message"
+              aria-label={t.chat.message}
               rows={2}
               value={draft}
               disabled={blocked || (exited && !canResume(agent))}
               placeholder={
-                blocked ? "Answer in Terminal first"
-                : question?.kind === "permission" ? `A message now denies the request and tells ${who} why…`
-                : question ? "A message is sent as your answer…"
-                : exited ? (canResume(agent) ? `Message ${who}… (resumes the conversation)` : "There is no saved conversation to resume")
-                : `Message ${who}…`
+                blocked ? t.chat.answerInTerminal
+                : question?.kind === "permission" ? t.chat.denies(who)
+                : question ? t.chat.asAnswer
+                : exited ? (canResume(agent) ? t.chat.messageResumes(who) : t.chat.nothingToResume)
+                : t.chat.messageTo(who)
               }
               onChange={(e) => editChat(id, () => ({ draft: e.target.value }))}
               onKeyDown={onKey}
               onPaste={(e) => void takePastedImages(e, attach)}
             />
             <div className="row">
-              <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label="Attach files" title="Attach files" onClick={() => void choose().catch((e) => fail(e))}>
+              <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void choose().catch((e) => fail(e))}>
                 <Paperclip size={15} />
               </button>
-              <span className="meta ell">{over ? "drop to attach" : "Shift Enter new line · drop or paste files"}</span>
+              <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
               <span style={{ marginLeft: "auto" }} />
               {working && (
                 <button className="btn sm" onClick={stop}>
-                  <Square size={12} />Stop<span className="kbd">Esc</span>
+                  <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
                 </button>
               )}
               <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={send}>
-                {working ? "Queue" : "Send"}<span className="kbd">Enter</span>
+                {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
               </button>
             </div>
           </div>
@@ -253,6 +256,7 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
   onDiff: () => void;
   onOpen: OpenSubagent;
 }) {
+  const t = useT();
   const [shown, setShown] = useState(PAGE);
   const from = Math.max(0, items.length - shown);
   // Calls in a row sit closer than the messages around them.
@@ -267,7 +271,7 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
     <>
       {from > 0 && (
         <button className="btn sm ghost" style={{ alignSelf: "center" }} onClick={() => setShown(shown + PAGE)}>
-          Show earlier messages
+          {t.chat.earlier}
         </button>
       )}
       {groups.map((group) => {
@@ -284,9 +288,9 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
               return (
                 <button key={item.id} className="subrow" disabled={!sub} onClick={() => sub && onOpen(sub, item.description)}>
                   <span className={`dot ${done ? "done" : live ? "working" : "idle"}`} />
-                  <span className="muted">Subagent</span>
+                  <span className="muted">{t.chat.subagent}</span>
                   <span className="ell">{item.description}</span>
-                  {sub && <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{sub.tools} tools · {duration(sub.seconds)}</span>}
+                  {sub && <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>}
                   {sub && <ChevronRight size={14} />}
                 </button>
               );
@@ -300,6 +304,7 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
 
 const Tool = memo(
   function Tool({ item, cwd, live, onDiff }: { item: Extract<Item, { type: "tool" }>; cwd: string; live: boolean; onDiff: () => void }) {
+    const t = useT();
     const [open, setOpen] = useState(false);
     const result = item.result;
     // Only files of the task show in its diff.
@@ -314,9 +319,9 @@ const Tool = memo(
             <span className="mono ell" style={{ fontSize: 12 }}>{summary}</span>
             <span style={{ marginLeft: "auto" }} />
             {!result ? (
-              live ? <span className="dot working" /> : <span className="meta">no result</span>
+              live ? <span className="dot working" /> : <span className="meta">{t.chat.noResult}</span>
             ) : !result.ok ? (
-              <span className="err">{result.note ?? "failed"}</span>
+              <span className="err">{result.note ?? t.chat.failed}</span>
             ) : item.file ? (
               <span className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                 <span style={{ color: "var(--done)" }}>+{result.added}</span> <span style={{ color: "var(--del)" }}>−{result.removed}</span>
@@ -326,7 +331,7 @@ const Tool = memo(
             )}
           </button>
           {inTask && result?.ok && (
-            <button className="mdlink" style={{ flex: "none", fontSize: 12 }} onClick={onDiff}>View diff</button>
+            <button className="mdlink" style={{ flex: "none", fontSize: 12 }} onClick={onDiff}>{t.chat.viewDiff}</button>
           )}
         </div>
         {open && result && <pre className="cmd toolout">{result.output}</pre>}
@@ -338,14 +343,15 @@ const Tool = memo(
 );
 
 function Subagent({ agent, sub, description, covered, onBack }: { agent: Agent; sub: ChatSubagent; description: string; covered: boolean; onBack: () => void }) {
+  const t = useT();
   const chat = useChat(agent.id, sub.agent, !covered);
   return (
     <Scroll follow={[chat.items]}>
       <div className="row">
         <button className="btn sm ghost" onClick={onBack}>
-          <ArrowLeft size={14} />Back to {agent.bot ?? agent.kind}
+          <ArrowLeft size={14} />{t.chat.backTo(agent.bot ?? agent.kind)}
         </button>
-        <span className="meta" style={{ marginLeft: "auto" }}>{sub.tools} tools · {duration(sub.seconds)}</span>
+        <span className="meta" style={{ marginLeft: "auto" }}>{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>
       </div>
       <strong style={{ fontWeight: 600 }}>{description}</strong>
       {chat.error && <span className="err">{chat.error}</span>}
@@ -368,6 +374,7 @@ function Turn({ title, children }: { title: string; children: ReactNode }) {
 
 /** What the chat can't show: a login, folder trust, a plan or a menu. */
 function Waiting({ who, setup, screen, onTerminal }: { who: string; setup: boolean; screen: () => string; onTerminal: () => void }) {
+  const t = useT();
   const [tail, setTail] = useState("");
   const read = useRef(screen);
   read.current = screen;
@@ -378,15 +385,15 @@ function Waiting({ who, setup, screen, onTerminal }: { who: string; setup: boole
     return () => clearInterval(timer);
   }, []);
   return (
-    <Turn title={setup ? "The project's setup is in the terminal" : `${who} is waiting in the terminal`}>
+    <Turn title={setup ? t.chat.setupInTerminal : t.chat.waitingInTerminal(who)}>
       <span>
         {setup
-          ? "It runs before the agent starts. If it failed, retry or skip it there."
-          : "It shows something the chat cannot: a login, folder trust, a plan to approve or a menu. What you wrote is kept and nothing is sent from here until you answer."}
+          ? t.chat.setupHint
+          : t.chat.waitingHint}
       </span>
       {tail && <pre className="cmd">{tail}</pre>}
       <div className="row">
-        <button className="btn sm white" onClick={onTerminal}>Continue in Terminal</button>
+        <button className="btn sm white" onClick={onTerminal}>{t.chat.continueInTerminal}</button>
       </div>
     </Turn>
   );

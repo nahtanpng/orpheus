@@ -35,6 +35,19 @@ impl Default for Notifications {
     }
 }
 
+/// The language of the interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    /// Follows the system's language.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+}
+
 /// Cheaper choices and tighter limits, to spend fewer tokens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -85,6 +98,7 @@ impl Saving {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub language: Language,
     pub default_agent: AgentKind,
     pub claude: AgentDefaults,
     pub codex: AgentDefaults,
@@ -106,6 +120,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: Language::default(),
             default_agent: AgentKind::Claude,
             claude: AgentDefaults::default(),
             codex: AgentDefaults::default(),
@@ -260,6 +275,20 @@ mod tests {
         let settings = Settings::load(dir.path());
         assert_eq!(settings.default_agent, AgentKind::Codex);
         assert_eq!(settings.editor, Editor::default());
+    }
+
+    #[test]
+    fn the_language_follows_the_system_until_one_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), r#"{"default_agent":"codex"}"#).unwrap();
+        let mut settings = Settings::load(dir.path());
+        assert_eq!(settings.language, Language::Auto);
+
+        settings.language = Language::PtBr;
+        settings.save(dir.path()).unwrap();
+        let json = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+        assert!(json.contains(r#""language": "pt-BR""#));
+        assert_eq!(Settings::load(dir.path()).language, Language::PtBr);
     }
 
     #[test]

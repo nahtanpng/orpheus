@@ -6,18 +6,6 @@ export type Activity =
   | "typing" | "terminal" | "reading" | "web" | "talking" | "thinking"
   | "asking" | "celebrating" | "coffee";
 
-export const ACTIVITY_NAMES: Record<Activity, string> = {
-  typing: "Writing code",
-  terminal: "Running commands",
-  reading: "Reading",
-  web: "Browsing the web",
-  talking: "Talking",
-  thinking: "Thinking",
-  asking: "Waiting for you",
-  celebrating: "Done",
-  coffee: "Coffee break",
-};
-
 export interface Tool {
   name: string;
   summary: string;

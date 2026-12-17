@@ -1,6 +1,8 @@
 import { Code, Download, Pause, RotateCw, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Agent, api, type EditorProgress } from "../lib/ipc";
+import { useT } from "../i18n/useT";
+import { t as texts } from "../i18n";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
 
@@ -14,14 +16,13 @@ type Phase =
 
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
-const STEPS = { download: "Downloading", verify: "Checking the download", extract: "Unpacking" };
-
 /**
  * VS Code in the browser (code-server), running on this computer, on the
  * task's folder. It stays mounted once opened, so going to the terminal and
  * back does not reload it.
  */
 export function EditorView({ agent, active }: { agent: Agent; active: boolean }) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [dismissed, setDismissed] = useState(false);
   const { fail } = useApp.getState();
@@ -59,7 +60,7 @@ export function EditorView({ agent, active }: { agent: Agent; active: boolean })
       .editorStatus()
       .then((status) => {
         if (status.installed) start();
-        else if (!status.supported) show({ kind: "error", message: "There is no web editor for this system. Open the task in your own editor instead." });
+        else if (!status.supported) show({ kind: "error", message: texts().webEditor.unsupported });
         else if (status.installing) show({ kind: "installing", progress: null });
         else show({ kind: "missing", size: status.size });
       })
@@ -75,17 +76,17 @@ export function EditorView({ agent, active }: { agent: Agent; active: boolean })
       {phase.kind === "ready" && working && !dismissed && (
         <div className="banner" role="status">
           <TriangleAlert size={15} aria-hidden style={{ color: "var(--muted)", flex: "none" }} />
-          <span style={{ fontSize: 13, flex: 1 }}>The agent is editing these files. Save with care: a file changed on disk is reloaded here.</span>
+          <span style={{ fontSize: 13, flex: 1 }}>{t.webEditor.agentEditing}</span>
           <button type="button" className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}>
-            <Pause size={14} />Pause
+            <Pause size={14} />{t.agent.pause}
           </button>
-          <button type="button" className="btn sm ghost" aria-label="Dismiss" style={{ width: 28, padding: 0, justifyContent: "center" }} onClick={() => setDismissed(true)}>
+          <button type="button" className="btn sm ghost" aria-label={t.common.dismiss} style={{ width: 28, padding: 0, justifyContent: "center" }} onClick={() => setDismissed(true)}>
             <X size={14} />
           </button>
         </div>
       )}
       {phase.kind === "ready" ? (
-        <iframe title="Editor" src={phase.url} allow="clipboard-read; clipboard-write" style={{ flex: 1, minHeight: 0, width: "100%", border: 0, background: "var(--bg)" }} />
+        <iframe title={t.agent.editor} src={phase.url} allow="clipboard-read; clipboard-write" style={{ flex: 1, minHeight: 0, width: "100%", border: 0, background: "var(--bg)" }} />
       ) : (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center", maxWidth: 420, width: "100%" }}>
@@ -98,6 +99,7 @@ export function EditorView({ agent, active }: { agent: Agent; active: boolean })
 }
 
 function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Agent; onInstall: () => void; onRetry: () => void }) {
+  const t = useT();
   const { fail } = useApp.getState();
   switch (phase.kind) {
     case "loading":
@@ -105,22 +107,22 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
       return (
         <>
           <span className="dot working" />
-          <span style={{ color: "var(--muted)" }}>{phase.kind === "starting" ? "Starting the editor…" : "Looking for the editor…"}</span>
+          <span style={{ color: "var(--muted)" }}>{phase.kind === "starting" ? t.webEditor.starting : t.webEditor.looking}</span>
         </>
       );
     case "missing":
       return (
         <>
           <span className="ic"><Code size={18} aria-hidden /></span>
-          <h2 style={{ fontSize: 18, fontWeight: 600 }}>Edit by hand, here</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600 }}>{t.webEditor.title}</h2>
           <p style={{ color: "var(--muted)", fontSize: 13 }}>
-            The editor is VS Code, running on this computer, on the files of this task. It is downloaded once and kept.
+            {t.webEditor.what}
           </p>
           <button type="button" className="btn white" onClick={onInstall}>
-            <Download size={14} />Download VS Code
+            <Download size={14} />{t.webEditor.download}
             <span className="meta" style={{ color: "inherit", opacity: 0.6 }}>{mb(phase.size)}</span>
           </button>
-          <button type="button" className="btn sm ghost" onClick={() => void api.openInEditor(agent.id).catch((e) => fail(e))}>Open in my own editor instead</button>
+          <button type="button" className="btn sm ghost" onClick={() => void api.openInEditor(agent.id).catch((e) => fail(e))}>{t.webEditor.openOwnInstead}</button>
         </>
       );
     case "installing": {
@@ -128,11 +130,11 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
       const pct = p && p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
       return (
         <>
-          <span style={{ fontWeight: 600 }}>{p ? STEPS[p.phase] : "Preparing…"}</span>
+          <span style={{ fontWeight: 600 }}>{p ? t.webEditor.steps[p.phase] : t.webEditor.preparing}</span>
           <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ width: "100%", height: 8, borderRadius: 4, background: "var(--s3)", overflow: "hidden" }}>
             <div style={{ width: `${pct}%`, height: "100%", background: "var(--text)", transition: "width .25s" }} />
           </div>
-          {p?.phase === "download" && <span className="meta mono">{mb(p.done)} of {mb(p.total)} · {pct}%</span>}
+          {p?.phase === "download" && <span className="meta mono">{t.settings.downloaded(mb(p.done), mb(p.total))} · {pct}%</span>}
         </>
       );
     }
@@ -140,11 +142,11 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
       return (
         <>
           <span className="ic bad"><TriangleAlert size={18} aria-hidden /></span>
-          <h2 style={{ fontSize: 18, fontWeight: 600 }}>The editor did not open</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 600 }}>{t.webEditor.didNotOpen}</h2>
           <pre className="cmd" style={{ width: "100%", textAlign: "left", maxHeight: 200, overflow: "auto" }}>{phase.message}</pre>
           <div className="row" style={{ gap: 8 }}>
-            <button type="button" className="btn white" onClick={onRetry}><RotateCw size={14} />Try again</button>
-            <button type="button" className="btn ghost" onClick={() => void api.openInEditor(agent.id).catch((e) => fail(e))}>Open in my own editor</button>
+            <button type="button" className="btn white" onClick={onRetry}><RotateCw size={14} />{t.common.retry}</button>
+            <button type="button" className="btn ghost" onClick={() => void api.openInEditor(agent.id).catch((e) => fail(e))}>{t.webEditor.openOwn}</button>
           </div>
         </>
       );

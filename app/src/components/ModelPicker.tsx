@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { type Family, findModel, type ModelRow, modelName, modelRows } from "../store/models";
 import { AgentIcon } from "./AgentIcon";
@@ -27,12 +28,13 @@ export function ModelChip(props: {
   /** Fills the width of its field, like an input. */
   full?: boolean;
 }) {
+  const t = useT();
   const { family, value, fallback } = props;
   const catalog = useCatalog(family);
-  const shown = value ? modelName(catalog, value) : fallback ? `Default (${modelName(catalog, fallback)})` : "Default model";
+  const shown = value ? modelName(catalog, value) : fallback ? t.models.defaultOf(modelName(catalog, fallback)) : t.models.defaultModel;
   return (
     <Popover
-      label={props.label ?? "Model"}
+      label={props.label ?? t.models.model}
       width={380}
       className={`pick ${props.wide ? "wide" : ""} ${props.full ? "full" : ""}`}
       chip={
@@ -46,7 +48,7 @@ export function ModelChip(props: {
         <ModelPanel
           family={family}
           value={value}
-          defaultHint={fallback ? `${modelName(catalog, fallback)}, from your Orpheus settings` : `what ${CLI[family]} is set to`}
+          defaultHint={fallback ? t.models.fromSettings(modelName(catalog, fallback)) : t.models.whatCliIsSetTo(CLI[family])}
           onPick={(next) => {
             props.onPick(next);
             close();
@@ -58,6 +60,7 @@ export function ModelChip(props: {
 }
 
 function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; value: string; defaultHint: string; onPick: (value: string) => void }) {
+  const t = useT();
   const catalog = useCatalog(family);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(() => !!findModel(catalog, value)?.folded);
@@ -65,7 +68,7 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
   const selected = value ? (findModel(catalog, value)?.value ?? value) : "";
   const open = expanded || query.trim() !== "";
   const missing = catalog?.source === "missing";
-  const source = !catalog || catalog.source === "cli" ? (family === "claude" ? "from your Claude Code" : "from codex debug models") : missing ? "no list" : "built-in list";
+  const source = !catalog || catalog.source === "cli" ? (family === "claude" ? t.models.fromClaude : t.models.fromCodex) : missing ? t.models.noList : t.models.builtIn;
 
   const row = (r: ModelRow) => (
     <button key={r.value} type="button" data-item className="item" aria-pressed={r.value === selected} onClick={() => onPick(r.value)} title={r.hint}>
@@ -80,8 +83,8 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
       <div className="popsearch">
         <AgentIcon kind={family} />
         <input
-          aria-label={`Search ${CLI[family]} models`}
-          placeholder={`Search ${CLI[family]} models…`}
+          aria-label={t.models.search(CLI[family])}
+          placeholder={`${t.models.search(CLI[family])}…`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -96,20 +99,20 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
       </div>
       <div className="popbody">
         {top.map(row)}
-        {!catalog && <p className="popnote">Asking {CLI[family]} for its models…</p>}
+        {!catalog && <p className="popnote">{t.models.asking(CLI[family])}</p>}
         {folded.length > 0 && !query.trim() && (
           <button type="button" data-item className="item fold-item" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Fewer models" : family === "claude" ? "Pinned and older versions" : `More models (${folded.length})`}
+            {expanded ? t.models.fewer : family === "claude" ? t.models.pinned : t.models.more(folded.length)}
             {expanded ? <ChevronDown size={14} className="tick" /> : <ChevronRight size={14} className="tick" />}
           </button>
         )}
         {open && folded.map(row)}
         {custom && (
           <>
-            <p className="popnote">No models match your search.</p>
+            <p className="popnote">{t.models.noMatch}</p>
             <button type="button" data-item className="item" onClick={() => onPick(custom)}>
               <Plus size={14} />
-              <span className="ell">Use “{custom}” as a custom model</span>
+              <span className="ell">{t.models.useCustom(custom)}</span>
             </button>
           </>
         )}
@@ -117,7 +120,7 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
       </div>
       <div className="popfoot">
         <span className="meta">{source}</span>
-        <button type="button" className="btn sm ghost" aria-label="Refresh the list" onClick={() => useApp.getState().loadModels(family, true)}>
+        <button type="button" className="btn sm ghost" aria-label={t.models.refresh} onClick={() => useApp.getState().loadModels(family, true)}>
           <RefreshCw size={14} />
         </button>
       </div>

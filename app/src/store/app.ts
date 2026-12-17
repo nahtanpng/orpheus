@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { setLanguage, t } from "../i18n";
 import { api, type Bot, type Catalog, type HubEvent, type Settings } from "../lib/ipc";
 import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
 import { type ChatBox, EMPTY_BOX } from "./chat";
@@ -47,6 +48,7 @@ interface AppState extends Data {
 }
 
 const DEFAULT_SETTINGS: Settings = {
+  language: "auto",
   default_agent: "claude",
   claude: { model: null, effort: null },
   codex: { model: null, effort: null },
@@ -112,7 +114,7 @@ export const useApp = create<AppState>((set, get) => ({
   jumpOldest: () => {
     const next = longestWaiting(Object.values(get().agents));
     if (next) get().open({ name: "agent", id: next.id });
-    else get().toast({ text: "Nobody is waiting for you right now." });
+    else get().toast({ text: t().app.nobodyWaiting });
   },
   refresh: async () => {
     const [agents, messages, projects, bots, settings, usage] = await Promise.all([
@@ -131,7 +133,7 @@ export const useApp = create<AppState>((set, get) => ({
     api
       .resume(id)
       .then((agent) => get().apply({ type: "agent", agent }))
-      .catch((e) => get().fail(e, "Could not resume the agent")),
+      .catch((e) => get().fail(e, t().app.resumeFailed)),
   toast: (toast) => {
     const id = nextToast++;
     // Errors stack up; a regular notice replaces the previous one.
@@ -139,5 +141,10 @@ export const useApp = create<AppState>((set, get) => ({
     if (!toast.error) setTimeout(() => get().dismiss(id), 6000);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-  fail: (error, title = "Something went wrong") => get().toast({ text: title, detail: String(error), error: true }),
+  fail: (error, title = t().app.wentWrong) => get().toast({ text: title, detail: String(error), error: true }),
 }));
+
+// Subscribed before any component, so what they render already reads the new language.
+useApp.subscribe((s, before) => {
+  if (s.settings.language !== before.settings.language) setLanguage(s.settings.language);
+});

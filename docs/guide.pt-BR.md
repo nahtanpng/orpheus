@@ -116,6 +116,7 @@ Eles podem ser mudados em Settings.
 ### Onde as coisas ficam
 
 - As worktrees ficam em `~/.orpheus/worktrees/` (configurável em Settings), os bots em `~/.orpheus/bots/`, e o banco de dados e as configurações em `~/.local/share/orpheus/`. No Windows, `~` é a sua pasta de usuário e o banco de dados e as configurações ficam em `%LOCALAPPDATA%\orpheus\`.
+- O app está em inglês ou português do Brasil. Ele segue o idioma do sistema até você escolher um em Configurações, Idioma; a bandeja e as notificações seguem a mesma escolha.
 - `ORPHEUS_HOME=<pasta>` mantém tudo dentro de uma pasta só.
 
 ### Preparação do projeto: `.orpheus.toml`

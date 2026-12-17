@@ -1,6 +1,8 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { Message } from "../lib/ipc";
+import { locale } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import type { ColumnId } from "../store/board";
 import { Avatar, Filo } from "./Sprite";
@@ -45,19 +47,21 @@ export function Dialog(props: {
 }
 
 export function CloseButton({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button type="button" className="btn sm ghost" onClick={onClick}>
-      Close<span className="kbd">Esc</span>
+      {t.common.close}<span className="kbd">Esc</span>
     </button>
   );
 }
 
 export function Toasts() {
+  const t = useT();
   const toasts = useApp((s) => s.toasts);
   const dismiss = useApp((s) => s.dismiss);
   if (toasts.length === 0) return null;
-  const errors = toasts.filter((t) => t.error);
-  const info = toasts.find((t) => !t.error);
+  const errors = toasts.filter((toast) => toast.error);
+  const info = toasts.find((toast) => !toast.error);
   return (
     <>
       {info && errors.length === 0 && (
@@ -65,30 +69,30 @@ export function Toasts() {
           <span>{info.text}</span>
           {info.undo && (
             <button className="btn sm" onClick={() => (info.undo!(), dismiss(info.id))}>
-              Undo
+              {t.common.undo}
             </button>
           )}
-          <button className="btn sm ghost" aria-label="Dismiss notice" onClick={() => dismiss(info.id)}>
+          <button className="btn sm ghost" aria-label={t.common.dismissNotice} onClick={() => dismiss(info.id)}>
             <X size={14} />
           </button>
         </div>
       )}
       {errors.length > 0 && (
         <div className="toasts" role="alert">
-          {errors.map((t) => (
-            <div key={t.id} className="etoast">
+          {errors.map((toast) => (
+            <div key={toast.id} className="etoast">
               <div style={{ minWidth: 0, flex: 1 }}>
-                <strong>{t.text}</strong>
-                <pre className="cmd" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>{t.detail}</pre>
+                <strong>{toast.text}</strong>
+                <pre className="cmd" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>{toast.detail}</pre>
                 <button
                   className="btn sm"
                   style={{ marginTop: 10 }}
-                  onClick={() => void navigator.clipboard.writeText(t.detail ?? "")}
+                  onClick={() => void navigator.clipboard.writeText(toast.detail ?? "")}
                 >
-                  Copy details
+                  {t.common.copyDetails}
                 </button>
               </div>
-              <button className="btn sm ghost" aria-label="Dismiss notice" onClick={() => dismiss(t.id)}>
+              <button className="btn sm ghost" aria-label={t.common.dismissNotice} onClick={() => dismiss(toast.id)}>
                 <X size={14} />
               </button>
             </div>
@@ -103,11 +107,12 @@ const botOf = (name: string) => (name.startsWith("bot:") ? name.slice(4) : null)
 const short = (name: string) => botOf(name) ?? name;
 
 export function Thread({ messages }: { messages: Message[] }) {
+  const t = useT();
   if (messages.length === 0) {
     return (
       <div className="empty" style={{ border: 0 }}>
         <Filo pose="idle" scale={2} />
-        <span>No conversations yet.</span>
+        <span>{t.common.noConversations}</span>
       </div>
     );
   }
@@ -120,7 +125,7 @@ export function Thread({ messages }: { messages: Message[] }) {
             <span className="row meta" style={{ gap: 6 }}>
               <span style={{ color: "var(--text)", fontWeight: 500 }}>{short(m.from_name)}</span>→ {short(m.to_name)}
               <span style={{ marginLeft: "auto" }}>
-                {new Date(m.created_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
+                {new Date(m.created_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}
               </span>
             </span>
             <span className="muted clamp3" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

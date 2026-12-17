@@ -8,6 +8,8 @@ import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
 import { type AgentKind, api, type Bot, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { baseName, KINDS } from "../store/board";
@@ -48,6 +50,7 @@ function useAgent(who: string, saving: boolean) {
 }
 
 export function NewTask() {
+  const t = useT();
   const projects = useApp((s) => s.projects);
   const filter = useApp((s) => s.filter);
   const settings = useApp((s) => s.settings);
@@ -155,7 +158,7 @@ export function NewTask() {
         agents.forEach((a) => apply({ type: "agent", agent: a }));
         useApp.setState({ modal: null, filter: null });
         open({ name: "board" });
-        toast({ text: `Race started with ${agents.length} agents.` });
+        toast({ text: texts().newTask.raceStarted(agents.length) });
         return;
       }
       const botName = agent.bot?.name;
@@ -181,10 +184,10 @@ export function NewTask() {
       else {
         useApp.setState({ modal: null, filter: null });
         open({ name: "board" });
-        toast({ text: `Task created. ${botName ?? who} started${created.branch ? ` on ${created.branch}` : ""}.` });
+        toast({ text: texts().newTask.created(botName ?? who, created.branch) });
       }
     } catch (e) {
-      useApp.getState().fail(e, "The task was not created");
+      useApp.getState().fail(e, texts().newTask.notCreated);
       setBusy(false);
     }
   };
@@ -194,11 +197,11 @@ export function NewTask() {
   );
 
   return (
-    <Dialog label="New task" width={760} top={64} onClose={close} onConfirm={create}>
+    <Dialog label={t.newTask.title} width={760} top={64} onClose={close} onConfirm={create}>
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
         <ProjectChip projects={projects} value={project} onPick={setProject} />
         <span className="meta">/</span>
-        <span style={{ fontWeight: 600 }}>New task</span>
+        <span style={{ fontWeight: 600 }}>{t.newTask.title}</span>
         <span style={{ marginLeft: "auto" }} />
         <CloseButton onClick={close} />
       </div>
@@ -207,42 +210,42 @@ export function NewTask() {
         <div className="row" style={{ gap: 16, padding: "28px 22px 30px" }}>
           <AgentIcon kind="shell" />
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 16, fontWeight: 600 }}>Open a terminal</span>
-            <span className="meta">A terminal in the task folder. No prompt, model or issue.</span>
+            <span style={{ fontSize: 16, fontWeight: 600 }}>{t.newTask.openTerminal}</span>
+            <span className="meta">{t.newTask.openTerminalHint}</span>
           </div>
         </div>
       ) : (
         <div style={{ position: "relative", flex: "none", display: "flex", flexDirection: "column" }}>
           <textarea
-            aria-label="Describe the task"
+            aria-label={t.newTask.describe}
             className="prompt composed"
             ref={field}
             onPaste={drop.onPaste}
             autoFocus
-            placeholder="What do you want done? The first line becomes the card title."
+            placeholder={t.newTask.placeholder}
             value={prompt}
             onChange={(e) => write(() => e.target.value)}
           />
-          {missing && <span className="err" style={{ padding: "0 22px 6px", fontSize: 13 }}>Write what needs to be done to create the task.</span>}
+          {missing && <span className="err" style={{ padding: "0 22px 6px", fontSize: 13 }}>{t.newTask.missing}</span>}
           <div className="row" style={{ flexWrap: "wrap", gap: 4, padding: "0 18px 12px 12px" }}>
             {project && (issue ? (
               <>
                 <span className="pick on"><CircleDot size={14} />#{issue.number}</span>
-                <button type="button" className="btn sm ghost" aria-label="Unlink the issue" onClick={() => (link(undefined), field.current?.focus())}><X size={14} /></button>
-                <span className="meta">the pull request will close it</span>
+                <button type="button" className="btn sm ghost" aria-label={t.newTask.unlinkIssue} onClick={() => (link(undefined), field.current?.focus())}><X size={14} /></button>
+                <span className="meta">{t.newTask.willClose}</span>
               </>
             ) : (
               <IssueChip key={project} project={project} onPick={fromIssue} />
             ))}
-            <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />Attach files</button>
-            <span className="meta" style={{ marginLeft: "auto" }}>drop files or paste an image</span>
+            <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
+            <span className="meta" style={{ marginLeft: "auto" }}>{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
             <div className="dropzone">
               <Paperclip size={16} />
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span>Drop to add the path at the cursor</span>
-                <span className="meta">pasted images are saved and their path is written in the same way</span>
+                <span>{t.newTask.dropHere}</span>
+                <span className="meta">{t.newTask.dropHint}</span>
               </div>
             </div>
           )}
@@ -251,7 +254,7 @@ export function NewTask() {
 
       <div className="options">
         <div className="line">
-          <span className="what">Run</span>
+          <span className="what">{t.newTask.run}</span>
           {!racing && (
             <>
               <AgentChip value={who} onPick={choose} />
@@ -288,20 +291,20 @@ export function NewTask() {
           />
           {racing && (
             <>
-              <Switch on={saving} onClick={() => setSaving(!saving)}>Save tokens</Switch>
-              <span className="meta">{saving ? "2 runners at most · cheaper model unless you pick one" : "2 at most when on"}</span>
+              <Switch on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
+              <span className="meta">{saving ? t.newTask.raceSavingOn : t.newTask.raceSavingOff}</span>
             </>
           )}
         </div>
 
-        {coordinating && <div className="line sub"><span className="meta">splits the task between worker agents and reports back</span></div>}
+        {coordinating && <div className="line sub"><span className="meta">{t.newTask.modes.coordinate.hint}</span></div>}
         {!racing && !shell && (fixing || saving) && (
           <div className="line sub">
-            {fixing && <Switch on title="Send failing checks and review comments of the pull request without being asked" onClick={() => setAutoFix(false)}>Auto-fix CI</Switch>}
+            {fixing && <Switch on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
             {saving && (
               <>
-                <Switch on onClick={() => setSaving(false)}>Save tokens</Switch>
-                <span className="meta">cheaper model{settings.saving.brief && " · short answers"}</span>
+                <Switch on onClick={() => setSaving(false)}>{t.newTask.saveTokens}</Switch>
+                <span className="meta">{t.newTask.savingHint(settings.saving.brief)}</span>
               </>
             )}
           </div>
@@ -321,9 +324,9 @@ export function NewTask() {
             ))}
             <div className="line">
               {entries.length < maxRunners && (
-                <button type="button" className="pick" onClick={() => setEntries([...entries, NEW_ENTRY])}><Plus size={14} />Add runner</button>
+                <button type="button" className="pick" onClick={() => setEntries([...entries, NEW_ENTRY])}><Plus size={14} />{t.newTask.addRunner}</button>
               )}
-              <span className="meta">up to {maxRunners}</span>
+              <span className="meta">{t.newTask.upTo(maxRunners)}</span>
             </div>
           </>
         )}
@@ -331,26 +334,26 @@ export function NewTask() {
 
       <div className="options">
         <div className="line">
-          <span className="what">In</span>
+          <span className="what">{t.newTask.in}</span>
           {racing ? (
             <>
-              <span className="meta">a worktree each{baseChip && ", from"}</span>
+              <span className="meta">{t.newTask.worktreeEach(!!baseChip)}</span>
               {baseChip}
-              <span className="meta ell">on race/…-n</span>
+              <span className="meta ell">{t.newTask.onRaceBranch}</span>
             </>
           ) : (
             <>
               <Switch on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
               {worktree ? (
                 <>
-                  {baseChip && <><span className="meta">from</span>{baseChip}<span className="meta">to</span></>}
+                  {baseChip && <><span className="meta">{t.newTask.from}</span>{baseChip}<span className="meta">{t.newTask.to}</span></>}
                   <label className="branchname">
                     <input
-                      aria-label="New branch name"
+                      aria-label={t.newTask.branchName}
                       className="mono"
                       spellCheck={false}
-                      placeholder={proposed || "named from the task"}
-                      size={Math.min(44, Math.max(4, (typed ?? (proposed || "named from the task")).length))}
+                      placeholder={proposed || t.newTask.namedFromTask}
+                      size={Math.min(44, Math.max(4, (typed ?? (proposed || t.newTask.namedFromTask)).length))}
                       value={typed ?? proposed}
                       onChange={(e) => setTyped(e.target.value.replace(/\s/g, "-"))}
                       onBlur={() => !typed?.trim() && setTyped(null)}
@@ -359,7 +362,7 @@ export function NewTask() {
                   </label>
                 </>
               ) : (
-                <span className="meta ell">runs directly on the current branch{branches?.current && ` (${branches.current})`}</span>
+                <span className="meta ell">{t.newTask.currentBranch}{branches?.current && ` (${branches.current})`}</span>
               )}
             </>
           )}
@@ -370,7 +373,7 @@ export function NewTask() {
         <div className="options">
           <div className="row" style={{ alignItems: "flex-start" }}>
             <Shield size={16} />
-            <span style={{ fontSize: 13 }}>.orpheus.toml of this project runs these on your machine. Read them before going on.</span>
+            <span style={{ fontSize: 13 }}>{t.newTask.untrusted}</span>
           </div>
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
@@ -380,9 +383,9 @@ export function NewTask() {
       )}
 
       <div className="dfoot">
-        <span className="meta ell">{!project ? "Choose a project." : racing ? "You pick the winner when they finish." : shell ? "A terminal in the task folder." : `You will be notified when ${agent.bot?.name ?? who} needs you.`}</span>
+        <span className="meta ell">{!project ? t.newTask.chooseProjectFirst : racing ? t.newTask.pickWinner : shell ? t.newTask.terminalInFolder : t.newTask.willNotify(agent.bot?.name ?? who)}</span>
         <button type="button" className="btn white" disabled={!project || busy} onClick={create}>
-          {busy ? "Creating…" : untrusted ? (racing ? "Trust and start race" : "Trust and create task") : racing ? "Start race" : "Create task"}<span className="kbd">Ctrl Enter</span>
+          {busy ? t.newTask.creating : untrusted ? (racing ? t.newTask.trustRace : t.newTask.trustCreate) : racing ? t.newTask.startRace : t.newTask.create}<span className="kbd">Ctrl Enter</span>
         </button>
       </div>
     </Dialog>
@@ -424,12 +427,13 @@ const parentOf = (path: string) =>
     .replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+/, "~");
 
 function ProjectChip({ projects, value, onPick }: { projects: string[]; value: string; onPick: (project: string) => void }) {
+  const t = useT();
   const mark = (p: string) => <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>;
   return (
-    <Popover label="Project" width={320} title={value} chip={value ? <>{mark(value)}{baseName(value)}</> : "Choose project"}>
+    <Popover label={t.newTask.project} width={320} title={value} chip={value ? <>{mark(value)}{baseName(value)}</> : t.newTask.chooseProject}>
       {(close) => (
         <div className="popbody">
-          <span className="pophead">Project</span>
+          <span className="pophead">{t.newTask.project}</span>
           {projects.map((p) => (
             <Item key={p} on={p === value} onClick={() => (onPick(p), close())}>
               {mark(p)}
@@ -445,7 +449,7 @@ function ProjectChip({ projects, value, onPick }: { projects: string[]; value: s
               if (added) onPick(added);
             }}
           >
-            <Plus size={14} />Add project…
+            <Plus size={14} />{t.sidebar.addProject}…
           </Item>
         </div>
       )}
@@ -459,11 +463,12 @@ function AgentFace({ who }: { who: string }) {
   return who.startsWith("bot:") ? <Avatar bot={who.slice(4)} size={16} /> : <AgentIcon kind={who as AgentKind} />;
 }
 
-function AgentChip({ value, onPick, label = "Agent", terminal = true }: { value: string; onPick: (who: string) => void; label?: string; terminal?: boolean }) {
+function AgentChip({ value, onPick, label, terminal = true }: { value: string; onPick: (who: string) => void; label?: string; terminal?: boolean }) {
+  const t = useT();
   const bots = useApp((s) => s.bots);
   const name = value.startsWith("bot:") ? value.slice(4) : KINDS.find(([k]) => k === value)?.[1];
   return (
-    <Popover label={label} width={300} chip={<><AgentFace who={value} /><span className="ell">{name}</span></>}>
+    <Popover label={label ?? t.newTask.agent} width={300} chip={<><AgentFace who={value} /><span className="ell">{name}</span></>}>
       {(close) => {
         const row = (who: string, text: string, hint?: string) => (
           <Item key={who} on={value === who} onClick={() => (onPick(who), close())}>
@@ -474,7 +479,7 @@ function AgentChip({ value, onPick, label = "Agent", terminal = true }: { value:
         );
         return (
           <div className="popbody">
-            <span className="pophead">Run by</span>
+            <span className="pophead">{t.newTask.runBy}</span>
             {row("claude", "Claude Code")}
             {row("codex", "Codex")}
             {([["gemini", "Gemini CLI"], ["opencode", "OpenCode"]] as const).map(([kind, text]) => (
@@ -484,11 +489,11 @@ function AgentChip({ value, onPick, label = "Agent", terminal = true }: { value:
                 <span className="kbd tick">roadmap 9</span>
               </Item>
             ))}
-            {terminal && row("shell", "Terminal", "no prompt")}
+            {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
             {bots.length > 0 && (
               <>
                 <hr />
-                <span className="pophead">Bots</span>
+                <span className="pophead">{t.sidebar.bots}</span>
                 {bots.map((b) => row(`bot:${b.name}`, b.name, [b.role, agentOf(b)].filter(Boolean).join(" · ")))}
               </>
             )}
@@ -510,23 +515,24 @@ function EffortChip(props: {
   unset?: string;
   saving?: { on: boolean; toggle: () => void; brief: boolean };
 }) {
+  const t = useT();
   const { value, fallback, saving } = props;
   const levels = effortsFor(useCatalog(props.family), props.family, props.model);
-  const unset = props.unset ?? (fallback ? `default (${fallback})` : "default effort");
+  const unset = props.unset ?? (fallback ? t.newTask.defaultOf(fallback) : t.newTask.defaultEffort);
   return (
-    <Popover label={props.label ?? "Effort"} width={290} chip={value || unset}>
+    <Popover label={props.label ?? t.newTask.effort} width={290} chip={value || unset}>
       {(close) => (
         <div className="popbody">
-          <span className="pophead">{levels.length ? "Effort · what the model accepts" : "This model has no effort levels"}</span>
+          <span className="pophead">{levels.length ? t.newTask.effortHead : t.newTask.noEfforts}</span>
           {["", ...levels].map((v) => (
             <Item key={v} on={value === v} onClick={() => (props.onPick(v), close())}>
-              {v || (fallback ? `default (${fallback})` : "default")}
+              {v || (fallback ? t.newTask.defaultOf(fallback) : t.newTask.default)}
             </Item>
           ))}
           {saving && (
             <>
               <hr />
-              <SwitchItem on={saving.on} onClick={saving.toggle} label="Save tokens" hint={`cheaper model${saving.brief ? " · short answers" : ""}`} />
+              <SwitchItem on={saving.on} onClick={saving.toggle} label={t.newTask.saveTokens} hint={t.newTask.savingHint(saving.brief)} />
             </>
           )}
         </div>
@@ -535,30 +541,27 @@ function EffortChip(props: {
   );
 }
 
-const MODES: [Mode, string, string][] = [
-  ["one", "One agent", "one agent, one diff"],
-  ["race", "Race", "the same task on several agents; you keep one diff"],
-  ["coordinate", "Coordinate", "splits the task between worker agents and reports back"],
-];
+const MODES: Mode[] = ["one", "race", "coordinate"];
 
 function ModeChip(props: { mode: Mode; runners: number; coordinate: boolean; autoFix?: { on: boolean; toggle: () => void }; onPick: (mode: Mode) => void }) {
-  const chip = props.mode === "race" ? `Race · ${props.runners} runners` : MODES.find(([m]) => m === props.mode)![1];
+  const t = useT();
+  const chip = props.mode === "race" ? t.newTask.raceChip(props.runners) : t.newTask.modes[props.mode].name;
   return (
-    <Popover label="How the task runs" width={340} chip={chip}>
+    <Popover label={t.newTask.howItRuns} width={340} chip={chip}>
       {(close) => (
         <div className="popbody">
-          <span className="pophead">How the task runs</span>
-          {MODES.filter(([m]) => m !== "coordinate" || props.coordinate).map(([mode, name, hint]) => (
+          <span className="pophead">{t.newTask.howItRuns}</span>
+          {MODES.filter((m) => m !== "coordinate" || props.coordinate).map((mode) => (
             <button key={mode} type="button" data-item className="item tall" aria-pressed={props.mode === mode} onClick={() => (props.onPick(mode), close())}>
-              <span className="stack"><span>{name}</span><span className="meta">{hint}</span></span>
+              <span className="stack"><span>{t.newTask.modes[mode].name}</span><span className="meta">{t.newTask.modes[mode].hint}</span></span>
               {props.mode === mode && <Check size={14} className="tick" />}
             </button>
           ))}
           {props.autoFix && (
             <>
               <hr />
-              <span className="pophead">After the pull request</span>
-              <SwitchItem on={props.autoFix.on} onClick={props.autoFix.toggle} label="Auto-fix CI" hint="sends failing checks and review comments to the agent" />
+              <span className="pophead">{t.newTask.afterPr}</span>
+              <SwitchItem on={props.autoFix.on} onClick={props.autoFix.toggle} label={t.newTask.autoFix} hint={t.newTask.autoFixHint} />
             </>
           )}
         </div>
@@ -568,15 +571,17 @@ function ModeChip(props: { mode: Mode; runners: number; coordinate: boolean; aut
 }
 
 function BaseChip({ branches, value, onPick }: { branches: Branches; value: string; onPick: (branch: string) => void }) {
-  const shown = value || "current commit";
+  const t = useT();
+  const shown = value || t.newTask.currentCommit;
   return (
-    <Popover label="Base branch" width={340} chip={<><GitBranch size={14} /><span className="mono ell">{shown}</span></>}>
+    <Popover label={t.newTask.baseBranch} width={340} chip={<><GitBranch size={14} /><span className="mono ell">{shown}</span></>}>
       {(close) => <BasePanel branches={branches} value={value} onPick={(b) => (onPick(b), close())} />}
     </Popover>
   );
 }
 
 function BasePanel({ branches, value, onPick }: { branches: Branches; value: string; onPick: (branch: string) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
   const { top, older } = baseRows(branches, query, value);
@@ -585,7 +590,7 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
     <Item key={name} on={name === value} onClick={() => onPick(name)}>
       <GitBranch size={14} />
       <span className="mono ell">{name}</span>
-      {note && <span className="meta">{note}</span>}
+      {note && <span className="meta">{t.newTask.notes[note]}</span>}
     </Item>
   );
   return (
@@ -593,8 +598,8 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
       <div className="popsearch">
         <Search size={14} />
         <input
-          aria-label="Search branches"
-          placeholder="Search branches"
+          aria-label={t.newTask.searchBranches}
+          placeholder={t.newTask.searchBranches}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -606,19 +611,19 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
         />
       </div>
       <div className="popbody">
-        <span className="pophead">Start from</span>
+        <span className="pophead">{t.newTask.startFrom}</span>
         {/* A detached HEAD is no branch, but a task can still start there. */}
         {!branches.current && !query.trim() && (
-          <Item on={value === ""} onClick={() => onPick("")}>current commit</Item>
+          <Item on={value === ""} onClick={() => onPick("")}>{t.newTask.currentCommit}</Item>
         )}
         {top.map(row)}
-        {!top.length && !older.length && <p className="popnote">No branch matches your search.</p>}
+        {!top.length && !older.length && <p className="popnote">{t.newTask.noBranchMatch}</p>}
         {older.length > 0 && !query.trim() && (
           <>
             <hr />
             <button type="button" data-item className="item fold-item" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              {older.length} older {older.length === 1 ? "branch" : "branches"}
+              {t.newTask.olderBranches(older.length)}
             </button>
           </>
         )}
@@ -629,14 +634,16 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
 }
 
 function IssueChip({ project, onPick }: { project: string; onPick: (issue: Issue) => void }) {
+  const t = useT();
   return (
-    <Popover label="From an issue" width={440} className="pick quiet" caret={false} chip={<><CircleDot size={14} />From an issue…</>}>
+    <Popover label={t.newTask.fromIssue} width={440} className="pick quiet" caret={false} chip={<><CircleDot size={14} />{t.newTask.fromIssue}…</>}>
       {(close) => <IssuePanel project={project} onPick={(i) => (close(), onPick(i))} />}
     </Popover>
   );
 }
 
 function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issue) => void }) {
+  const t = useT();
   const [search, setSearch] = useState("");
   const [issues, setIssues] = useState<Issue[]>();
   const [error, setError] = useState("");
@@ -660,8 +667,8 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
       <div className="popsearch">
         <Search size={14} />
         <input
-          aria-label="Search issues"
-          placeholder="Search open issues"
+          aria-label={t.newTask.searchIssues}
+          placeholder={t.newTask.searchOpenIssues}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
@@ -675,9 +682,9 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
         {error ? (
           <p className="popnote err" style={{ whiteSpace: "pre-wrap" }}>{error}</p>
         ) : !issues ? (
-          <p className="popnote">Asking GitHub…</p>
+          <p className="popnote">{t.newTask.askingGitHub}</p>
         ) : issues.length === 0 ? (
-          <p className="popnote">No open issues found.</p>
+          <p className="popnote">{t.newTask.noIssues}</p>
         ) : (
           issues.map((i) => (
             <Item key={i.number} onClick={() => onPick(i)}>
@@ -693,14 +700,15 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
 }
 
 function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Entry; saving: boolean; change: (e: Entry) => void; remove?: () => void }) {
+  const t = useT();
   const agent = useAgent(entry.who, saving);
   return (
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
-      <AgentChip label={`Agent of runner ${n}`} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
+      <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
       <ModelChip
         key={agent.family}
-        label={`Model of runner ${n}`}
+        label={t.newTask.modelOfRunner(n)}
         icon
         wide
         family={agent.family}
@@ -709,8 +717,8 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         onPick={(model) => change({ ...entry, model, effort: "" })}
       />
       <EffortChip
-        label={`Effort of runner ${n}`}
-        unset={agent.effort ? `default (${agent.effort})` : "effort"}
+        label={t.newTask.effortOfRunner(n)}
+        unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
         family={agent.family}
         model={entry.model || agent.model || ""}
         value={entry.effort}
@@ -721,7 +729,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         <button
           type="button"
           className="btn sm ghost"
-          aria-label={`Remove runner ${n}`}
+          aria-label={t.newTask.removeRunner(n)}
           onClick={(e) => {
             // The focus would leave the dialog with the row, and Esc with it.
             e.currentTarget.closest<HTMLElement>(".dialog")?.focus();

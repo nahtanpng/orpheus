@@ -19,6 +19,7 @@ tauri-plugin-dialog = "2.9.0"
 tauri-plugin-single-instance = "2.5.5"
 serde = { version = "1.0.230", features = ["derive"] }
 tauri-plugin-updater = "2.14.1"
+sys-locale = "0.3.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

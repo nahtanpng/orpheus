@@ -68,6 +68,7 @@ A interface só tem tema escuro, e o âmbar significa apenas "sua vez". Leia o [
 - Use um título no estilo [Conventional Commits](https://www.conventionalcommits.org/pt-br), `tipo: resumo`, por exemplo `feat: …` ou `fix: …`, em inglês.
 - Rode os testes e o Clippy acima antes de abrir o pull request. O CI roda tudo de novo no Linux e no macOS.
 - Se a mudança aparece para o usuário, atualize o `README.md` e o `docs/guide.md`, e as versões em português.
+- Texto novo da interface vai em `app/src/i18n/en.ts` e `app/src/i18n/pt.ts` (o build quebra se faltar uma chave em um deles); texto da bandeja e das notificações vai em `app/src-tauri/src/i18n.rs`.
 
 ## Publicando um release
 

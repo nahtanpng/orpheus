@@ -4970,6 +4970,7 @@ dependencies = [
  "orpheus-core",
  "serde",
  "serde_json",
+ "sys-locale",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
