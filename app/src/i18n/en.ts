@@ -570,6 +570,9 @@ export const en = {
     files: (n: number) => `${n} ${plural(n, "file", "files")}`,
   },
   spend: {
+    perDay: "Per day",
+    mostInADay: (m: string) => `most in a day: ${m}`,
+    utcNote: "Days are counted in UTC, so the day changes at a different hour than yours.",
     failed: "Could not add up the spend",
     subtitle: "estimated from list prices",
     modes: { all: "All tasks", saving: "Saving", normal: "Normal" },

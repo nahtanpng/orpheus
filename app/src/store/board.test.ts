@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, fillDays } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -216,5 +216,33 @@ describe("share", () => {
     expect(share(5, 0)).toBe(0);
     expect(share(150, 100)).toBe(1);
     expect(share(-1, 100)).toBe(0);
+  });
+});
+
+describe("fillDays", () => {
+  const now = new Date("2026-12-20T15:00:00Z");
+
+  it("draws a bar for each day, 0 where nothing was spent", () => {
+    const out = fillDays([{ name: "2026-12-18", usd: 2 }, { name: "2026-12-20", usd: 1 }], "7d", now);
+    expect(out).toHaveLength(7);
+    expect(out[0].day).toBe("2026-12-14");
+    expect(out[6]).toEqual({ day: "2026-12-20", usd: 1 });
+    expect(out.find((d) => d.day === "2026-12-19")?.usd).toBe(0);
+  });
+
+  it("has nothing to draw for today", () => {
+    expect(fillDays([{ name: "2026-12-20", usd: 5 }], "today", now)).toEqual([]);
+  });
+
+  it("starts at the first day with spend when there is no period", () => {
+    const out = fillDays([{ name: "2026-12-17", usd: 3 }], "all", now);
+    expect(out.map((d) => d.day)).toEqual(["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(fillDays([], "all", now)).toEqual([]);
+  });
+
+  it("keeps only the latest days of a long history", () => {
+    const out = fillDays([{ name: "2025-01-01", usd: 1 }], "all", now);
+    expect(out).toHaveLength(90);
+    expect(out[89].day).toBe("2026-12-20");
   });
 });

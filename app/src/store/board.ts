@@ -366,3 +366,26 @@ export function describeSchedule(text: string): string {
 
 /** Part of a total, from 0 to 1; nothing when there is no total. */
 export const share = (part: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, part / total)) : 0);
+
+/** The most days the chart draws, so a long history stays readable. */
+export const MAX_DAYS = 90;
+
+const DAY = 86_400_000;
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * A bar for every UTC day of the period, with 0 where nothing was spent, so a quiet
+ * day shows as a gap. "Today" has nothing to compare, and without a period (all) it
+ * runs from the first day with spend.
+ */
+export function fillDays(days: { name: string; usd: number }[], period: Period, now: Date): { day: string; usd: number }[] {
+  if (period === "today") return [];
+  const by = new Map(days.map((d) => [d.name, d.usd]));
+  const last = Date.parse(`${dayOf(now.getTime())}T00:00:00Z`);
+  const length = period === "7d" ? 7 : period === "30d" ? 30 : days.length ? Math.round((last - Date.parse(`${days[0].name}T00:00:00Z`)) / DAY) + 1 : 0;
+  const count = Math.min(Math.max(length, 0), MAX_DAYS);
+  return Array.from({ length: count }, (_, i) => {
+    const day = dayOf(last - (count - 1 - i) * DAY);
+    return { day, usd: by.get(day) ?? 0 };
+  });
+}

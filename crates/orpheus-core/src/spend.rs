@@ -90,6 +90,28 @@ pub fn sum(spend: &Spend, since: Option<&str>, user: &BTreeMap<String, Price>) -
     sum
 }
 
+/// The same hours, added up by UTC day (`2026-12-14`). The first day of a period
+/// that starts in the middle of a UTC day only has the part after `since`.
+pub fn sum_by_day(
+    spend: &Spend,
+    since: Option<&str>,
+    user: &BTreeMap<String, Price>,
+) -> BTreeMap<String, Sum> {
+    let mut days = BTreeMap::<String, Sum>::new();
+    for (hour, models) in spend
+        .iter()
+        .filter(|(hour, _)| since.is_none_or(|s| hour.as_str() >= s))
+    {
+        // An hour without a time stamp has no day to be drawn on.
+        let Some(day) = hour.get(..10) else { continue };
+        let one: Spend = BTreeMap::from([(hour.clone(), models.clone())]);
+        days.entry(day.to_string())
+            .or_default()
+            .add(&sum(&one, None, user));
+    }
+    days
+}
+
 /// Reads what the transcript, and those of its subagents, gained since the last
 /// time. Returns the plan limits a Codex transcript reported last in that part.
 pub fn scan(state: &mut Scan, spend: &mut Spend, transcript: &Path) -> Option<Usage> {
@@ -321,6 +343,33 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::io::Write;
+
+    #[test]
+    fn hours_are_added_up_by_utc_day_from_the_start_of_the_period() {
+        let tokens = |input| Tokens {
+            input,
+            ..Tokens::default()
+        };
+        let mut spend = Spend::new();
+        for (hour, input) in [
+            ("2026-12-14T23", 100),
+            ("2026-12-15T00", 200),
+            ("2026-12-15T09", 300),
+        ] {
+            spend.insert(
+                hour.into(),
+                BTreeMap::from([("some-model".into(), tokens(input))]),
+            );
+        }
+        let user = BTreeMap::new();
+        let days = sum_by_day(&spend, None, &user);
+        assert_eq!(days["2026-12-14"].tokens.input, 100);
+        assert_eq!(days["2026-12-15"].tokens.input, 500);
+        // A period that starts at 09:00 only has the part after it on the first day.
+        let later = sum_by_day(&spend, Some("2026-12-15T09"), &user);
+        assert_eq!(later.len(), 1);
+        assert_eq!(later["2026-12-15"].tokens.input, 300);
+    }
 
     fn answer(id: &str, model: &str, input: u64) -> String {
         let line = json!({"type": "assistant", "timestamp": "2026-12-14T10:11:12Z", "message": {

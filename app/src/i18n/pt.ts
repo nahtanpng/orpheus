@@ -563,6 +563,9 @@ export const pt: Copy = {
     files: (n) => `${n} ${plural(n, "arquivo", "arquivos")}`,
   },
   spend: {
+    perDay: "Por dia",
+    mostInADay: (m: string) => `maior dia: ${m}`,
+    utcNote: "Os dias são contados em UTC, então a virada acontece em outro horário que o seu.",
     failed: "Não foi possível somar os gastos",
     subtitle: "estimado pelos preços de tabela",
     modes: { all: "Todas as tarefas", saving: "Economizando", normal: "Normal" },
