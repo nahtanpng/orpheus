@@ -2,7 +2,7 @@ import { type MenuItem } from "../lib/menu";
 import { api, type Agent } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useApp } from "../store/app";
-import { baseName, canResume } from "../store/board";
+import { canResume, projectName } from "../store/board";
 
 const ask = (title: string, action: string, run: () => void, hint?: string) => useApp.setState({ ask: { title, hint, action, run } });
 
@@ -41,7 +41,7 @@ export function agentMenu(agent: Agent): MenuItem[] {
 export function projectMenu(project: string): MenuItem[] {
   const t = texts();
   const { open, fail, toast } = useApp.getState();
-  const name = baseName(project);
+  const name = projectName(project, useApp.getState().settings.project_names);
   return [
     {
       label: t.menu.newTaskIn(name),
@@ -49,6 +49,7 @@ export function projectMenu(project: string): MenuItem[] {
         useApp.setState({ filter: project, modal: "new" });
       },
     },
+    { label: t.menu.rename, run: () => useApp.setState({ renaming: project }) },
     { label: t.menu.showOnBoard, run: () => (open({ name: "board" }), useApp.setState({ filter: project })) },
     { separator: true },
     {

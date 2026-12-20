@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
+import { ToolsStatus } from "../components/ToolsStatus";
 import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -265,6 +266,13 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
           {(["claude", "codex"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
+          <Group title={t.tools.title}>
+            <Card>
+              <div className="setitem" style={{ padding: 16 }}>
+                <ToolsStatus />
+              </div>
+            </Card>
+          </Group>
           <Soon title={s.moreAgents}>
             <SoonRow title="Antigravity" desc={s.nextAgents} tag="roadmap 9" />
             <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />

@@ -373,6 +373,10 @@ export const pt: Copy = {
     off: "Desligado",
   },
   menu: {
+    rename: "Renomear",
+    renameTitle: "Renomear o projeto",
+    renameHint: (folder: string) => `Só o Orpheus mostra este nome. A pasta continua ${folder}.`,
+    notRenamed: "Não foi possível renomear o projeto",
     enable: "Ativar",
     disable: "Desativar",
     open: "Abrir",
@@ -577,6 +581,16 @@ export const pt: Copy = {
     saving: "economizando",
     archived: "arquivada",
     withWorkers: (sum) => `${sum} com workers`,
+  },
+  tools: {
+    title: "Programas nesta máquina",
+    found: "encontrado",
+    missing: "faltando",
+    notFound: "não encontrado",
+    notSignedIn: "sem login",
+    install: (how: string) => `Instalar: ${how}`,
+    note: "Você precisa do git e de pelo menos um agente. O gh serve para pull requests e issues.",
+    recheck: "Verificar de novo",
   },
   welcome: {
     title: "Boas-vindas ao Orpheus",

@@ -380,6 +380,10 @@ export const en = {
     off: "Off",
   },
   menu: {
+    rename: "Rename",
+    renameTitle: "Rename the project",
+    renameHint: (folder: string) => `Only Orpheus shows this name. The folder is still ${folder}.`,
+    notRenamed: "Could not rename the project",
     enable: "Turn on",
     disable: "Turn off",
     open: "Open",
@@ -584,6 +588,16 @@ export const en = {
     saving: "saving",
     archived: "archived",
     withWorkers: (sum: string) => `${sum} with workers`,
+  },
+  tools: {
+    title: "Programs on this machine",
+    found: "found",
+    missing: "missing",
+    notFound: "not found",
+    notSignedIn: "not signed in",
+    install: (how: string) => `Install: ${how}`,
+    note: "You need git and at least one agent. gh is for pull requests and issues.",
+    recheck: "Check again",
   },
   welcome: {
     title: "Welcome to Orpheus",

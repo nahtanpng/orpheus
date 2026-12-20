@@ -12,9 +12,10 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { baseName, clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
+import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
 import { effortsFor, type Family } from "../store/models";
 import { baseRows, proposedBranch } from "../store/task";
+import { useProjectName } from "../lib/useProjectName";
 
 type Entry = { who: string; model: string; effort: string };
 type Mode = "one" | "race" | "coordinate";
@@ -440,16 +441,17 @@ const parentOf = (path: string) =>
 
 function ProjectChip({ projects, value, onPick }: { projects: string[]; value: string; onPick: (project: string) => void }) {
   const t = useT();
-  const mark = (p: string) => <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>;
+  const pname = useProjectName();
+  const mark = (p: string) => <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>;
   return (
-    <Popover label={t.newTask.project} width={320} title={value} chip={value ? <>{mark(value)}{baseName(value)}</> : t.newTask.chooseProject}>
+    <Popover label={t.newTask.project} width={320} title={value} chip={value ? <>{mark(value)}{pname(value)}</> : t.newTask.chooseProject}>
       {(close) => (
         <div className="popbody">
           <span className="pophead">{t.newTask.project}</span>
           {projects.map((p) => (
             <Item key={p} on={p === value} onClick={() => (onPick(p), close())}>
               {mark(p)}
-              <span className="name">{baseName(p)}</span>
+              <span className="name">{pname(p)}</span>
               <span className="meta ell">{parentOf(p)}</span>
             </Item>
           ))}

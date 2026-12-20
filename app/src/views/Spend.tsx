@@ -7,13 +7,15 @@ import { api, type SpendReport, type Sum } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, breakdown, compact, estimate, money, type Period, fillDays, periodStart, share, totalTokens } from "../store/board";
+import { breakdown, compact, estimate, fillDays, money, type Period, periodStart, share, totalTokens } from "../store/board";
+import { useProjectName } from "../lib/useProjectName";
 
 const MODES = [[null, "all"], [true, "saving"], [false, "normal"]] as const;
 const PERIODS: Period[] = ["today", "7d", "30d", "all"];
 
 export function SpendView() {
   const t = useT();
+  const pname = useProjectName();
   const { fail, open } = useApp.getState();
   const [period, setPeriod] = useState<Period>("7d");
   const [saving, setSaving] = useState<boolean | null>(null);
@@ -66,7 +68,7 @@ export function SpendView() {
             <DayChart days={fillDays(report.days, period, new Date())} />
             <div style={{ display: "grid", gridTemplateColumns: report.bots.length > 0 ? "repeat(auto-fit, minmax(380px, 1fr))" : "1fr", gap: 28, alignItems: "start" }}>
               <Group title={t.sidebar.projects}>
-                {report.projects.map((p) => <Line key={p.name} name={baseName(p.name)} title={p.name} sum={p} share={share(p.usd, report.total.usd)} />)}
+                {report.projects.map((p) => <Line key={p.name} name={pname(p.name)} title={p.name} sum={p} share={share(p.usd, report.total.usd)} />)}
               </Group>
               {report.bots.length > 0 && (
                 <Group title={t.sidebar.bots}>
@@ -79,7 +81,7 @@ export function SpendView() {
                 <Line
                   key={task.id}
                   name={task.title || t.common.untitled}
-                  detail={`${task.who} · ${baseName(task.project)}${task.saving ? ` · ${t.spend.saving}` : ""}${task.archived ? ` · ${t.spend.archived}` : ""}${task.team ? ` · ${t.spend.withWorkers(estimate(task.team))}` : ""}`}
+                  detail={`${task.who} · ${pname(task.project)}${task.saving ? ` · ${t.spend.saving}` : ""}${task.archived ? ` · ${t.spend.archived}` : ""}${task.team ? ` · ${t.spend.withWorkers(estimate(task.team))}` : ""}`}
                   sum={task}
                   onClick={task.archived ? undefined : () => open({ name: "agent", id: task.id })}
                 />

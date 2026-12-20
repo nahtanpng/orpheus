@@ -217,6 +217,9 @@ export function periodStart(period: Period, now: Date): string | null {
 /** The last part of a path, written with `/` or with `\\` as on Windows. */
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
+/** What Orpheus calls a project: the name the person gave it, or else its folder's. */
+export const projectName = (path: string, names: Record<string, string> | undefined) => names?.[path]?.trim() || baseName(path);
+
 /** The same slug the core uses to name the branch. */
 export function slugify(title: string): string {
   return (

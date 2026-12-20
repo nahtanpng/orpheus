@@ -2,6 +2,15 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type AgentKind = "claude" | "codex" | "opencode" | "shell";
+/** One program Orpheus needs and whether this machine has it. */
+export interface Tool {
+  name: string;
+  found: boolean;
+  version: string | null;
+  /** Only for `gh`. */
+  signed_in: boolean | null;
+}
+
 export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" | "exited";
 
 export interface Commands {
@@ -352,6 +361,8 @@ export interface Settings {
   worktrees_dir: string | null;
   editor: { open_command: string | null; server_path: string | null };
   cheap_explore: boolean;
+  /** The name Orpheus shows for a project, by its path. */
+  project_names: Record<string, string>;
   prices: Record<string, Price>;
   saving: Saving;
 }
@@ -405,6 +416,7 @@ export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
   removeProject: (path: string) => rpc<void>("remove_project", { path }),
+  checkTools: () => rpc<Tool[]>("check_tools"),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
   agents: () => rpc<Agent[]>("list_agents"),

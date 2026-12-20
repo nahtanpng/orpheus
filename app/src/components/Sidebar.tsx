@@ -7,7 +7,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, sessionsOf, nested } from "../store/board";
+import { columnOf, sessionsOf, nested } from "../store/board";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
@@ -15,6 +15,7 @@ import { UpdateButton } from "./UpdateButton";
 /** Picks a folder and registers it as a project. */
 import { showMenu } from "./ContextMenu";
 import { agentMenu, projectMenu } from "./menus";
+import { useProjectName } from "../lib/useProjectName";
 export async function addProject(): Promise<string | null> {
   const path = await pickFolder({ directory: true });
   if (!path) return null;
@@ -30,6 +31,7 @@ export async function addProject(): Promise<string | null> {
 
 export function Sidebar() {
   const t = useT();
+  const pname = useProjectName();
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
@@ -96,14 +98,14 @@ export function Sidebar() {
                   aria-pressed={filter === p}
                   onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
                 >
-                  <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>
-                  <span className="ell">{baseName(p)}</span>
+                  <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>
+                  <span className="ell">{pname(p)}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
                 {sessions.length > 0 && (
                   <button
                     className="fold"
-                    aria-label={t.sidebar.sessionsOf(baseName(p))}
+                    aria-label={t.sidebar.sessionsOf(pname(p))}
                     aria-expanded={expanded}
                     onClick={() => setCollapsed({ ...collapsed, [p]: expanded })}
                   >

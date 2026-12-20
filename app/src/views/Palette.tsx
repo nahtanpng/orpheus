@@ -4,7 +4,8 @@ import { Dialog } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, search } from "../store/board";
+import { columnOf, search } from "../store/board";
+import { useProjectName } from "../lib/useProjectName";
 
 const MAX_AGENTS = 8;
 
@@ -18,6 +19,7 @@ interface Item {
 
 export function Palette() {
   const t = useT();
+  const pname = useProjectName();
   const agents = useApp((s) => s.agents);
   const keys = bindings(useApp((s) => s.settings.shortcuts));
   const [query, setQuery] = useState("");
@@ -45,7 +47,7 @@ export function Palette() {
     .map((a) => ({
       group: t.palette.agents,
       label: a.title || t.common.untitled,
-      hint: `${a.bot ?? a.kind} · ${baseName(a.project)}`,
+      hint: `${a.bot ?? a.kind} · ${pname(a.project)}`,
       dot: columnOf(a.state),
       run: () => (close(), open({ name: "agent", id: a.id })),
     }));

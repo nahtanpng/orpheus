@@ -2,16 +2,18 @@ import { Clock, GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
+import { canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
 import { AgentRow } from "./AgentRow";
 import { showMenu } from "./ContextMenu";
 import { agentMenu } from "./menus";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
+import { useProjectName } from "../lib/useProjectName";
 
 export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: number; workers?: Agent[] }) {
   const t = useT();
+  const pname = useProjectName();
   const open = useApp((s) => s.open);
   const column = columnOf(agent.state);
   const show = () => open({ name: "agent", id: agent.id });
@@ -34,7 +36,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
           <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>
             {agent.bot ?? agent.kind}
           </span>
-          <span className="meta ell" style={{ display: "block" }}>{baseName(agent.project)}</span>
+          <span className="meta ell" style={{ display: "block" }}>{pname(agent.project)}</span>
         </span>
         <span className={`meta ${column === "turn" ? "tm-turn" : ""}`} style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
           {column === "turn" ? t.time.ago(time) : time}

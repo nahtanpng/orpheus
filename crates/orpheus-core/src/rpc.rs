@@ -21,6 +21,7 @@ fn reply(value: impl Serialize) -> Result<Value> {
 pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
     let id = || arg::<String>(p, "id");
     match method {
+        "check_tools" => reply(hub.check_tools()),
         "list_projects" => reply(hub.projects()?),
         "add_project" => reply(hub.add_project(&arg::<String>(p, "path")?)?),
         "remove_project" => {

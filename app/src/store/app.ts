@@ -31,6 +31,8 @@ interface AppState extends Data {
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
   ask: { title: string; hint?: string; action: string; run: () => void } | null;
+  /** The project being renamed. */
+  renaming: string | null;
   filter: string | null;
   toasts: Toast[];
   apply: (event: HubEvent) => void;
@@ -54,6 +56,7 @@ const DEFAULT_SETTINGS: Settings = {
   worktrees_dir: null,
   editor: { open_command: null, server_path: null },
   cheap_explore: true,
+  project_names: {},
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
@@ -100,6 +103,7 @@ export const useApp = create<AppState>((set, get) => ({
   modal: null,
   menu: null,
   ask: null,
+  renaming: null,
   filter: null,
   toasts: [],
   apply: (event) => set((s) => (event.type === "settings" ? { settings: event.settings } : reduce(s, event))),
