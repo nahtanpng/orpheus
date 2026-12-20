@@ -347,6 +347,7 @@ export interface Settings {
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
   editor: { open_command: string | null; server_path: string | null };
+  cheap_explore: boolean;
   prices: Record<string, Price>;
   saving: Saving;
 }

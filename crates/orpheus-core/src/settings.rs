@@ -115,6 +115,9 @@ pub struct Settings {
     pub auto_fix: AutoFix,
     pub workers: Workers,
     pub editor: Editor,
+    /// Claude's `Explore` subagent, which it hands searches to, runs on Haiku
+    /// instead of the model of the task.
+    pub cheap_explore: bool,
 }
 
 impl Default for Settings {
@@ -134,6 +137,7 @@ impl Default for Settings {
             auto_fix: AutoFix::default(),
             workers: Workers::default(),
             editor: Editor::default(),
+            cheap_explore: true,
         }
     }
 }
