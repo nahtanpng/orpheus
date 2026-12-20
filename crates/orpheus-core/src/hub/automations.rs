@@ -116,6 +116,15 @@ impl Hub {
         Ok(run)
     }
 
+    /// The window of the plan the automation's agent runs on, if it is almost used up.
+    fn plan_nearly_out(&self, a: &Automation, now: u64) -> Option<crate::usage::Window> {
+        let kind = match &a.bot {
+            Some(name) => crate::bots::load(&self.config.bots_dir, name).ok()?.agent,
+            None => a.kind.unwrap_or(self.settings().default_agent),
+        };
+        self.limits.lock().unwrap().nearly_out(kind, now)
+    }
+
     /// The new agent, or why the run was skipped.
     fn start_run(
         self: &Arc<Self>,
@@ -134,6 +143,13 @@ impl Hub {
             && !is_free(p.state)
         {
             return skip(RunStatus::SkippedRunning, String::new());
+        }
+        // A run that would hit the plan limit only stops half way and spends what is left.
+        if precheck && let Some(window) = self.plan_nearly_out(a, now) {
+            return skip(
+                RunStatus::SkippedPlan,
+                format!("{} at {:.0}%", window.label, window.used_percent),
+            );
         }
         if precheck && let Some(command) = a.precheck.as_deref().filter(|c| !c.trim().is_empty()) {
             if !Path::new(&a.project).is_dir() {

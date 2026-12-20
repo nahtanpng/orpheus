@@ -91,7 +91,7 @@ export interface Automation {
 
 export interface AutomationRun {
   at: number;
-  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "failed";
+  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "skipped_plan" | "failed";
   agent: string | null;
   detail: string;
 }
