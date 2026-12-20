@@ -532,6 +532,12 @@ export const en = {
   palette: {
     goToBoard: "Go to the board",
     openBots: "Open bots",
+    openOffice: "Open the office",
+    openArchive: "Open the archive",
+    openAutomations: "Open automations",
+    openSpend: "Open spend",
+    openSettings: "Open settings",
+    more: (n: number) => `${n} more agents. Keep typing to narrow it down.`,
     actions: "Actions",
     agents: "Agents",
     label: "Search agents or actions",
