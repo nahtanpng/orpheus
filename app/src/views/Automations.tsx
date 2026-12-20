@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
@@ -16,7 +17,7 @@ export function AutomationsView() {
   const [list, setList] = useState<Scheduled[]>();
   const [editing, setEditing] = useState<Automation>();
   const [history, setHistory] = useState<{ id: string; runs: AutomationRun[] }>();
-  const [removing, setRemoving] = useState("");
+  const [removing, setRemoving] = useState<Scheduled>();
   const [round, setRound] = useState(0);
   const reload = () => setRound((n) => n + 1);
 
@@ -71,13 +72,7 @@ export function AutomationsView() {
                 <span style={{ marginLeft: "auto" }} />
                 <button className="btn sm" onClick={() => run(a.id)}>{t.automations.runNow}</button>
                 <button className="btn sm ghost" onClick={() => setEditing(a)}>{t.common.edit}</button>
-                <button
-                  className="btn sm danger"
-                  onBlur={() => setRemoving("")}
-                  onClick={() => (removing === a.id ? api.deleteAutomation(a.id).then(reload).catch((e) => fail(e)) : setRemoving(a.id))}
-                >
-                  {removing === a.id ? t.automations.deleteIt : t.common.delete}
-                </button>
+                <button className="btn sm danger" onClick={() => setRemoving(a)}>{t.common.delete}</button>
               </div>
               <span className="clamp muted">{a.prompt}</span>
               <div className="row meta" style={{ gap: 8 }}>
@@ -104,7 +99,16 @@ export function AutomationsView() {
         </div>
       </div>
       {editing && <Editor initial={editing} onClose={() => setEditing(undefined)} onSaved={() => (setEditing(undefined), reload())} />}
-    </main>
+      {removing && (
+        <ConfirmDialog
+          title={t.automations.deleteTitle(removing.name)}
+          hint={t.automations.deleteHint}
+          action={t.common.delete}
+          onClose={() => setRemoving(undefined)}
+          onConfirm={() => api.deleteAutomation(removing.id).then(() => (setRemoving(undefined), reload())).catch((e) => fail(e))}
+        />
+      )}
+      </main>
   );
 }
 
