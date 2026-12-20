@@ -102,7 +102,7 @@ export const contextIsFull = (a: Agent) => (a.context_percent ?? 0) >= FULL_CONT
 
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
 
-export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["shell", "Terminal"]];
+export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["shell", "Terminal"]];
 
 export const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 
@@ -194,7 +194,8 @@ export function clock(at: number, now: number): string {
  * not stopped by the limit, and a terminal has no plan.
  */
 export function limitNote(agent: Agent, usage: Usage[], now: number): string | null {
-  if (agent.kind === "shell" || agent.state === "done") return null;
+  // OpenCode and the terminal have no plan limits to report.
+  if (agent.kind === "shell" || agent.kind === "opencode" || agent.state === "done") return null;
   const windows = usage.find((u) => u.provider === agent.kind)?.windows ?? [];
   const reached = windows.filter((w) => limitState(w, now) === "reached");
   if (!reached.length) return null;

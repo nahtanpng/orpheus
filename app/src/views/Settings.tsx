@@ -266,8 +266,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
           <Soon title={s.moreAgents}>
-            <SoonRow title="OpenCode" desc={s.nextAgents} tag="roadmap 9" />
-            <SoonRow title="Gemini CLI" desc={s.nextAgents} tag="roadmap 9" />
+            <SoonRow title="Antigravity" desc={s.nextAgents} tag="roadmap 9" />
             <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
           </Soon>
         </>

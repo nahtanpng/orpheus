@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type AgentKind = "claude" | "codex" | "shell";
+export type AgentKind = "claude" | "codex" | "opencode" | "shell";
 export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" | "exited";
 
 export interface Commands {
