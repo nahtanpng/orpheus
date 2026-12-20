@@ -3,7 +3,7 @@ import { type Agent, api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { CloseButton, Dialog } from "./ui";
+import { CloseButton, Dialog, Switch } from "./ui";
 
 export function PullRequestDialog({ agent, onClose, onOpened }: { agent: Agent; onClose: () => void; onOpened: (url: string) => void }) {
   const t = useT();
@@ -53,9 +53,7 @@ export function PullRequestDialog({ agent, onClose, onOpened }: { agent: Agent; 
       <div className="dbody">
         <input aria-label={t.pr.titleField} className="field" autoFocus placeholder={t.pr.titleField} value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea aria-label={t.pr.description} className="docedit" style={{ height: 200 }} placeholder={t.pr.description} value={body} onChange={(e) => ((typed.current = true), setBody(e.target.value))} />
-        <button className={`opt ${draft ? "on" : ""}`} style={{ alignSelf: "flex-start" }} role="switch" aria-checked={draft} onClick={() => setDraft(!draft)}>
-          <span className="sw" aria-hidden />{t.pr.draft}
-        </button>
+        <Switch on={draft} style={{ alignSelf: "flex-start" }} onClick={() => setDraft(!draft)}>{t.pr.draft}</Switch>
       </div>
       <div className="dfoot">
         <button className="btn ghost" onClick={onClose}>{t.common.cancel}</button>
