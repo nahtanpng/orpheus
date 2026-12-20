@@ -301,19 +301,21 @@ impl Hub {
         hub.server_url.set(url).expect("server started once");
 
         let weak_usage = Arc::downgrade(&hub);
-        std::thread::spawn(move || loop {
-            if let Some(hub) = weak_usage.upgrade() {
-                let agents = hub.agents();
-                if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
-                    hub.refresh_antigravity_usage();
+        std::thread::spawn(move || {
+            loop {
+                if let Some(hub) = weak_usage.upgrade() {
+                    let agents = hub.agents();
+                    if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
+                        hub.refresh_antigravity_usage();
+                    }
+                    if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
+                        hub.refresh_opencode_usage();
+                    }
+                } else {
+                    break;
                 }
-                if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
-                    hub.refresh_opencode_usage();
-                }
-            } else {
-                break;
+                std::thread::sleep(Duration::from_secs(60));
             }
-            std::thread::sleep(Duration::from_secs(60));
         });
 
         let weak = Arc::downgrade(&hub);
@@ -501,19 +503,15 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Antigravity {
-            let path = a
-                .transcript_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| {
-                    a.session_id.as_ref().map(|sid| {
-                        crate::platform::home_dir()
-                            .unwrap_or_default()
-                            .join(".gemini/antigravity-cli/brain")
-                            .join(sid)
-                            .join(".system_generated/logs/transcript.jsonl")
-                    })
-                });
+            let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
+                a.session_id.as_ref().map(|sid| {
+                    crate::platform::home_dir()
+                        .unwrap_or_default()
+                        .join(".gemini/antigravity-cli/brain")
+                        .join(sid)
+                        .join(".system_generated/logs/transcript.jsonl")
+                })
+            });
             let Some(path) = path else {
                 return Ok(nothing);
             };
@@ -682,13 +680,7 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
-                _ => naming::branch(
-                    &self.config.programs,
-                    kind,
-                    &req.prompt,
-                    &title,
-                    Path::new(&project),
-                ),
+                _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
             if let Err(e) = project_config::prepare(Path::new(&project), &dir, &config) {
@@ -821,7 +813,6 @@ impl Hub {
             kind,
             &req.prompt,
             &status::first_line(&req.prompt, 80),
-            Path::new(&project),
         );
         // `race/` already says what kind of branch it is.
         let slug = name.rsplit('/').next().unwrap_or(&name).to_string();
@@ -934,7 +925,9 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
-            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if !prompt.is_empty() => {
+            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                if !prompt.is_empty() =>
+            {
                 AgentState::Working
             }
             _ => AgentState::Idle,
@@ -1598,7 +1591,12 @@ impl Hub {
         let (target, leading) = crate::platform::launch_target(program);
         let Ok(output) = std::process::Command::new(target)
             .args(leading)
-            .args(["api", "--standalone", "GET", "/api/experimental/usage/limits"])
+            .args([
+                "api",
+                "--standalone",
+                "GET",
+                "/api/experimental/usage/limits",
+            ])
             .current_dir(&self.config.data_dir)
             .output()
         else {
