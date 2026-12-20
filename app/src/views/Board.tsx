@@ -6,7 +6,7 @@ import { Filo } from "../components/Sprite";
 import { Dot } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, cardsByColumn, COLUMNS, groupByColumn } from "../store/board";
+import { baseName, cardsByColumn, COLUMNS, groupByColumn, search } from "../store/board";
 import { bindings } from "../store/shortcuts";
 
 export function Board() {
@@ -22,7 +22,10 @@ export function Board() {
   }, []);
 
   const all = Object.values(agents);
-  const shown = all.filter((a) => !filter || a.project === filter);
+  const [query, setQuery] = useState("");
+  const inProject = all.filter((a) => !filter || a.project === filter);
+  const matching = new Set(search(inProject, query).map((a) => a.id));
+  const shown = query.trim() ? inProject.filter((a) => matching.has(a.id)) : inProject;
   const columns = cardsByColumn(shown);
   const waiting = groupByColumn(shown).turn.length;
   const summary = all.length
@@ -42,6 +45,18 @@ export function Board() {
           </button>
         )}
         <span style={{ marginLeft: "auto" }} />
+        {all.length > 0 && (
+          <input
+            type="search"
+            aria-label={t.board.filterCards}
+            className="field"
+            style={{ width: 200, height: 30 }}
+            placeholder={t.board.filterCards}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && query && (e.stopPropagation(), setQuery(""))}
+          />
+        )}
         {waiting > 0 && (
           <button className="btn turn" onClick={jumpOldest}>
             {t.board.answerOldest}<span className="kbd">{keys.jump}</span>
