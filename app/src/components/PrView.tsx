@@ -3,6 +3,7 @@ import { type Agent, api, type PrCheck, type PrStatus } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { Switch } from "./ui";
 
 const DOT: Record<PrCheck["outcome"], string> = { passed: "done", failed: "turn", pending: "working", skipped: "idle" };
 
@@ -51,15 +52,9 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       .finally(() => setBusy(false));
   };
   const auto = (
-    <button
-      className={`opt ${agent.auto_fix ? "on" : ""}`}
-      role="switch"
-      aria-checked={agent.auto_fix}
-      title={t.pr.autoFixTitle}
-      onClick={() => api.setAutoFix(agent.id, !agent.auto_fix).catch((e) => fail(e))}
-    >
-      <span className="sw" aria-hidden />{t.pr.autoFix}
-    </button>
+    <Switch on={agent.auto_fix} title={t.pr.autoFixTitle} onClick={() => api.setAutoFix(agent.id, !agent.auto_fix).catch((e) => fail(e))}>
+      {t.pr.autoFix}
+    </Switch>
   );
   const toggle = (key: string) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
   const refresh = <button className="btn sm ghost" onClick={() => setRound((n) => n + 1)}>{t.info.refresh}</button>;

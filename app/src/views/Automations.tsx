@@ -4,7 +4,7 @@ import { showMenu } from "../components/ContextMenu";
 import { automationMenu } from "../components/menus";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
-import { CloseButton, Dialog } from "../components/ui";
+import { CloseButton, Dialog, Switch } from "../components/ui";
 import { type AgentKind, api, type Automation, type AutomationRun, type Scheduled } from "../lib/ipc";
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -81,9 +81,7 @@ export function AutomationsView() {
               }
             >
               <div className="row u-gap8">
-                <button className={`opt ${a.enabled ? "on" : ""}`} role="switch" aria-checked={a.enabled} aria-label={t.automations.enabled(a.name)} onClick={() => save({ ...a, enabled: !a.enabled })}>
-                  <span className="sw" aria-hidden />
-                </button>
+                <Switch on={a.enabled} label={t.automations.enabled(a.name)} onClick={() => save({ ...a, enabled: !a.enabled })} />
                 <strong className="ell u-bold">{a.name}</strong>
                 <span className="meta ell">{pname(a.project)} · {describeSchedule(a.schedule)}</span>
                 <span className="u-push"/>
@@ -229,12 +227,8 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
         </div>
         <input aria-label={t.automations.precheck} className="field mono" placeholder={t.automations.precheckPlaceholder} value={a.precheck ?? ""} onChange={(e) => set({ precheck: e.target.value || null })} />
         <div className="row u-gap8">
-          <button className={`opt ${a.worktree ? "on" : ""}`} role="switch" aria-checked={a.worktree} onClick={() => set({ worktree: !a.worktree })}>
-            <span className="sw" aria-hidden />{t.automations.separateWorktree}
-          </button>
-          <button className={`opt ${a.saving ? "on" : ""}`} role="switch" aria-checked={!!a.saving} onClick={() => set({ saving: a.saving ? null : true })}>
-            <span className="sw" aria-hidden />{t.newTask.saveTokens}
-          </button>
+          <Switch on={a.worktree} onClick={() => set({ worktree: !a.worktree })}>{t.automations.separateWorktree}</Switch>
+          <Switch on={!!a.saving} onClick={() => set({ saving: a.saving ? null : true })}>{t.newTask.saveTokens}</Switch>
         </div>
       </div>
       <div className="dfoot">

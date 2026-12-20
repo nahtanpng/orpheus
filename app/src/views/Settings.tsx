@@ -12,6 +12,7 @@ import { useApp } from "../store/app";
 import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
+import { Switch } from "../components/ui";
 
 type Save = (change: Partial<Settings>) => Promise<unknown>;
 type PageId = keyof Copy["settings"]["pages"];
@@ -775,8 +776,6 @@ function Option({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   const t = useT();
   return (
-    <button type="button" className={`opt ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={onClick}>
-      <span className="sw" aria-hidden />{on ? t.settings.on : t.settings.off}
-    </button>
+    <Switch on={on} label={label} onClick={onClick}>{on ? t.settings.on : t.settings.off}</Switch>
   );
 }
