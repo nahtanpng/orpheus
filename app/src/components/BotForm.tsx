@@ -7,6 +7,7 @@ import { EFFORTS } from "../store/board";
 import { AvatarImage, GALLERY } from "./Sprite";
 import { AgentIcon } from "./AgentIcon";
 import { ModelChip } from "./ModelPicker";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { CloseButton, Dialog } from "./ui";
 
 const AGENTS = [
@@ -146,26 +147,13 @@ export function DeleteBot({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       .then(() => (toast({ text: texts().botForm.deleted(bot.name) }), onClose()))
       .catch((e) => fail(e, texts().botForm.notDeleted));
   return (
-    <Dialog label={t.botForm.deleteBot} width={460} top={200} onClose={onClose}>
-      <div className="dhead">
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h2>{t.botForm.deleteTitle(bot.name)}</h2>
-          <span className="muted" style={{ fontSize: 13 }}>{t.botForm.folderMoves}</span>
-        </div>
-        <CloseButton onClick={onClose} />
-      </div>
-      <div className="dbody">
-        <div className="files">{bot.dir}</div>
-        <span className="muted" style={{ fontSize: 13 }}>
-          {t.botForm.whatStays}
-          {running > 0 && ` ${t.botForm.keepRunning(running)}`}
-        </span>
-      </div>
-      <div className="dfoot">
-        <button className="btn ghost" onClick={onClose}>{t.common.cancel}</button>
-        <button className="btn danger solid" onClick={remove}>{t.common.delete} {bot.name}</button>
-      </div>
-    </Dialog>
+    <ConfirmDialog title={t.botForm.deleteTitle(bot.name)} hint={t.botForm.folderMoves} action={`${t.common.delete} ${bot.name}`} onClose={onClose} onConfirm={remove}>
+      <div className="files">{bot.dir}</div>
+      <span className="muted" style={{ fontSize: 13 }}>
+        {t.botForm.whatStays}
+        {running > 0 && ` ${t.botForm.keepRunning(running)}`}
+      </span>
+    </ConfirmDialog>
   );
 }
 

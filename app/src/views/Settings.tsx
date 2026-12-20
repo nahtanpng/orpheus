@@ -2,6 +2,7 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
@@ -435,6 +436,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
     const value = text.trim() || null;
     if (value !== settings.editor[key]) void editor({ [key]: value });
   };
+  const [removingServer, setRemovingServer] = useState(false);
   const run = (job: Promise<unknown>) => {
     setBusy(true);
     job.catch((e) => fail(e)).finally(() => (setBusy(false), setProgress(null), void refresh()));
@@ -487,7 +489,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             ) : status?.installed && !status.custom ? (
               <>
                 <button type="button" className="btn sm" onClick={() => run(api.editorInstall())}>{s.downloadAgain}</button>
-                <button type="button" className="btn sm danger" onClick={() => run(api.editorUninstall())}>{s.remove}</button>
+                <button type="button" className="btn sm danger" onClick={() => setRemovingServer(true)}>{s.remove}</button>
               </>
             ) : !status?.installed && status?.supported ? (
               <button type="button" className="btn sm white" onClick={() => run(api.editorInstall())}>{s.download}</button>
@@ -510,6 +512,15 @@ function EditorPage({ settings, save, hit }: Ctx) {
           {s.serverNote}
         </span>
       </Group>
+      {removingServer && (
+        <ConfirmDialog
+          title={s.removeServerTitle}
+          hint={s.removeServerHint}
+          action={s.remove}
+          onClose={() => setRemovingServer(false)}
+          onConfirm={() => (setRemovingServer(false), run(api.editorUninstall()))}
+        />
+      )}
     </>
   );
 }
@@ -639,9 +650,24 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
     void save({ prices: { ...custom, [model]: price } }).then(() => setDraft(EMPTY));
   };
   const entries = Object.entries(custom);
+  const [removingPrice, setRemovingPrice] = useState<string>();
+  const removePrice = (model: string) => {
+    const rest = { ...custom };
+    delete rest[model];
+    void save({ prices: rest }).then(() => setRemovingPrice(undefined));
+  };
 
   return (
     <>
+      {removingPrice && (
+        <ConfirmDialog
+          title={t.settings.removePriceTitle(removingPrice)}
+          hint={t.settings.removePriceHint}
+          action={t.settings.remove}
+          onClose={() => setRemovingPrice(undefined)}
+          onConfirm={() => removePrice(removingPrice)}
+        />
+      )}
       {entries.length > 0 && (
         <Group title={t.settings.yourPrices}>
           <Card>
@@ -649,15 +675,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
               <Item key={model} title={model} stack>
                 <span className="meta">{PRICE_FIELDS.map((f) => `${t.settings.priceFields[f].toLowerCase()} $${price[f]}`).join(" · ")}</span>
                 <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  className="btn sm ghost"
-                  onClick={() => {
-                    const rest = { ...custom };
-                    delete rest[model];
-                    void save({ prices: rest });
-                  }}
-                >
+                <button type="button" className="btn sm ghost" onClick={() => setRemovingPrice(model)}>
                   {t.settings.remove}
                 </button>
               </Item>

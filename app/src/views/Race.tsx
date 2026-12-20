@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DiffView } from "../components/DiffView";
 import { runnerName } from "../components/AgentRow";
-import { CloseButton, Dialog } from "../components/ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type Agent, api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -76,21 +76,7 @@ export function RaceView({ race }: { race: string }) {
         </>
       )}
       {picking && (
-        <Dialog label={t.race.pickRunner} width={480} top={160} onClose={() => setPicking(undefined)}>
-          <div className="dhead">
-            <div style={{ flex: 1 }}>
-              <h2>{t.race.keepTitle(runnerName(picking))}</h2>
-              <span className="muted" style={{ fontSize: 13 }}>
-                {t.race.keepHint(runners.length - 1)}
-              </span>
-            </div>
-            <CloseButton onClick={() => setPicking(undefined)} />
-          </div>
-          <div className="dfoot">
-            <button className="btn ghost" onClick={() => setPicking(undefined)}>{t.common.cancel}</button>
-            <button className="btn danger solid" disabled={busy} onClick={() => void pick(picking)}>{t.race.keepAndDiscard}</button>
-          </div>
-        </Dialog>
+        <ConfirmDialog title={t.race.keepTitle(runnerName(picking))} hint={t.race.keepHint(runners.length - 1)} action={t.race.keepAndDiscard} busy={busy} onClose={() => setPicking(undefined)} onConfirm={() => void pick(picking)} />
       )}
     </main>
   );
