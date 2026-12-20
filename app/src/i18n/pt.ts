@@ -572,6 +572,10 @@ export const pt: Copy = {
     choose: "Escolher a pasta do projeto",
   },
   office: {
+    zoom: "Zoom",
+    zoomIn: "Aproximar",
+    zoomOut: "Afastar",
+    zoomReset: "Ver o escritório inteiro",
     summary: (bots, working, waiting) => `${bots} ${plural(bots, "bot", "bots")} · ${working} trabalhando · ${waiting} esperando por você`,
     empty: "O escritório está vazio",
     emptyHint: "Crie um bot e ele ganha uma mesa aqui.",

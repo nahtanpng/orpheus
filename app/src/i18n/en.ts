@@ -579,6 +579,10 @@ export const en = {
     choose: "Choose project folder",
   },
   office: {
+    zoom: "Zoom",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    zoomReset: "Fit the whole office",
     summary: (bots: number, working: number, waiting: number) => `${bots} ${plural(bots, "bot", "bots")} · ${working} working · ${waiting} waiting for you`,
     empty: "The office is empty",
     emptyHint: "Create a bot and it gets a desk here.",
