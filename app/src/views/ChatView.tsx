@@ -10,7 +10,7 @@ import { useT } from "../i18n/useT";
 import { useChat } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { baseName, canResume, limitNote } from "../store/board";
+import { baseName, canResume, contextIsFull, limitNote } from "../store/board";
 import { composed, duration, EMPTY_BOX, type Item, relative, settle, userCount, verb } from "../store/chat";
 
 /** Lines drawn at once: a long conversation shows its end. */
@@ -174,6 +174,20 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
               </button>
             </div>
           ))}
+          {contextIsFull(agent) && !exited && agent.kind === "claude" && (
+            <div className="pending">
+              <span className="ell">{t.chat.contextFull(agent.context_percent ?? 0)}</span>
+              <button
+                className="btn sm"
+                style={{ marginLeft: "auto" }}
+                disabled={working || sending || blocked}
+                title={working ? t.chat.compactWhenIdle : t.chat.compactHint}
+                onClick={() => void api.instruct(id, "/compact").catch((e) => fail(e, t.chat.notSent))}
+              >
+                {t.chat.compact}
+              </button>
+            </div>
+          )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>

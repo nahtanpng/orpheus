@@ -114,6 +114,8 @@ export interface Agent {
   state: AgentState;
   title: string;
   last_message: string;
+  /** How much of the model's context window the conversation fills; Claude only. */
+  context_percent?: number | null;
   state_since: number;
   subagents: number;
   added: number;

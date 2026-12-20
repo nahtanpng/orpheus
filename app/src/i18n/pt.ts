@@ -76,6 +76,8 @@ export const pt: Copy = {
   card: {
     waitingFor: (who) => `Esperando por ${who}.`,
     reviewDiff: "Revisar diff",
+    contextFull: (n: number) => `Contexto ${n}% cheio`,
+    contextHint: "Cada mensagem relê a conversa inteira. Abra a tarefa e compacte, ou comece outra.",
     workers: (n, reported) => `${n} ${plural(n, "worker", "workers")} · ${reported} ${plural(reported, "reportou", "reportaram")}`,
     noGit: "sem git",
     startedBy: (automation) => `Iniciada por ${automation}`,
@@ -392,6 +394,10 @@ export const pt: Copy = {
   },
   chat: {
     notSent: "A mensagem não foi enviada",
+    contextFull: (n: number) => `O contexto está ${n}% cheio. Cada mensagem relê tudo.`,
+    compact: "Compactar",
+    compactHint: "Resume a conversa para liberar o contexto. Envia /compact.",
+    compactWhenIdle: "Espere o agente terminar o turno.",
     readFailed: "Não foi possível ler a conversa.",
     openTerminal: "Abrir o terminal",
     empty: "Nada foi dito ainda.",
