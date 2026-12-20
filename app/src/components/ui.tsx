@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { wrapFocus } from "../lib/focus";
 import type { Message } from "../lib/ipc";
@@ -112,6 +112,40 @@ export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: nu
         <div key={i} className="skeleton" style={{ height }} />
       ))}
     </div>
+  );
+}
+
+/**
+ * An on/off button with a switch drawn in it. `look="chip"` is the flat chip of
+ * the New task line; the default is the outlined button used in forms.
+ */
+export function Switch(props: {
+  on: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+  /** Names the switch when it has no text of its own. */
+  label?: string;
+  title?: string;
+  look?: "button" | "chip";
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const chip = props.look === "chip";
+  const state = chip ? (props.on ? "checked" : "") : props.on ? "on" : "";
+  return (
+    <button
+      type="button"
+      className={`${chip ? "pick" : "opt"} ${state} ${props.className ?? ""}`.trim()}
+      style={props.style}
+      role="switch"
+      aria-checked={props.on}
+      aria-label={props.label}
+      title={props.title}
+      onClick={props.onClick}
+    >
+      <span className="sw" aria-hidden />
+      {props.children}
+    </button>
   );
 }
 
