@@ -5,7 +5,7 @@ export const en = {
   common: {
     untitled: "untitled",
     resume: "Resume",
-    exited: (code: number | string) => `Exited (code ${code})`,
+    exited: (code: number | null | undefined) => (code == null ? "Ended" : `Exited (code ${code})`),
     imageNotAttached: "The image was not attached",
     cancel: "Cancel",
     undo: "Undo",
@@ -387,6 +387,9 @@ export const en = {
     compareRunners: (n: number) => `Compare ${n} runners`,
     pause: "Pause",
     stop: "Stop",
+    end: "End",
+    endTitle: "End this agent?",
+    endHint: "Its process stops. The branch and the files stay on disk, and you can resume it later.",
     sidebar: "Sidebar",
     toggleSidebar: (shown: boolean, combo: string) => `${shown ? "Hide" : "Show"} the sidebar (${combo})`,
     archivedAndRemoved: "Agent archived and worktree removed.",
