@@ -30,6 +30,11 @@ impl MessageKind {
             MessageKind::Escalation => "escalation",
         }
     }
+
+    /// What a worker sends up to its coordinator.
+    pub fn is_report(self) -> bool {
+        matches!(self, MessageKind::WorkerDone | MessageKind::Escalation)
+    }
 }
 
 impl FromStr for MessageKind {

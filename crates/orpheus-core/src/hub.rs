@@ -301,19 +301,21 @@ impl Hub {
         hub.server_url.set(url).expect("server started once");
 
         let weak_usage = Arc::downgrade(&hub);
-        std::thread::spawn(move || loop {
-            if let Some(hub) = weak_usage.upgrade() {
-                let agents = hub.agents();
-                if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
-                    hub.refresh_antigravity_usage();
+        std::thread::spawn(move || {
+            loop {
+                if let Some(hub) = weak_usage.upgrade() {
+                    let agents = hub.agents();
+                    if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
+                        hub.refresh_antigravity_usage();
+                    }
+                    if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
+                        hub.refresh_opencode_usage();
+                    }
+                } else {
+                    break;
                 }
-                if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
-                    hub.refresh_opencode_usage();
-                }
-            } else {
-                break;
+                std::thread::sleep(Duration::from_secs(60));
             }
-            std::thread::sleep(Duration::from_secs(60));
         });
 
         let weak = Arc::downgrade(&hub);
@@ -501,19 +503,15 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Antigravity {
-            let path = a
-                .transcript_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| {
-                    a.session_id.as_ref().map(|sid| {
-                        crate::platform::home_dir()
-                            .unwrap_or_default()
-                            .join(".gemini/antigravity-cli/brain")
-                            .join(sid)
-                            .join(".system_generated/logs/transcript.jsonl")
-                    })
-                });
+            let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
+                a.session_id.as_ref().map(|sid| {
+                    crate::platform::home_dir()
+                        .unwrap_or_default()
+                        .join(".gemini/antigravity-cli/brain")
+                        .join(sid)
+                        .join(".system_generated/logs/transcript.jsonl")
+                })
+            });
             let Some(path) = path else {
                 return Ok(nothing);
             };
@@ -934,7 +932,9 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
-            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if !prompt.is_empty() => {
+            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                if !prompt.is_empty() =>
+            {
                 AgentState::Working
             }
             _ => AgentState::Idle,
@@ -1598,7 +1598,12 @@ impl Hub {
         let (target, leading) = crate::platform::launch_target(program);
         let Ok(output) = std::process::Command::new(target)
             .args(leading)
-            .args(["api", "--standalone", "GET", "/api/experimental/usage/limits"])
+            .args([
+                "api",
+                "--standalone",
+                "GET",
+                "/api/experimental/usage/limits",
+            ])
             .current_dir(&self.config.data_dir)
             .output()
         else {
@@ -2030,7 +2035,7 @@ impl Hub {
     }
 
     fn deliver_next(self: &Arc<Self>, id: &str) {
-        let (message, pty) = {
+        let (text, pty) = {
             let mut inner = self.inner.lock().unwrap();
             if !inner.agents.get(id).is_some_and(|a| is_free(a.state)) {
                 return;
@@ -2038,9 +2043,23 @@ impl Hub {
             let Some(pty) = inner.live.get(id).map(|l| l.pty.clone()) else {
                 return;
             };
-            let Some(message) = inner.queues.get_mut(id).and_then(VecDeque::pop_front) else {
+            let Some(queue) = inner.queues.get_mut(id) else {
                 return;
             };
+            let Some(message) = queue.pop_front() else {
+                return;
+            };
+            // Every turn re-reads the whole conversation, so the reports of several
+            // workers that piled up go in together and cost one turn, not one each.
+            let mut texts = vec![message.delivery_text()];
+            if message.kind.is_report() {
+                let (reports, rest): (VecDeque<Message>, VecDeque<Message>) = std::mem::take(queue)
+                    .into_iter()
+                    .partition(|m| m.kind.is_report());
+                *queue = rest;
+                texts.extend(reports.iter().map(Message::delivery_text));
+            }
+            let text = texts.join("\n\n");
             // Mark it busy right away, so a second message doesn't get in too.
             if let Some(a) = inner.agents.get_mut(id) {
                 a.state = AgentState::Working;
@@ -2049,12 +2068,12 @@ impl Hub {
                     a.waiting_on = None;
                 }
             }
-            (message, pty)
+            (text, pty)
         };
         if let Ok(a) = self.agent(id) {
             self.persist(&a);
         }
-        paste(pty, message.delivery_text(), true);
+        paste(pty, text, true);
     }
 
     /// Sends a message from one agent to another, creating the recipient if needed.

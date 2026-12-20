@@ -442,7 +442,6 @@ pub fn activity(transcript: &Path) -> (u32, u64) {
     (tools, first.map_or(0, |f| (last - f).max(0) as u64))
 }
 
-
 fn antigravity_user(text: &str) -> String {
     if let Some(start) = text.find("<USER_REQUEST>") {
         let rest = &text[start + "<USER_REQUEST>".len()..];
@@ -534,7 +533,11 @@ fn opencode_db_path() -> PathBuf {
     }
     let base = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| crate::platform::home_dir().unwrap_or_default().join(".local/share"));
+        .unwrap_or_else(|| {
+            crate::platform::home_dir()
+                .unwrap_or_default()
+                .join(".local/share")
+        });
     base.join("opencode/opencode.db")
 }
 
@@ -550,9 +553,8 @@ pub fn read_opencode(session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
     )
     .with_context(|| format!("opening {}", path.display()))?;
     let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
-    let mut messages = conn.prepare(
-        "SELECT id, type, data FROM session_message WHERE session_id = ?1 ORDER BY seq",
-    )?;
+    let mut messages = conn
+        .prepare("SELECT id, type, data FROM session_message WHERE session_id = ?1 ORDER BY seq")?;
     let mut parts = conn.prepare(
         "SELECT type, call_id, data FROM session_part WHERE message_id = ?1 ORDER BY ordinal",
     )?;

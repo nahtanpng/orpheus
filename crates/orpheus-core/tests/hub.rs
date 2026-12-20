@@ -932,6 +932,28 @@ fn a_worker_report_wakes_its_coordinator() {
 }
 
 #[test]
+fn reports_that_piled_up_reach_the_coordinator_in_one_turn() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let screen = terminal(&f.hub, &lead.id);
+    let first = start_worker(&f, &lead.id, false).unwrap();
+    let second = start_worker(&f, &lead.id, false).unwrap();
+    for (worker, body) in [(&first, "First report"), (&second, "Second report")] {
+        let request = WorkerRequest::Done {
+            outcome: "succeeded".parse().unwrap(),
+            body: body.into(),
+        };
+        f.hub.worker(&worker.id, request).unwrap();
+    }
+    // One Stop is one turn ending: both reports must be in what it delivers.
+    f.hub.handle_hook(&lead.id, &event("Stop"));
+    wait_for("both reports", || {
+        contains(&screen, "First report") && contains(&screen, "Second report")
+    });
+    f.hub.shutdown();
+}
+
+#[test]
 fn a_silent_worker_is_reminded_and_then_escalated() {
     let f = fixture();
     let lead = coordinator(&f, false);
