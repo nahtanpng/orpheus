@@ -525,6 +525,12 @@ export const pt: Copy = {
   palette: {
     goToBoard: "Ir para o quadro",
     openBots: "Abrir bots",
+    openOffice: "Abrir o escritório",
+    openArchive: "Abrir os arquivados",
+    openAutomations: "Abrir automações",
+    openSpend: "Abrir gastos",
+    openSettings: "Abrir configurações",
+    more: (n: number) => `Mais ${n} agentes. Continue digitando para filtrar.`,
     actions: "Ações",
     agents: "Agentes",
     label: "Buscar agentes ou ações",
