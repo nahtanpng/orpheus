@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, nearlyOut } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -183,5 +183,19 @@ describe("plan limits", () => {
     expect(
       picked(of("claude", named("5-hour", 100, now + hour), named("Weekly", 99, now + hour)), of("codex", named("Weekly", 100, now + 9 * hour))),
     ).toEqual(["codex Weekly reached", "claude 5-hour reached", "claude Weekly near"]);
+  });
+});
+
+describe("nearlyOut", () => {
+  const usage = [{ provider: "claude" as const, updated_at: 1, windows: [
+    { label: "5-hour", used_percent: 96, resets_at: 2000 },
+    { label: "Weekly", used_percent: 97, resets_at: 9000 },
+    { label: "Opus", used_percent: 50, resets_at: 9000 },
+  ] }];
+  it("is the nearly used window that resets last, and nothing once it has reset", () => {
+    expect(nearlyOut(usage, "claude", 1000)?.label).toBe("Weekly");
+    expect(nearlyOut(usage, "claude", 5000)?.label).toBe("Weekly");
+    expect(nearlyOut(usage, "claude", 9000)).toBeUndefined();
+    expect(nearlyOut(usage, "codex", 1000)).toBeUndefined();
   });
 });

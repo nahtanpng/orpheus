@@ -145,6 +145,17 @@ export function limitState(w: LimitWindow, now: number): "reset" | "reached" | "
   return w.used_percent >= 100 ? "reached" : w.used_percent >= NEAR_LIMIT ? "near" : "ok";
 }
 
+/** The same figure as `PAUSE_AT` in usage.rs: from here scheduled runs wait for the reset. */
+export const PAUSE_AT = 95;
+
+/** The window of `kind`'s plan that is almost used up and has not reset yet, the one that resets last. */
+export function nearlyOut(usage: Usage[], kind: AgentKind, now: number): (LimitWindow & { resets_at: number }) | undefined {
+  const windows = usage.find((u) => u.provider === kind)?.windows ?? [];
+  return windows
+    .filter((w): w is LimitWindow & { resets_at: number } => w.used_percent >= PAUSE_AT && w.resets_at !== null && w.resets_at > now)
+    .sort((a, b) => b.resets_at - a.resets_at)[0];
+}
+
 export const PROVIDERS: Record<Usage["provider"], string> = { claude: "Claude", codex: "Codex" };
 
 /**

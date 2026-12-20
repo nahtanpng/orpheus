@@ -30,8 +30,15 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(|_| {})
+}
+
+/// `seed` writes into the data folder before the hub starts.
+fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let root = canonical(dir.path()).unwrap();
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    seed(&root.join("data"));
     let repo = root.join("repo");
     std::fs::create_dir(&repo).unwrap();
     for args in [
@@ -1207,6 +1214,38 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
     assert_eq!(agent.branch.as_deref(), Some("issue-12-fix-the-login"));
     let draft = f.hub.pr_draft(&agent.id).unwrap();
     assert!(draft.body.ends_with("Closes #12"));
+}
+
+#[test]
+fn an_automation_waits_while_its_plan_is_nearly_used_up() {
+    let reset = orpheus_core::now_ms() + 3_600_000;
+    let f = fixture_with(|data| {
+        let usage = format!(
+            r#"[{{"provider":"claude","windows":[{{"label":"5-hour","used_percent":97.0,"resets_at":{reset}}}],"updated_at":1}}]"#
+        );
+        std::fs::write(data.join("usage.json"), usage).unwrap();
+    });
+    let saved = f
+        .hub
+        .save_automation(Automation {
+            name: "Nightly".into(),
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "look around".into(),
+            schedule: "cron * * * * *".into(),
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub.run_due_automations(saved.since + 61_000);
+    let runs = f.hub.automation_runs(&saved.id).unwrap();
+    assert_eq!(runs[0].status, RunStatus::SkippedPlan);
+    assert_eq!(runs[0].detail, "5-hour at 97%");
+    assert!(f.hub.agents().is_empty());
+
+    // Asking for it by hand is a choice, and still works.
+    let run = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(run.status, RunStatus::Ran);
+    f.hub.shutdown();
 }
 
 #[test]

@@ -12,7 +12,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { baseName, KINDS } from "../store/board";
+import { baseName, clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
 import { effortsFor, type Family } from "../store/models";
 import { baseRows, proposedBranch } from "../store/task";
 
@@ -87,6 +87,8 @@ export function NewTask() {
   };
 
   const agent = useAgent(who, saving);
+  const usage = useApp((s) => s.usage);
+  const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
@@ -379,6 +381,14 @@ export function NewTask() {
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
             {untrusted.archive && <div>archive: {untrusted.archive}</div>}
           </div>
+        </div>
+      )}
+
+      {out && !shell && (
+        <div className="options">
+          <span className="err" role="status" style={{ fontSize: 13 }}>
+            {t.newTask.planNearlyOut(PROVIDERS[agent.kind as keyof typeof PROVIDERS] ?? agent.name, out.label, Math.round(out.used_percent), clock(out.resets_at, Date.now()))}
+          </span>
         </div>
       )}
 
