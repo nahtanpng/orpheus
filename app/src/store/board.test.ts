@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -207,5 +207,14 @@ describe("nearlyOut", () => {
     expect(nearlyOut(usage, "claude", 5000)?.label).toBe("Weekly");
     expect(nearlyOut(usage, "claude", 9000)).toBeUndefined();
     expect(nearlyOut(usage, "codex", 1000)).toBeUndefined();
+  });
+});
+
+describe("share", () => {
+  it("is the part of the total, kept between 0 and 1", () => {
+    expect(share(25, 100)).toBe(0.25);
+    expect(share(5, 0)).toBe(0);
+    expect(share(150, 100)).toBe(1);
+    expect(share(-1, 100)).toBe(0);
   });
 });

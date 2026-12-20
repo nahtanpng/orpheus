@@ -10,7 +10,7 @@ export function PlanLimits() {
   const providers = [...usage].sort((a, b) => a.provider.localeCompare(b.provider));
 
   return (
-    <section style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 6, marginBottom: 28 }}>
+    <section style={{ maxWidth: 1120, display: "flex", flexDirection: "column", gap: 6, marginBottom: 28 }}>
       <h2 style={{ fontSize: 16 }}>{t.plan.title}</h2>
       {!providers.length && (
         <span className="meta">{t.plan.empty}</span>

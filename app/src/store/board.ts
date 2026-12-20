@@ -363,3 +363,6 @@ export function describeSchedule(text: string): string {
   if (every === "weekly") return say.weekly(say.days[day] ?? day, time);
   return `cron ${cron}`;
 }
+
+/** Part of a total, from 0 to 1; nothing when there is no total. */
+export const share = (part: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, part / total)) : 0);
