@@ -193,6 +193,8 @@ describe("context", () => {
     expect(contextIsFull({ ...a, context_percent: 69 })).toBe(false);
     expect(contextIsFull({ ...a, context_percent: 70 })).toBe(true);
     expect(contextIsFull({ ...a, context_percent: null })).toBe(false);
+  });
+});
 
 describe("nearlyOut", () => {
   const usage = [{ provider: "claude" as const, updated_at: 1, windows: [
