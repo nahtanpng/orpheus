@@ -764,8 +764,13 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     assert_eq!(report.total.usd, 1.0);
     assert_eq!(report.bots[0].name, "dev");
     assert!(report.tasks[0].archived);
+    // The same spend, day by day: all on the 14th.
+    assert_eq!(report.days.len(), 1);
+    assert_eq!(report.days[0].name, "2026-12-14");
+    assert_eq!(report.days[0].sum.usd, report.total.usd);
     let later = f.hub.spend_report(Some("2026-12-15T00"), None).unwrap();
     assert!(later.tasks.is_empty());
+    assert!(later.days.is_empty());
     f.hub.shutdown();
 }
 

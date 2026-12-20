@@ -167,6 +167,8 @@ export interface SpendReport {
   total: Sum;
   projects: (Sum & { name: string })[];
   bots: (Sum & { name: string })[];
+  /** By UTC day (`2026-12-14`), oldest first; days with no spend are left out. */
+  days: (Sum & { name: string })[];
   tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean; team: Sum | null })[];
 }
 

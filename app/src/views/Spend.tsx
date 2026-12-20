@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { DayChart } from "../components/DayChart";
 import { PlanLimits } from "../components/PlanLimits";
 import { Filo } from "../components/Sprite";
 import { api, type SpendReport, type Sum } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { breakdown, compact, estimate, money, type Period, periodStart, share, totalTokens } from "../store/board";
+import { breakdown, compact, estimate, fillDays, money, type Period, periodStart, share, totalTokens } from "../store/board";
 import { useProjectName } from "../lib/useProjectName";
 
 const MODES = [[null, "all"], [true, "saving"], [false, "normal"]] as const;
@@ -64,6 +65,7 @@ export function SpendView() {
               <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-.02em" }}>{estimate(report.total)}</div>
               <span className="meta">{t.spend.summary(report.tasks.length, money(report.total.usd / report.tasks.length))} · {compact(totalTokens(report.total.tokens))} tokens · {breakdown(report.total.tokens)}</span>
             </div>
+            <DayChart days={fillDays(report.days, period, new Date())} />
             <div style={{ display: "grid", gridTemplateColumns: report.bots.length > 0 ? "repeat(auto-fit, minmax(380px, 1fr))" : "1fr", gap: 28, alignItems: "start" }}>
               <Group title={t.sidebar.projects}>
                 {report.projects.map((p) => <Line key={p.name} name={pname(p.name)} title={p.name} sum={p} share={share(p.usd, report.total.usd)} />)}
