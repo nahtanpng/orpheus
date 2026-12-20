@@ -926,7 +926,11 @@ fn a_worker_report_wakes_its_coordinator() {
     done(&f, &worker.id).unwrap();
 
     let other = new_dev(&f, false);
-    let diff = WorkerRequest::Diff { id: worker.id };
+    let diff = WorkerRequest::Diff {
+        id: worker.id,
+        full: false,
+        paths: vec![],
+    };
     assert!(f.hub.worker(&other.id, diff).is_err(), "not its worker");
     f.hub.shutdown();
 }
