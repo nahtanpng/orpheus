@@ -4,7 +4,7 @@ import { type Agent, api, type MergeMethod, type MergePlan } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { CloseButton, Dialog } from "./ui";
+import { CloseButton, Dialog, Skeleton } from "./ui";
 
 const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
 
@@ -61,6 +61,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
         <CloseButton onClick={onClose} />
       </div>
       <div className="dbody">
+        {!plan && !error && <Skeleton rows={3} height={24} />}
         {plan && (
           <div className="facts">
             {plan.pr_url && (

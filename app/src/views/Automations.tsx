@@ -4,7 +4,7 @@ import { showMenu } from "../components/ContextMenu";
 import { automationMenu } from "../components/menus";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
-import { CloseButton, Dialog, Switch } from "../components/ui";
+import { CloseButton, Dialog, Skeleton, Switch } from "../components/ui";
 import { type AgentKind, api, type Automation, type AutomationRun, type Scheduled } from "../lib/ipc";
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -58,6 +58,7 @@ export function AutomationsView() {
         <button className="btn white" onClick={() => setEditing(blank())}>{t.automations.create}</button>
       </header>
       <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+        {!list && <Skeleton rows={3} height={84} />}
         {list && !list.length && (
           <div className="empty" style={{ border: 0 }}>
             <Filo pose="idle" scale={2} />

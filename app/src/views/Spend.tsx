@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { DayChart } from "../components/DayChart";
+import { Skeleton } from "../components/ui";
 import { PlanLimits } from "../components/PlanLimits";
 import { Filo } from "../components/Sprite";
 import { api, type SpendReport, type Sum } from "../lib/ipc";
@@ -53,6 +54,7 @@ export function SpendView() {
       <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
         {/* The plan's numbers don't follow the filters above. */}
         <PlanLimits />
+        {!report && <Skeleton rows={5} height={52} />}
         {report && !report.tasks.length && (
           <div className="empty" style={{ border: 0 }}>
             <Filo pose="idle" scale={2} />
