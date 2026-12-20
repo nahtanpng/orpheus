@@ -85,7 +85,7 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
 .file{display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 12px;border-radius:6px;text-align:left;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
 .file:hover{background:var(--s2);color:var(--text)}
 .file.on{background:var(--s2);color:var(--text)}
-.scrim{position:absolute;inset:0;background:#030303b8;backdrop-filter:blur(6px);display:flex;justify-content:center;align-items:flex-start;padding-top:96px;z-index:10}
+.scrim{position:fixed;inset:0;background:#030303b8;backdrop-filter:blur(6px);display:flex;justify-content:center;align-items:flex-start;padding-top:96px;z-index:10}
 .dialog{width:640px;max-width:92%;background:var(--s1);border:1px solid var(--line2);border-radius:16px;box-shadow:0 24px 64px #000000c0;display:flex;flex-direction:column;overflow:hidden}
 .opt{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;border-color:var(--line);background:var(--s2);color:var(--muted)}
 .opt:hover{color:var(--text);border-color:var(--line2)}
@@ -133,7 +133,7 @@ textarea.docedit{width:100%;height:100%;resize:none;background:#080808;border:1p
 .av{width:64px;height:64px;border-radius:12px;border-color:var(--line);background:var(--s2);display:flex;align-items:center;justify-content:center}
 .av:hover{border-color:var(--line2)}
 .av.on{border-color:var(--text);box-shadow:0 0 0 3px #ffffff1f}
-.toasts{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:20;max-width:560px;width:max-content;min-width:0}
+.toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:20;max-width:560px;width:max-content;min-width:0}
 .toasts .etoast{width:560px;max-width:calc(100vw - 32px)}
 .etoast{display:flex;gap:12px;align-items:flex-start;padding:14px;background:var(--s3);border:1px solid #f8717166;border-radius:12px;box-shadow:0 16px 40px #000000b0}
 
