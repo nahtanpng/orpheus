@@ -122,7 +122,7 @@ export function NewTask() {
     let stale = false;
     setBase(undefined);
     setBranches(undefined);
-    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch(() => {});
+    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch((e) => !stale && useApp.getState().fail(e, texts().newTask.branchesFailed));
     return () => {
       stale = true;
     };

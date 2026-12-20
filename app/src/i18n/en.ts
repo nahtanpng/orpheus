@@ -151,6 +151,7 @@ export const en = {
     raceStarted: (n: number) => `Race started with ${n} agents.`,
     created: (who: string, branch: string | null | undefined) => `Task created. ${who} started${branch ? ` on ${branch}` : ""}.`,
     notCreated: "The task was not created",
+    branchesFailed: "Could not list the branches",
     openTerminal: "Open a terminal",
     openTerminalHint: "A terminal in the task folder. No prompt, model or issue.",
     describe: "Describe the task",
