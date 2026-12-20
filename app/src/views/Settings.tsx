@@ -421,9 +421,9 @@ function EditorPage({ settings, save, hit }: Ctx) {
   useEffect(() => setCommand(settings.editor.open_command ?? ""), [settings.editor.open_command]);
   useEffect(() => setServer(settings.editor.server_path ?? ""), [settings.editor.server_path]);
 
-  const refresh = () => api.editorStatus().then(setStatus).catch(() => {});
+  const refresh = () => api.editorStatus().then(setStatus).catch((e) => fail(e));
   useEffect(() => {
-    void api.detectEditors().then(setFound);
+    void api.detectEditors().then(setFound).catch((e) => fail(e));
     void refresh();
     const stop = api.onEditorProgress(setProgress);
     return () => void stop.then((off) => off());

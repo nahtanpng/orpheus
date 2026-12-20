@@ -152,6 +152,7 @@ export const pt: Copy = {
     raceStarted: (n) => `Corrida iniciada com ${n} agentes.`,
     created: (who, branch) => `Tarefa criada. ${who} começou${branch ? ` em ${branch}` : ""}.`,
     notCreated: "A tarefa não foi criada",
+    branchesFailed: "Não foi possível listar as branches",
     openTerminal: "Abrir um terminal",
     openTerminalHint: "Um terminal na pasta da tarefa. Sem prompt, modelo ou issue.",
     describe: "Descreva a tarefa",
