@@ -37,6 +37,19 @@ jobs:
             exit 1
           fi
         shell: bash
+      - name: Release notes
+        id: notes
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          file="docs/release-notes/$version.md"
+          [ -f "$file" ] || { echo "::error::$file is missing: write the notes of this release first"; exit 1; }
+          {
+            echo "body<<RELEASE_NOTES_EOF"
+            cat "$file"
+            echo
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+        shell: bash
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -60,6 +73,7 @@ jobs:
           args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
           tagName: v__VERSION__
           releaseName: Orpheus v__VERSION__
-          releaseBody: See the assets to download this version.
+          # The same text goes to the draft and to the `notes` of latest.json, which the app shows.
+          releaseBody: ${{ steps.notes.outputs.body }}
           # Published by hand, once the files are checked. Apps only see it then.
           releaseDraft: true
