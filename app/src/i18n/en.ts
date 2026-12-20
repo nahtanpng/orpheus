@@ -51,6 +51,7 @@ export const en = {
     summary: (agents: number, waiting: number) => `${agents} ${plural(agents, "agent", "agents")} · ${waiting} waiting for you`,
     noAgents: "no agents yet",
     clearFilter: "clear filter",
+    filterCards: "Filter cards…",
     answerOldest: "Answer the oldest",
     nothingRunning: "Nothing running yet. Describe a task and an agent starts on its own branch.",
     createFirst: "Create the first task",

@@ -52,6 +52,7 @@ export const pt: Copy = {
     summary: (agents, waiting) => `${agents} ${plural(agents, "agente", "agentes")} · ${waiting} esperando por você`,
     noAgents: "nenhum agente ainda",
     clearFilter: "limpar filtro",
+    filterCards: "Filtrar cartões…",
     answerOldest: "Responder o mais antigo",
     nothingRunning: "Nada rodando ainda. Descreva uma tarefa e um agente começa na própria branch.",
     createFirst: "Criar a primeira tarefa",
