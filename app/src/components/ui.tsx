@@ -119,7 +119,8 @@ export function Toasts() {
   if (toasts.length === 0) return null;
   const errors = toasts.filter((toast) => toast.error);
   const info = toasts.find((toast) => !toast.error);
-  return (
+  // Outside the page, which a dialog makes inert: an error from a dialog must stay clickable.
+  return createPortal(
     <div className="toasts">
       {info && (
         <div className="toast" role="status">
@@ -154,7 +155,8 @@ export function Toasts() {
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

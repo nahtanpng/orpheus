@@ -133,7 +133,7 @@ textarea.docedit{width:100%;height:100%;resize:none;background:#080808;border:1p
 .av{width:64px;height:64px;border-radius:12px;border-color:var(--line);background:var(--s2);display:flex;align-items:center;justify-content:center}
 .av:hover{border-color:var(--line2)}
 .av.on{border-color:var(--text);box-shadow:0 0 0 3px #ffffff1f}
-.toasts{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:20;max-width:560px;width:max-content;min-width:0}
+.toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:20;max-width:560px;width:max-content;min-width:0}
 .toasts .etoast{width:560px;max-width:calc(100vw - 32px)}
 .etoast{display:flex;gap:12px;align-items:flex-start;padding:14px;background:var(--s3);border:1px solid #f8717166;border-radius:12px;box-shadow:0 16px 40px #000000b0}
 
