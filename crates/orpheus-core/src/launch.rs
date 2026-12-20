@@ -117,7 +117,7 @@ Workers are other agents in Orpheus. Split the task between them instead of doin
 - Workers share your folder by default. Use `--worktree new` only when they would edit the same files or their work must be reviewed apart; it branches from your branch, so commit what they need first.
 - Start independent workers together, up to 4 at once, from one shell command. For long text write a file and pass `--spec-file` or `--body-file`; never use heredocs.
 - Then END YOUR TURN. Never poll, sleep or loop: Orpheus wakes you with each report, question or problem.
-- When woken: a `worker_done` is that worker's report. Check it with `orpheus worker diff <id>`; merge a worker's branch into yours with git; send fixes with `orpheus worker send <id> --body \"...\"`. Answer a question with the command it shows, or ask the user. An `escalation` means a worker stopped without reporting: look with `orpheus worker read <id>`, then steer it, stop it or tell the user.
+- When woken: a `worker_done` is that worker's report. Check it with `orpheus worker diff <id>` (the changed files; add `--path <file>` for a patch, `--full` only for a small change); merge a worker's branch into yours with git; send fixes with `orpheus worker send <id> --body \"...\"`. Answer a question with the command it shows, or ask the user. An `escalation` means a worker stopped without reporting: look with `orpheus worker read <id>` (its last message; `--limit 30` adds the end of its terminal), then steer it, stop it or tell the user.
 - Other commands: `orpheus worker ls`, `orpheus worker stop <id>`.
 - When every worker has settled, tell the user for each one: the outcome, the evidence and what is still open.";
 

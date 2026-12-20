@@ -99,14 +99,22 @@ enum WorkerCommand {
     },
     /// Lists your workers.
     Ls,
-    /// Shows the end of a worker's terminal.
+    /// Shows a worker's last message, and with `--limit` the end of its terminal.
     Read {
         id: String,
-        #[arg(long, default_value_t = 50)]
+        #[arg(long, default_value_t = 0)]
         limit: usize,
     },
-    /// Shows what a worker changed.
-    Diff { id: String },
+    /// Lists the files a worker changed, with `--full` or `--path` the patch.
+    Diff {
+        id: String,
+        /// The whole patch, up to 40 KB.
+        #[arg(long)]
+        full: bool,
+        /// Only the patch of this file or folder; can be repeated.
+        #[arg(long = "path")]
+        paths: Vec<String>,
+    },
     /// Gives a worker more work, a correction or an answer.
     Send {
         id: String,
@@ -166,7 +174,7 @@ fn request(command: WorkerCommand) -> Result<WorkerRequest> {
         },
         WorkerCommand::Ls => WorkerRequest::Ls,
         WorkerCommand::Read { id, limit } => WorkerRequest::Read { id, lines: limit },
-        WorkerCommand::Diff { id } => WorkerRequest::Diff { id },
+        WorkerCommand::Diff { id, full, paths } => WorkerRequest::Diff { id, full, paths },
         WorkerCommand::Send {
             id,
             body,
