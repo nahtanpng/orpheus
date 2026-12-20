@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { wrapFocus } from "../lib/focus";
 import type { Message } from "../lib/ipc";
@@ -100,6 +100,20 @@ export function Dialog(props: {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * A form line: its name over what is filled in. The name labels the group, so a
+ * screen reader reads it with the input, or with the buttons when the choice is a set.
+ */
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span id={id} className="lbl">{label}</span>
+      {children}
+    </div>
   );
 }
 
