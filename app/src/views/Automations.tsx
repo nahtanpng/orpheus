@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { showMenu } from "../components/ContextMenu";
+import { automationMenu } from "../components/menus";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
 import { CloseButton, Dialog } from "../components/ui";
@@ -62,7 +64,20 @@ export function AutomationsView() {
         )}
         <div style={{ maxWidth: 820, display: "flex", flexDirection: "column", gap: 10 }}>
           {list?.map((a) => (
-            <article key={a.id} className="card" style={{ gap: 8 }}>
+            <article
+              key={a.id}
+              className="card"
+              style={{ gap: 8 }}
+              onContextMenu={(e) =>
+                showMenu(e, automationMenu(a, {
+                  run: () => run(a.id),
+                  edit: () => setEditing(a),
+                  toggle: () => void save({ ...a, enabled: !a.enabled }),
+                  history: () => showRuns(a.id),
+                  remove: () => setRemoving(a),
+                }))
+              }
+            >
               <div className="row" style={{ gap: 8 }}>
                 <button className={`opt ${a.enabled ? "on" : ""}`} role="switch" aria-checked={a.enabled} aria-label={t.automations.enabled(a.name)} onClick={() => save({ ...a, enabled: !a.enabled })}>
                   <span className="sw" aria-hidden />

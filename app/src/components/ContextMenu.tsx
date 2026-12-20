@@ -1,11 +1,11 @@
-import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type MenuItem, placeMenu, tidy } from "../lib/menu";
 import { useApp } from "../store/app";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 /** Opens the context menu at the mouse. Use it as `onContextMenu={(e) => showMenu(e, items)}`. */
-export function showMenu(e: MouseEvent, items: MenuItem[]) {
+export function showMenu(e: Pick<MouseEvent, "preventDefault" | "stopPropagation" | "clientX" | "clientY">, items: MenuItem[]) {
   const shown = tidy(items);
   // Without items the native menu (copy, inspect) is better than an empty box.
   if (!shown.length) return;

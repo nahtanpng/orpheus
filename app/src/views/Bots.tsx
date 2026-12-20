@@ -1,6 +1,8 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BotForm, DeleteBot } from "../components/BotForm";
+import { showMenu } from "../components/ContextMenu";
+import { botMenu } from "../components/menus";
 import { Avatar, Filo } from "../components/Sprite";
 import { api, type Bot } from "../lib/ipc";
 import { t as texts } from "../i18n";
@@ -64,7 +66,19 @@ export function Bots({ initial }: { initial?: string }) {
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <div style={{ width: 260, flex: "none", borderRight: "1px solid var(--line)", padding: 12, display: "flex", flexDirection: "column", gap: 8, overflow: "auto" }}>
             {bots.map((b) => (
-              <button key={b.name} className={`botcard ${b.name === bot.name ? "on" : ""}`} style={{ flex: "none" }} onClick={() => (setSelected(b.name), setDraft(null))}>
+              <button
+                key={b.name}
+                className={`botcard ${b.name === bot.name ? "on" : ""}`}
+                style={{ flex: "none" }}
+                onClick={() => (setSelected(b.name), setDraft(null))}
+                onContextMenu={(e) =>
+                  showMenu(e, botMenu({
+                    configure: () => (setSelected(b.name), setDraft(null), setForm("edit")),
+                    office: () => open({ name: "office" }),
+                    remove: () => setDeleting(b),
+                  }))
+                }
+              >
                 <Avatar bot={b.name} size={48} />
                 <span style={{ minWidth: 0 }}>
                   <span className="mono ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>

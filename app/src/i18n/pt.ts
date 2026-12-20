@@ -373,6 +373,8 @@ export const pt: Copy = {
     off: "Desligado",
   },
   menu: {
+    enable: "Ativar",
+    disable: "Desativar",
     open: "Abrir",
     archiveRunningTitle: "Arquivar um agente em andamento?",
     archiveRunningHint: "Ele para primeiro. Dá para trazê-lo de volta em Arquivados e retomar.",
