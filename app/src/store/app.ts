@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
 import { api, type Bot, type Catalog, type HubEvent, type Settings } from "../lib/ipc";
 import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
+import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
 import { addToast, describeError, type Toast } from "./toasts";
@@ -26,6 +27,10 @@ interface AppState extends Data {
   editChat: (id: string, change: (box: ChatBox) => Partial<ChatBox>) => void;
   view: View;
   modal: Modal;
+  /** The context menu being shown, and where. */
+  menu: { x: number; y: number; items: MenuItem[] } | null;
+  /** A question to confirm before something that can't be undone. */
+  ask: { title: string; hint?: string; action: string; run: () => void } | null;
   filter: string | null;
   toasts: Toast[];
   apply: (event: HubEvent) => void;
@@ -93,6 +98,8 @@ export const useApp = create<AppState>((set, get) => ({
     }),
   view: { name: "board" },
   modal: null,
+  menu: null,
+  ask: null,
   filter: null,
   toasts: [],
   apply: (event) => set((s) => (event.type === "settings" ? { settings: event.settings } : reduce(s, event))),
@@ -102,7 +109,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (current.name === "agent" && !(view.name === "agent" && view.id === current.id)) {
       void api.markSeen(current.id);
     }
-    set({ view, modal: null });
+    set({ view, modal: null, menu: null });
   },
   jumpOldest: () => {
     const next = longestWaiting(Object.values(get().agents));

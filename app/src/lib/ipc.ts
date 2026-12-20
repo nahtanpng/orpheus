@@ -402,6 +402,7 @@ const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<
 export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
+  removeProject: (path: string) => rpc<void>("remove_project", { path }),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
   agents: () => rpc<Agent[]>("list_agents"),

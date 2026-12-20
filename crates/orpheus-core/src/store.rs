@@ -51,6 +51,13 @@ impl Store {
         Ok(())
     }
 
+    /// Takes a project off the list. Its tasks and its folder are left alone.
+    pub fn remove_project(&self, path: &str) -> Result<()> {
+        self.db
+            .execute("DELETE FROM projects WHERE path = ?1", [path])?;
+        Ok(())
+    }
+
     pub fn projects(&self) -> Result<Vec<String>> {
         let mut q = self
             .db

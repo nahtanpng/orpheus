@@ -1404,3 +1404,15 @@ fn a_coordinator_hears_once_about_a_worker_that_waits_too_long() {
     f.hub.check_stuck_workers(later + 60_000);
     assert_eq!(escalations(), 1);
 }
+
+#[test]
+fn a_project_can_be_taken_off_the_list_without_touching_its_folder() {
+    let f = fixture();
+    let root = f.hub.add_project(&f.repo.to_string_lossy()).unwrap();
+    assert!(f.hub.projects().unwrap().contains(&root));
+    f.hub.remove_project(&root).unwrap();
+    assert!(!f.hub.projects().unwrap().contains(&root));
+    assert!(f.repo.is_dir());
+    // Removing what is not there is not an error.
+    f.hub.remove_project(&root).unwrap();
+}

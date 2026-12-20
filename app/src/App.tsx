@@ -1,3 +1,4 @@
+import { MenuHost } from "./components/ContextMenu";
 import { useEffect } from "react";
 import { locale, t as texts } from "./i18n";
 import { useT } from "./i18n/useT";
@@ -104,6 +105,7 @@ export default function App() {
       )}
       {modal === "new" && <NewTask />}
       {modal === "palette" && <Palette />}
+      <MenuHost />
       <Toasts />
     </div>
   );

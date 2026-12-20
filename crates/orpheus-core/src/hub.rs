@@ -367,6 +367,13 @@ impl Hub {
         Ok(root)
     }
 
+    /// Takes a project off the list of projects. The folder, its worktrees and
+    /// the tasks already made in it stay as they are; a task made in it later
+    /// puts it back.
+    pub fn remove_project(&self, path: &str) -> Result<()> {
+        self.store.lock().unwrap().remove_project(path)
+    }
+
     pub fn projects(&self) -> Result<Vec<String>> {
         self.store.lock().unwrap().projects()
     }
