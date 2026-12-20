@@ -512,6 +512,7 @@ export const en = {
     running: "running agents",
     configure: "Configure",
     emptyFile: "empty",
+    memoryBig: (kb: number) => `This file is over ${kb} KB. Only its end goes to the agent, because it is read again on every turn. Ask the bot to condense it, or trim it by hand.`,
     editFile: (file: string) => `Edit ${file}`,
     recent: "Recent conversations",
     conversation: "conversation",

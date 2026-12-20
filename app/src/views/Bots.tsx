@@ -8,6 +8,9 @@ import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
 
+/** Over this, only the end of MEMORY.md goes to the agent. The same as `MEMORY_LIMIT` in bots.rs. */
+const MEMORY_LIMIT = 8 * 1024;
+
 export function Bots({ initial }: { initial?: string }) {
   const t = useT();
   const bots = useApp((s) => s.bots);
@@ -93,6 +96,9 @@ export function Bots({ initial }: { initial?: string }) {
               )}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "20px 24px" }}>
+              {file === "MEMORY.md" && new Blob([draft ?? text]).size > MEMORY_LIMIT && (
+                <p className="err" role="status" style={{ marginBottom: 12 }}>{t.bots.memoryBig(MEMORY_LIMIT / 1024)}</p>
+              )}
               {draft === null ? (
                 <pre className="doc">{text || t.bots.emptyFile}</pre>
               ) : (
