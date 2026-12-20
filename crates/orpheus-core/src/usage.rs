@@ -95,7 +95,11 @@ pub fn codex(line: &Value) -> Option<Usage> {
 pub fn antigravity(out: &str, now: u64) -> Option<Usage> {
     let v: Value = serde_json::from_str(out).ok()?;
     let mut windows = Vec::new();
-    for group in v["command"]["data"]["groups"].as_array().into_iter().flatten() {
+    for group in v["command"]["data"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         for bucket in group["buckets"].as_array().into_iter().flatten() {
             let Some(remaining) = bucket["remaining_fraction"].as_f64() else {
                 continue;
@@ -131,7 +135,11 @@ pub fn opencode(out: &str, now: u64) -> Option<Usage> {
     let v: Value = serde_json::from_str(out).ok()?;
     let go = &v["data"]["go"];
     let mut windows = Vec::new();
-    for (key, label) in [("rolling", "5-hour"), ("weekly", "Weekly"), ("monthly", "Monthly")] {
+    for (key, label) in [
+        ("rolling", "5-hour"),
+        ("weekly", "Weekly"),
+        ("monthly", "Monthly"),
+    ] {
         let bucket = &go[key];
         let Some(percent) = bucket["percent"].as_f64() else {
             continue;

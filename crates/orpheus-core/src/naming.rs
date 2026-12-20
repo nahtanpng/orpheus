@@ -1,7 +1,6 @@
 //! Names the branch of a new task: the agent's CLI sums the task up, and if it
 //! can't, the name comes from the keywords of the title.
 
-use std::path::Path;
 use std::time::Duration;
 
 use crate::agent::AgentKind;
@@ -9,9 +8,13 @@ use crate::launch::Programs;
 use crate::{models, worktree};
 
 /// Creating the task waits this long at most.
-const LIMIT: Duration = Duration::from_secs(20);
+const LIMIT: Duration = Duration::from_secs(10);
 /// The task as it is sent: what it is about shows at the start.
-const PROMPT_CHARS: usize = 2000;
+const PROMPT_CHARS: usize = 500;
+/// Replaces Claude Code's own system prompt, which is long and useless here.
+const SYSTEM: &str = "You name git branches.";
+/// The cheapest Codex model: a branch name needs no more.
+const CODEX_MODEL: &str = "gpt-6-luna";
 const WORDS: usize = 4;
 const TYPES: [&str; 7] = ["feat", "fix", "docs", "refactor", "perf", "test", "chore"];
 const ASK: &str = "Name the git branch for the task below. Do not do the task. \
@@ -22,17 +25,19 @@ const FILLER: &str = "a an and are as at be by for from in into is it of on or p
 ao aos as com da das de do dos e em essa esse esta este eu favor na nas no nos o os ou para pode por pra que um uma";
 
 /// A branch name like `fix/login-redirect` for `prompt`.
-pub fn branch(
-    programs: &Programs,
-    kind: AgentKind,
-    prompt: &str,
-    title: &str,
-    dir: &Path,
-) -> String {
-    suggest(programs, kind, prompt, dir).unwrap_or_else(|| keywords(title))
+pub fn branch(programs: &Programs, kind: AgentKind, prompt: &str, title: &str) -> String {
+    suggest(programs, kind, prompt).unwrap_or_else(|| keywords(title))
 }
 
-fn suggest(programs: &Programs, kind: AgentKind, prompt: &str, dir: &Path) -> Option<String> {
+/// An empty folder to run in, so the CLI loads no CLAUDE.md or AGENTS.md of the project.
+fn scratch_dir() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join("orpheus-naming");
+    // If it can't be made the CLI fails and the name comes from the keywords.
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn suggest(programs: &Programs, kind: AgentKind, prompt: &str) -> Option<String> {
     if prompt.trim().is_empty() {
         return None;
     }
@@ -45,6 +50,8 @@ fn suggest(programs: &Programs, kind: AgentKind, prompt: &str, dir: &Path) -> Op
             &[
                 "-p",
                 "--model=haiku",
+                "--system-prompt",
+                SYSTEM,
                 "--tools=",
                 "--no-session-persistence",
                 "--strict-mcp-config",
@@ -59,6 +66,8 @@ fn suggest(programs: &Programs, kind: AgentKind, prompt: &str, dir: &Path) -> Op
                 "--ephemeral",
                 "--sandbox=read-only",
                 "--skip-git-repo-check",
+                "--model",
+                CODEX_MODEL,
                 "-c",
                 r#"model_reasoning_effort="low""#,
                 "-",
@@ -66,7 +75,7 @@ fn suggest(programs: &Programs, kind: AgentKind, prompt: &str, dir: &Path) -> Op
         ),
         AgentKind::OpenCode | AgentKind::Antigravity | AgentKind::Shell => return None,
     };
-    let out = models::capture(program, args, &input, dir, LIMIT).ok()?;
+    let out = models::capture(program, args, &input, &scratch_dir(), LIMIT).ok()?;
     valid(&out)
 }
 
@@ -149,7 +158,6 @@ mod tests {
                 AgentKind::Claude,
                 "Fix the login",
                 "Fix the login",
-                dir.path(),
             )
         };
         assert_eq!(

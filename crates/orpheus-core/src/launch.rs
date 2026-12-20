@@ -158,7 +158,6 @@ fn system_guide(l: &Launch<'_>) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-
 /// Quotes a path for the command of a hook. On Windows the shell that runs it
 /// is Git Bash or cmd, and only double quotes and forward slashes suit both.
 fn shell_quote(s: &str) -> String {
@@ -472,7 +471,11 @@ fn link_or_copy(src: &Path, dst: &Path) {
         return;
     }
     if let Err(e) = std::os::unix::fs::symlink(src, dst) {
-        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+        eprintln!(
+            "orpheus: linking {} to {}: {e}",
+            src.display(),
+            dst.display()
+        );
     }
 }
 
@@ -487,7 +490,11 @@ fn link_or_copy(src: &Path, dst: &Path) {
         std::os::windows::fs::symlink_file(src, dst)
     };
     if let Err(e) = result {
-        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+        eprintln!(
+            "orpheus: linking {} to {}: {e}",
+            src.display(),
+            dst.display()
+        );
     }
 }
 
@@ -535,7 +542,8 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         .filter(Value::is_object)
         .unwrap_or_else(|| json!({}));
     let command = format!("{} hook antigravity", shell_quote(&l.cli.to_string_lossy()));
-    let simple = |timeout: u64| json!([{ "type": "command", "command": command, "timeout": timeout }]);
+    let simple =
+        |timeout: u64| json!([{ "type": "command", "command": command, "timeout": timeout }]);
     let matched = |timeout: u64| {
         json!([{
             "matcher": ".*",
@@ -549,7 +557,10 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         "PostToolUse": matched(10),
         "Stop": simple(10),
     });
-    fs::write(config.join("hooks.json"), serde_json::to_vec_pretty(&hooks)?)?;
+    fs::write(
+        config.join("hooks.json"),
+        serde_json::to_vec_pretty(&hooks)?,
+    )?;
 
     let dir = l
         .data_dir
@@ -557,11 +568,12 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         .join("agents")
         .join(l.agent_id);
     fs::create_dir_all(&dir)?;
-    let mut trusted: Vec<Value> = fs::read_to_string(real_home.join(".gemini/antigravity-cli/settings.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v["trustedWorkspaces"].as_array().cloned())
-        .unwrap_or_default();
+    let mut trusted: Vec<Value> =
+        fs::read_to_string(real_home.join(".gemini/antigravity-cli/settings.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v["trustedWorkspaces"].as_array().cloned())
+            .unwrap_or_default();
     let cwd = l.cwd.to_string_lossy().into_owned();
     if !trusted.iter().any(|v| v.as_str() == Some(cwd.as_str())) {
         trusted.push(json!(cwd));
@@ -865,13 +877,28 @@ mod new_provider_tests {
         assert!(args.contains(&"ses_123".to_string()));
         assert!(args.contains(&"--prompt".to_string()));
         let env = environment(&launch).unwrap();
-        let config_path = PathBuf::from(&env.iter().find(|(k, _)| k == "OPENCODE_CONFIG").unwrap().1);
-        let config: Value = serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+        let config_path =
+            PathBuf::from(&env.iter().find(|(k, _)| k == "OPENCODE_CONFIG").unwrap().1);
+        let config: Value =
+            serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert_eq!(config["model"], "opencode-go/deepseek-v4.1-flash#high");
-        assert!(config["plugins"][0].as_str().unwrap().ends_with("orpheus-plugin"));
-        let plugin = config_path.parent().unwrap().parent().unwrap().parent().unwrap().join("orpheus-plugin/index.js");
+        assert!(
+            config["plugins"][0]
+                .as_str()
+                .unwrap()
+                .ends_with("orpheus-plugin")
+        );
+        let plugin = config_path
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("orpheus-plugin/index.js");
         assert!(plugin.is_file());
-        let guide = std::fs::read_to_string(config_path.parent().unwrap().join("guide.md")).unwrap();
+        let guide =
+            std::fs::read_to_string(config_path.parent().unwrap().join("guide.md")).unwrap();
         assert!(guide.contains("You are a bot"));
     }
 
@@ -896,16 +923,32 @@ mod new_provider_tests {
         let (program, args) = command(&Programs::default(), launch).unwrap();
         assert_eq!(program, "agy");
         assert!(args.windows(2).any(|w| w == ["--conversation", "conv-1"]));
-        assert!(args.windows(2).any(|w| w == ["--model", "gemini-4-hydrogen-high"]));
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--model", "gemini-4-hydrogen-high"])
+        );
         assert!(args.windows(2).any(|w| w == ["--effort", "high"]));
         assert!(args.windows(2).any(|w| w[0] == "--prompt-interactive"));
         let env = environment(&launch).unwrap();
         let home = PathBuf::from(&env.iter().find(|(k, _)| k == "HOME").unwrap().1);
-        let hooks: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".gemini/config/hooks.json")).unwrap()).unwrap();
+        let hooks: Value = serde_json::from_str(
+            &std::fs::read_to_string(home.join(".gemini/config/hooks.json")).unwrap(),
+        )
+        .unwrap();
         assert!(hooks["orpheus"]["SessionStart"].is_array());
-        let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("antigravity/agents/agent-2/settings.json")).unwrap()).unwrap();
+        let settings: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.path().join("antigravity/agents/agent-2/settings.json"))
+                .unwrap(),
+        )
+        .unwrap();
         let cwd = dir.path().to_string_lossy().into_owned();
-        assert!(settings["trustedWorkspaces"].as_array().unwrap().iter().any(|v| v.as_str() == Some(cwd.as_str())));
+        assert!(
+            settings["trustedWorkspaces"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v.as_str() == Some(cwd.as_str()))
+        );
         assert!(env.iter().any(|(k, _)| k == "ORPHEUS_GUIDE_FILE"));
     }
 }

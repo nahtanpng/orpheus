@@ -27,8 +27,10 @@ impl Homes {
         Homes {
             claude: var("CLAUDE_CONFIG_DIR").map_or_else(|| user.join(".claude"), PathBuf::from),
             codex: var("CODEX_HOME").map_or_else(|| user.join(".codex"), PathBuf::from),
-            opencode: var("XDG_CONFIG_HOME")
-                .map_or_else(|| user.join(".config/opencode"), |d| PathBuf::from(d).join("opencode")),
+            opencode: var("XDG_CONFIG_HOME").map_or_else(
+                || user.join(".config/opencode"),
+                |d| PathBuf::from(d).join("opencode"),
+            ),
             antigravity: user.join(".gemini/antigravity-cli"),
             user,
         }
@@ -319,7 +321,11 @@ fn problem(info: &mut AgentInfo, path: &Path, error: impl ToString) {
 fn opencode(info: &mut AgentInfo, cwd: &Path, root: &Path, homes: &Homes) {
     let global = &homes.opencode;
     let config = global.join("opencode.jsonc");
-    let config = if config.exists() { config } else { global.join("opencode.json") };
+    let config = if config.exists() {
+        config
+    } else {
+        global.join("opencode.json")
+    };
     if let Some(v) = json(info, &config)
         && let Some(servers_value) = v["mcp"]["servers"]
             .as_object()
@@ -329,7 +335,10 @@ fn opencode(info: &mut AgentInfo, cwd: &Path, root: &Path, homes: &Homes) {
         servers(info, "user", servers_value);
     }
     doc(info, "user", &global.join("AGENTS.md"));
-    let mut dirs: Vec<&Path> = cwd.ancestors().take_while(|d| d.starts_with(root)).collect();
+    let mut dirs: Vec<&Path> = cwd
+        .ancestors()
+        .take_while(|d| d.starts_with(root))
+        .collect();
     dirs.reverse();
     for dir in dirs {
         doc(info, "project", &dir.join("AGENTS.md"));
@@ -377,14 +386,21 @@ fn antigravity(info: &mut AgentInfo, cwd: &Path, root: &Path, homes: &Homes) {
             }
         }
     }
-    let mut dirs: Vec<&Path> = cwd.ancestors().take_while(|d| d.starts_with(root)).collect();
+    let mut dirs: Vec<&Path> = cwd
+        .ancestors()
+        .take_while(|d| d.starts_with(root))
+        .collect();
     dirs.reverse();
     for dir in dirs {
         doc(info, "project", &dir.join("GEMINI.md"));
         doc(info, "project", &dir.join("AGENTS.md"));
         doc(info, "project", &dir.join(".agents/hooks.json"));
     }
-    skills(info, "user", &home.join(".gemini/antigravity-cli/builtin/skills"));
+    skills(
+        info,
+        "user",
+        &home.join(".gemini/antigravity-cli/builtin/skills"),
+    );
     skills(info, "project", &root.join(".agents/skills"));
 }
 

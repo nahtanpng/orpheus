@@ -236,7 +236,6 @@ fn codex(line: &Value, progress: &mut Progress) -> Option<Found> {
     Some((model, prompt, tokens))
 }
 
-
 fn antigravity(line: &Value) -> Option<Found> {
     if line["type"] != "PLANNER_RESPONSE" {
         return None;
@@ -254,10 +253,7 @@ fn antigravity(line: &Value) -> Option<Found> {
     if tokens == Tokens::default() {
         return None;
     }
-    let model = line["model"]
-        .as_str()
-        .unwrap_or("unknown")
-        .to_string();
+    let model = line["model"].as_str().unwrap_or("unknown").to_string();
     Some((model, input + cache_read, tokens))
 }
 
@@ -283,9 +279,9 @@ pub fn opencode_spend(session: &str) -> Spend {
         return out;
     };
     let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT data FROM session_message WHERE session_id = ?1 AND type = 'assistant'",
-    ) else {
+    let Ok(mut stmt) = conn
+        .prepare("SELECT data FROM session_message WHERE session_id = ?1 AND type = 'assistant'")
+    else {
         return out;
     };
     let Ok(rows) = stmt.query_map([session], |row| row.get::<_, String>(0)) else {
@@ -311,7 +307,11 @@ pub fn opencode_spend(session: &str) -> Spend {
         let hour = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(created)
             .map(|t| t.format("%Y-%m-%dT%H").to_string())
             .unwrap_or_default();
-        out.entry(hour).or_default().entry(model).or_default().add(&tokens);
+        out.entry(hour)
+            .or_default()
+            .entry(model)
+            .or_default()
+            .add(&tokens);
     }
     out
 }
@@ -447,11 +447,16 @@ mod antigravity_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("transcript.jsonl");
         let mut file = std::fs::File::create(&path).unwrap();
-        writeln!(file, "{}", serde_json::json!({
-            "type": "PLANNER_RESPONSE", "model": "gemini-4-hydrogen-high",
-            "created_at": "2026-12-13T12:22:28Z", "step_index": 1,
-            "input_tokens": 1000, "cache_read_tokens": 500, "output_tokens": 120
-        })).unwrap();
+        writeln!(
+            file,
+            "{}",
+            serde_json::json!({
+                "type": "PLANNER_RESPONSE", "model": "gemini-4-hydrogen-high",
+                "created_at": "2026-12-13T12:22:28Z", "step_index": 1,
+                "input_tokens": 1000, "cache_read_tokens": 500, "output_tokens": 120
+            })
+        )
+        .unwrap();
         let (mut state, mut spend) = (Scan::default(), Spend::new());
         assert!(scan(&mut state, &mut spend, &path).is_none());
         let tokens = spend["2026-12-13T12"]["gemini-4-hydrogen-high"];
