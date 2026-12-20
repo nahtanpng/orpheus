@@ -1,3 +1,4 @@
+import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarUrl, avatarName, Filo } from "../components/Sprite";
 import { useLastTool } from "../lib/useLastTool";
@@ -47,6 +48,8 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
   const t = useT();
   const open = useApp((s) => s.open);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The camera lives in the drawing loop; these buttons reach it from outside.
+  const camera = useRef<{ zoom: (step: 1 | -1) => void; reset: () => void }>(undefined);
   const names = staff.map((s) => s.bot.name).sort().join("\n");
   const office = useMemo(() => {
     const order = seatOrder(demo ? [] : savedSeats(), names.split("\n"));
@@ -143,6 +146,17 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       resize();
     };
 
+    camera.current = {
+      zoom: (step) => {
+        cam = zoomAt(cam, canvas.width / 2, canvas.height / 2, step);
+        moved = true;
+      },
+      reset: () => {
+        moved = false;
+        resize();
+      },
+    };
+
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
@@ -177,12 +191,18 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       canvas.removeEventListener("pointercancel", cancel);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("dblclick", reset);
+      camera.current = undefined;
     };
   }, [office, sim, demo]);
 
   return (
     <div className="office">
       <canvas ref={canvasRef} className="office-canvas" data-cursor="grab" aria-hidden />
+      <div className="office-zoom" role="group" aria-label={t.office.zoom}>
+        <button className="btn sm" aria-label={t.office.zoomIn} title={t.office.zoomIn} onClick={() => camera.current?.zoom(1)}><Plus size={14} /></button>
+        <button className="btn sm" aria-label={t.office.zoomOut} title={t.office.zoomOut} onClick={() => camera.current?.zoom(-1)}><Minus size={14} /></button>
+        <button className="btn sm" aria-label={t.office.zoomReset} title={t.office.zoomReset} onClick={() => camera.current?.reset()}><Maximize2 size={14} /></button>
+      </div>
       {/* The canvas says nothing to a keyboard or a screen reader. */}
       <ul className="office-list">
         {staff.map((s) => (
