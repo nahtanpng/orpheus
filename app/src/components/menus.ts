@@ -68,3 +68,32 @@ export function projectMenu(project: string): MenuItem[] {
     },
   ];
 }
+
+/** What can be done with an archived task. */
+export function archivedMenu(restore: () => void): MenuItem[] {
+  return [{ label: texts().archive.restore, run: restore }];
+}
+
+/** What can be done with a bot; the screens say how each thing is done. */
+export function botMenu(actions: { configure: () => void; office: () => void; remove: () => void }): MenuItem[] {
+  const t = texts();
+  return [
+    { label: t.bots.configure, run: actions.configure },
+    { label: t.palette.openOffice, run: actions.office },
+    { separator: true },
+    { label: t.common.delete, danger: true, run: actions.remove },
+  ];
+}
+
+/** What can be done with an automation. */
+export function automationMenu(a: { enabled: boolean }, actions: { run: () => void; edit: () => void; toggle: () => void; history: () => void; remove: () => void }): MenuItem[] {
+  const t = texts();
+  return [
+    { label: t.automations.runNow, run: actions.run },
+    { label: t.common.edit, run: actions.edit },
+    { label: a.enabled ? t.menu.disable : t.menu.enable, run: actions.toggle },
+    { label: t.automations.history, run: actions.history },
+    { separator: true },
+    { label: t.common.delete, danger: true, run: actions.remove },
+  ];
+}

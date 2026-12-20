@@ -377,6 +377,8 @@ export const pt: Copy = {
     renameTitle: "Renomear o projeto",
     renameHint: (folder: string) => `Só o Orpheus mostra este nome. A pasta continua ${folder}.`,
     notRenamed: "Não foi possível renomear o projeto",
+    enable: "Ativar",
+    disable: "Desativar",
     open: "Abrir",
     archiveRunningTitle: "Arquivar um agente em andamento?",
     archiveRunningHint: "Ele para primeiro. Dá para trazê-lo de volta em Arquivados e retomar.",

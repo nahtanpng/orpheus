@@ -384,6 +384,8 @@ export const en = {
     renameTitle: "Rename the project",
     renameHint: (folder: string) => `Only Orpheus shows this name. The folder is still ${folder}.`,
     notRenamed: "Could not rename the project",
+    enable: "Turn on",
+    disable: "Turn off",
     open: "Open",
     archiveRunningTitle: "Archive a running agent?",
     archiveRunningHint: "It stops first. You can bring it back from Archived and resume it.",
