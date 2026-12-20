@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Agent, api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -13,11 +13,13 @@ export function PullRequestDialog({ agent, onClose, onOpened }: { agent: Agent; 
   const [base, setBase] = useState(agent.base_branch ?? "");
   const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The suggested text arrives after the dialog opens; it must not erase what was already typed.
+  const typed = useRef(false);
 
   useEffect(() => {
     api
       .prDraft(agent.id)
-      .then((d) => (setBody(d.body), setBase(d.base)))
+      .then((d) => (typed.current || setBody(d.body), setBase(d.base)))
       .catch((e) => fail(e));
   }, [agent.id, fail]);
 
@@ -50,7 +52,7 @@ export function PullRequestDialog({ agent, onClose, onOpened }: { agent: Agent; 
       </div>
       <div className="dbody">
         <input aria-label={t.pr.titleField} className="field" autoFocus placeholder={t.pr.titleField} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <textarea aria-label={t.pr.description} className="docedit" style={{ height: 200 }} placeholder={t.pr.description} value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea aria-label={t.pr.description} className="docedit" style={{ height: 200 }} placeholder={t.pr.description} value={body} onChange={(e) => ((typed.current = true), setBody(e.target.value))} />
         <button className={`opt ${draft ? "on" : ""}`} style={{ alignSelf: "flex-start" }} role="switch" aria-checked={draft} onClick={() => setDraft(!draft)}>
           <span className="sw" aria-hidden />{t.pr.draft}
         </button>
