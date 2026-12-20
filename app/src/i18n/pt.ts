@@ -499,6 +499,7 @@ export const pt: Copy = {
     running: "agentes rodando",
     configure: "Configurar",
     emptyFile: "vazio",
+    memoryBig: (kb: number) => `Este arquivo passa de ${kb} KB. Só o final vai para o agente, porque é relido a cada turno. Peça ao bot para condensá-lo, ou corte à mão.`,
     editFile: (file) => `Editar ${file}`,
     recent: "Conversas recentes",
     conversation: "conversa",
