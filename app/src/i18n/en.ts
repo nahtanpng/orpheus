@@ -11,6 +11,7 @@ export const en = {
     undo: "Undo",
     dismissNotice: "Dismiss notice",
     copyDetails: "Copy details",
+    details: "Details",
     noConversations: "No conversations yet.",
     copy: "Copy",
     copied: "Copied",

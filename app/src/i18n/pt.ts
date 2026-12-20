@@ -12,6 +12,7 @@ export const pt: Copy = {
     undo: "Desfazer",
     dismissNotice: "Dispensar aviso",
     copyDetails: "Copiar detalhes",
+    details: "Detalhes",
     noConversations: "Nenhuma conversa ainda.",
     copy: "Copiar",
     copied: "Copiado",
