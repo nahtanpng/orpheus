@@ -90,6 +90,8 @@ export function NewTask() {
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
+  // OpenCode picks its model from its own config; Orpheus has no list to offer.
+  const ownModels = agent.kind === "opencode";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
   const terminal = shell && !racing;
@@ -260,7 +262,7 @@ export function NewTask() {
           {!racing && (
             <>
               <AgentChip value={who} onPick={choose} />
-              {!shell && (
+              {!shell && !ownModels && (
                 <>
                   <ModelChip
                     key={agent.family}
@@ -492,13 +494,7 @@ function AgentChip({ value, onPick, label, terminal = true }: { value: string; o
             <span className="pophead">{t.newTask.runBy}</span>
             {row("claude", "Claude Code")}
             {row("codex", "Codex")}
-            {([["gemini", "Gemini CLI"], ["opencode", "OpenCode"]] as const).map(([kind, text]) => (
-              <Item key={kind} disabled>
-                <AgentIcon kind={kind} />
-                <span className="name">{text}</span>
-                <span className="kbd tick">roadmap 9</span>
-              </Item>
-            ))}
+            {row("opencode", "OpenCode")}
             {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
             {bots.length > 0 && (
               <>
@@ -716,7 +712,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
       <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
-      <ModelChip
+      {agent.kind !== "opencode" && <ModelChip
         key={agent.family}
         label={t.newTask.modelOfRunner(n)}
         icon
@@ -725,8 +721,8 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         value={entry.model}
         fallback={agent.model}
         onPick={(model) => change({ ...entry, model, effort: "" })}
-      />
-      <EffortChip
+      />}
+      {agent.kind !== "opencode" && <EffortChip
         label={t.newTask.effortOfRunner(n)}
         unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
         family={agent.family}
@@ -734,7 +730,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         value={entry.effort}
         fallback={agent.effort}
         onPick={(effort) => change({ ...entry, effort })}
-      />
+      />}
       {remove && (
         <button
           type="button"
