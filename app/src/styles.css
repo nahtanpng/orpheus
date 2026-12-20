@@ -320,3 +320,7 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .office-list button:focus-visible{opacity:1;pointer-events:auto;padding:6px 10px;border-radius:var(--r-md);border:1px solid var(--line2);background:var(--bg);font-size:var(--fs-xs)}
 .office-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:10px 20px;border-top:1px solid var(--line);font-size:var(--fs-xs);color:var(--faint)}
 .office-legend b{font-weight:500;color:var(--muted)}
+
+.skeleton{border-radius:var(--r-xl);background:linear-gradient(90deg,var(--s1),var(--s2),var(--s1));background-size:200% 100%;animation:skeleton 1.4s ease-in-out infinite}
+@keyframes skeleton{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skeleton{animation:none}}
