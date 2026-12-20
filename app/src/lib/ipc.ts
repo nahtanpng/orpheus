@@ -338,7 +338,7 @@ export interface AgentDefaults {
 
 export interface Settings {
   language?: "auto" | "en" | "pt-BR";
-  workers: { waiting_minutes: number; quiet_minutes: number };
+  workers: { waiting_minutes: number; quiet_minutes: number; claude: AgentDefaults; codex: AgentDefaults };
   auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
   claude: AgentDefaults;

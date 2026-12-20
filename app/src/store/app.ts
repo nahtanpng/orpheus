@@ -58,7 +58,7 @@ const DEFAULT_SETTINGS: Settings = {
   editor: { open_command: null, server_path: null },
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
-  workers: { waiting_minutes: 10, quiet_minutes: 30 },
+  workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 

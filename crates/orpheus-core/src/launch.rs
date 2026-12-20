@@ -112,7 +112,7 @@ const BRIEF_GUIDE: &str = "\
 const COORDINATOR_GUIDE: &str = "\
 # You coordinate workers
 Workers are other agents in Orpheus. Split the task between them instead of doing it all yourself.
-- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|opencode|antigravity|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort` (model only if the user named one).
+- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|opencode|antigravity|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort`. Workers already run on a cheaper default model: pass `--model` only if the user named one, or a cheaper one still (haiku) for a trivial subtask.
 - Make each spec self-contained: the goal, the change, the constraints, which files it may edit, and what proves it is done.
 - Workers share your folder by default. Use `--worktree new` only when they would edit the same files or their work must be reviewed apart; it branches from your branch, so commit what they need first.
 - Start independent workers together, up to 4 at once, from one shell command. For long text write a file and pass `--spec-file` or `--body-file`; never use heredocs.
