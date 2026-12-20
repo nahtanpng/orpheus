@@ -75,6 +75,8 @@ export const en = {
   card: {
     waitingFor: (who: string) => `Waiting for ${who}.`,
     reviewDiff: "Review diff",
+    contextFull: (n: number) => `Context ${n}% full`,
+    contextHint: "Every message re-reads the whole conversation. Open the task and compact it, or start a new one.",
     workers: (n: number, reported: number) => `${n} ${plural(n, "worker", "workers")} · ${reported} reported`,
     noGit: "no git",
     startedBy: (automation: string) => `Started by ${automation}`,
@@ -398,6 +400,10 @@ export const en = {
   },
   chat: {
     notSent: "The message was not sent",
+    contextFull: (n: number) => `The context is ${n}% full. Every message re-reads all of it.`,
+    compact: "Compact",
+    compactHint: "Sums up the conversation to free the context. Sends /compact.",
+    compactWhenIdle: "Wait for the agent to finish its turn.",
     readFailed: "Could not read the conversation.",
     openTerminal: "Open Terminal",
     empty: "Nothing said yet.",

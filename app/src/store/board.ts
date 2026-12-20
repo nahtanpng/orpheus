@@ -95,6 +95,11 @@ export function sessionsOf(agents: Agent[], project: string): Agent[] {
 }
 
 /** Whether an exited agent can be started again. */
+/** From here every turn re-reads a lot, and compacting pays off. */
+export const FULL_CONTEXT = 70;
+
+export const contextIsFull = (a: Agent) => (a.context_percent ?? 0) >= FULL_CONTEXT;
+
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
 
 export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["shell", "Terminal"]];

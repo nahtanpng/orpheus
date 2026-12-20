@@ -134,6 +134,10 @@ pub struct Agent {
     /// escalated to the coordinator.
     #[serde(default)]
     pub silent_stops: u8,
+    /// How much of the model's context window the conversation fills, from
+    /// Claude's status line. Every turn re-reads all of it.
+    #[serde(default)]
+    pub context_percent: Option<u8>,
     #[serde(default)]
     pub setup: Option<Setup>,
     /// Checks and comments of the pull request already sent to the agent.
