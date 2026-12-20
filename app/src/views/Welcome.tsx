@@ -20,8 +20,8 @@ export function Welcome() {
             <div key={title} className="step">
               <span className="stepn" style={i === 0 ? { borderColor: "var(--text)", color: "var(--text)" } : undefined}>{i + 1}</span>
               <div>
-                <strong style={{ fontWeight: 600 }}>{title}</strong>
-                <div className="muted" style={{ fontSize: 13 }}>{text}</div>
+                <strong className="u-bold">{title}</strong>
+                <div className="muted u-sm">{text}</div>
               </div>
             </div>
           ))}

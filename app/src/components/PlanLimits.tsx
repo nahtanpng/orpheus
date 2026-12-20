@@ -21,8 +21,8 @@ export function PlanLimits() {
         return (
           <div key={u.provider} className="botcard" style={{ borderStyle: "solid", borderWidth: 1, flexDirection: "column", alignItems: "stretch", gap: 8 }}>
             <span className="row">
-              <span style={{ fontWeight: 600 }}>{name}</span>
-              <span className="meta" style={{ marginLeft: "auto" }}>{t.plan.updated(t.time.ago(age))}</span>
+              <span className="u-bold">{name}</span>
+              <span className="meta u-push">{t.plan.updated(t.time.ago(age))}</span>
             </span>
             {u.windows.map((w) => {
               const state = limitState(w, now);

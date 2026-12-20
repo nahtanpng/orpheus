@@ -4,7 +4,7 @@ import { type Agent, api, type MergeMethod, type MergePlan } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { CloseButton, Dialog } from "./ui";
+import { CloseButton, Dialog, Skeleton } from "./ui";
 
 const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
 
@@ -52,15 +52,16 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
   return (
     <Dialog label={t.panel.approveMerge} width={620} top={140} onClose={onClose} onConfirm={run}>
       <div className="dhead">
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="u-grow">
           <h2>{t.panel.approveMerge}</h2>
-          <span className="muted" style={{ fontSize: 13 }}>
+          <span className="muted u-sm">
             {!plan ? t.merge.checking : plan.pr ? t.merge.withGh : t.merge.local}
           </span>
         </div>
         <CloseButton onClick={onClose} />
       </div>
       <div className="dbody">
+        {!plan && !error && <Skeleton rows={3} height={24} />}
         {plan && (
           <div className="facts">
             {plan.pr_url && (
@@ -75,14 +76,14 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
             <span className="mono ell">{plan.base}</span>
             <span>{t.merge.changes}</span>
             <span className="mono">
-              {plan.commits} commits · <span style={{ color: "var(--done)" }}>+{agent.added}</span>{" "}
-              <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
+              {plan.commits} commits · <span className="u-done">+{agent.added}</span>{" "}
+              <span className="u-del">−{agent.removed}</span>
             </span>
           </div>
         )}
         {plan?.blocker && (
           <div className="row" style={{ flexWrap: "wrap" }}>
-            <span className="err" style={{ fontSize: 13 }}>{t.merge.blockers[plan.blocker]}</span>
+            <span className="err u-sm">{t.merge.blockers[plan.blocker]}</span>
             {plan.blocker === "dirty" && (
               <button className="btn sm" onClick={() => ask("Commit the pending changes.")}>{t.merge.askToCommit}</button>
             )}
@@ -104,7 +105,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
             </div>
           </div>
         )}
-        {!plan?.pr && plan && <span className="muted" style={{ fontSize: 13 }}>{t.merge.nothingSent} <span className="mono">{plan.base}</span> {t.merge.whenever}</span>}
+        {!plan?.pr && plan && <span className="muted u-sm">{t.merge.nothingSent} <span className="mono">{plan.base}</span> {t.merge.whenever}</span>}
         <button className="checkrow" role="checkbox" aria-checked={cleanup} onClick={() => setCleanup(!cleanup)}>
           <span className={`check ${cleanup ? "on" : ""}`}>{cleanup && <Check size={12} />}</span>
           {t.merge.cleanup}

@@ -7,6 +7,7 @@ import { useApp } from "../store/app";
 import {  } from "../store/board";
 import { useProjectName } from "../lib/useProjectName";
 
+import { Skeleton } from "../components/ui";
 import { showMenu } from "../components/ContextMenu";
 import { archivedMenu } from "../components/menus";
 export function ArchiveView() {
@@ -32,6 +33,7 @@ export function ArchiveView() {
         <span className="meta">{list?.length ? t.archive.tasks(list.length) : ""}</span>
       </header>
       <div style={{ flex: 1, overflow: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 8 }}>
+        {!list && <Skeleton rows={4} />}
         {list?.length === 0 && (
           <div className="empty" style={{ border: 0, margin: "auto" }}>
             <Filo pose="idle" scale={2} />
@@ -42,7 +44,7 @@ export function ArchiveView() {
           <div key={a.id} className="botcard" style={{ flex: "none" }} onContextMenu={(e) => showMenu(e, archivedMenu(() => restore(a)))}>
             <Avatar bot={a.bot} />
             <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
-              <span className="ell" style={{ fontWeight: 600 }}>{a.title || t.common.untitled}</span>
+              <span className="ell u-bold">{a.title || t.common.untitled}</span>
               <span className="meta ell">
                 {a.bot ?? a.kind} · {pname(a.project)}{a.branch && ` · ${a.branch}`}
                 {a.worktree && !a.worktree_exists && ` · ${t.archive.worktreeRemoved}`}

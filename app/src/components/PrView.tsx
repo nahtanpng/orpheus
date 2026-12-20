@@ -3,6 +3,7 @@ import { type Agent, api, type PrCheck, type PrStatus } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { Switch } from "./ui";
 
 const DOT: Record<PrCheck["outcome"], string> = { passed: "done", failed: "turn", pending: "working", skipped: "idle" };
 
@@ -51,15 +52,9 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       .finally(() => setBusy(false));
   };
   const auto = (
-    <button
-      className={`opt ${agent.auto_fix ? "on" : ""}`}
-      role="switch"
-      aria-checked={agent.auto_fix}
-      title={t.pr.autoFixTitle}
-      onClick={() => api.setAutoFix(agent.id, !agent.auto_fix).catch((e) => fail(e))}
-    >
-      <span className="sw" aria-hidden />{t.pr.autoFix}
-    </button>
+    <Switch on={agent.auto_fix} title={t.pr.autoFixTitle} onClick={() => api.setAutoFix(agent.id, !agent.auto_fix).catch((e) => fail(e))}>
+      {t.pr.autoFix}
+    </Switch>
   );
   const toggle = (key: string) => setPicked(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
   const refresh = <button className="btn sm ghost" onClick={() => setRound((n) => n + 1)}>{t.info.refresh}</button>;
@@ -79,18 +74,18 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       <div style={{ flex: 1, overflow: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="row">
-            <strong style={{ fontWeight: 600 }}>Pull request #{pr.number}</strong>
-            <span style={{ marginLeft: "auto" }} />
+            <strong className="u-bold">Pull request #{pr.number}</strong>
+            <span className="u-push"/>
             <button className="btn sm" onClick={() => api.openUrl(pr.url).catch((e) => fail(e))}>{t.pr.viewOnGitHub}</button>
           </div>
           <div className="row">
             {auto}
-            <span style={{ marginLeft: "auto" }} />
+            <span className="u-push"/>
             {refresh}
           </div>
         </div>
         <section style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span className="muted" style={{ fontSize: 13 }}>{t.pr.checks}</span>
+          <span className="muted u-sm">{t.pr.checks}</span>
           {pr.checks.length === 0 && <span className="meta">{t.pr.noChecks}</span>}
           {pr.checks.map((c) => (
             <label key={c.key} className="row" style={{ gap: 8, fontSize: 13 }}>
@@ -102,7 +97,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
           ))}
         </section>
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <span className="muted" style={{ fontSize: 13 }}>{t.pr.unresolved}</span>
+          <span className="muted u-sm">{t.pr.unresolved}</span>
           {pr.comments.length === 0 && <span className="meta">{t.pr.noComments}</span>}
           {pr.comments.map((c) => (
             <label key={c.key} className="row" style={{ gap: 8, fontSize: 13, alignItems: "flex-start" }}>
@@ -122,7 +117,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       </div>
       <div className="banner" style={{ borderBottom: 0, borderTop: "1px solid var(--line)" }}>
         <span className="meta">{agent.state === "needs_you" ? t.diff.answerFirst : agent.state === "exited" ? t.pr.willResume : ""}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <button className="btn sm white" disabled={busy || !picked.length || agent.state === "needs_you"} onClick={send}>
           {busy ? t.pr.sending : t.pr.send(picked.length)}
         </button>

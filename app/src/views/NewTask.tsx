@@ -6,7 +6,7 @@ import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { Popover } from "../components/Popover";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
-import { CloseButton, Dialog } from "../components/ui";
+import { CloseButton, Dialog, Switch } from "../components/ui";
 import { type AgentKind, api, type Bot, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -206,8 +206,8 @@ export function NewTask() {
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
         <ProjectChip projects={projects} value={project} onPick={setProject} />
         <span className="meta">/</span>
-        <span style={{ fontWeight: 600 }}>{t.newTask.title}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-bold">{t.newTask.title}</span>
+        <span className="u-push"/>
         <CloseButton onClick={close} />
       </div>
 
@@ -243,7 +243,7 @@ export function NewTask() {
               <IssueChip key={project} project={project} onPick={fromIssue} />
             ))}
             <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
-            <span className="meta" style={{ marginLeft: "auto" }}>{t.newTask.dropOrPaste}</span>
+            <span className="meta u-push">{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
             <div className="dropzone">
@@ -296,7 +296,7 @@ export function NewTask() {
           />
           {racing && (
             <>
-              <Switch on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
+              <Switch look="chip" on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
               <span className="meta">{saving ? t.newTask.raceSavingOn : t.newTask.raceSavingOff}</span>
             </>
           )}
@@ -305,10 +305,10 @@ export function NewTask() {
         {coordinating && <div className="line sub"><span className="meta">{t.newTask.modes.coordinate.hint}</span></div>}
         {!racing && !shell && (fixing || saving) && (
           <div className="line sub">
-            {fixing && <Switch on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
+            {fixing && <Switch look="chip" on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
             {saving && (
               <>
-                <Switch on onClick={() => setSaving(false)}>{t.newTask.saveTokens}</Switch>
+                <Switch look="chip" on onClick={() => setSaving(false)}>{t.newTask.saveTokens}</Switch>
                 <span className="meta">{t.newTask.savingHint(settings.saving.brief)}</span>
               </>
             )}
@@ -348,7 +348,7 @@ export function NewTask() {
             </>
           ) : (
             <>
-              <Switch on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
+              <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
               {worktree ? (
                 <>
                   {baseChip && <><span className="meta">{t.newTask.from}</span>{baseChip}<span className="meta">{t.newTask.to}</span></>}
@@ -378,7 +378,7 @@ export function NewTask() {
         <div className="options">
           <div className="row" style={{ alignItems: "flex-start" }}>
             <Shield size={16} />
-            <span style={{ fontSize: 13 }}>{t.newTask.untrusted}</span>
+            <span className="u-sm">{t.newTask.untrusted}</span>
           </div>
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
@@ -389,7 +389,7 @@ export function NewTask() {
 
       {out && !shell && (
         <div className="options">
-          <span className="err" role="status" style={{ fontSize: 13 }}>
+          <span className="err u-sm" role="status">
             {t.newTask.planNearlyOut(PROVIDERS[agent.kind as keyof typeof PROVIDERS] ?? agent.name, out.label, Math.round(out.used_percent), clock(out.resets_at, Date.now()))}
           </span>
         </div>
@@ -402,14 +402,6 @@ export function NewTask() {
         </button>
       </div>
     </Dialog>
-  );
-}
-
-function Switch({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
-  return (
-    <button type="button" className={`pick ${on ? "checked" : ""}`} role="switch" aria-checked={on} title={title} onClick={onClick}>
-      <span className="sw" aria-hidden />{children}
-    </button>
   );
 }
 

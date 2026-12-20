@@ -60,7 +60,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
         <span className="bavatar">
           <AvatarImage name={avatar} size={48} />
         </span>
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="u-grow">
           <span className="hint">{bot ? t.botForm.configure : t.bots.new}</span>
           <h2 className="ell">bot:{name || t.botForm.namePlaceholder}</h2>
           <span className="muted ell" style={{ fontSize: 13, display: "block" }}>{role || t.botForm.noRole}</span>
@@ -149,7 +149,7 @@ export function DeleteBot({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   return (
     <ConfirmDialog title={t.botForm.deleteTitle(bot.name)} hint={t.botForm.folderMoves} action={`${t.common.delete} ${bot.name}`} onClose={onClose} onConfirm={remove}>
       <div className="files">{bot.dir}</div>
-      <span className="muted" style={{ fontSize: 13 }}>
+      <span className="muted u-sm">
         {t.botForm.whatStays}
         {running > 0 && ` ${t.botForm.keepRunning(running)}`}
       </span>

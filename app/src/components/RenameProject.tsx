@@ -24,9 +24,9 @@ export function RenameProject({ project, onClose }: { project: string; onClose: 
   return (
     <Dialog label={t.menu.renameTitle} width={480} top={160} onClose={onClose} onConfirm={save}>
       <div className="dhead">
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="u-grow">
           <h2>{t.menu.renameTitle}</h2>
-          <span className="muted ell" style={{ fontSize: 13 }} title={project}>{t.menu.renameHint(baseName(project))}</span>
+          <span className="muted ell u-sm" title={project}>{t.menu.renameHint(baseName(project))}</span>
         </div>
         <CloseButton onClick={onClose} />
       </div>

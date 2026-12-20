@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { wrapFocus } from "../lib/focus";
 import type { Message } from "../lib/ipc";
@@ -103,6 +103,7 @@ export function Dialog(props: {
   );
 }
 
+<<<<<<< HEAD
 /**
  * A form line: its name over what is filled in. The name labels the group, so a
  * screen reader reads it with the input, or with the buttons when the choice is a set.
@@ -113,10 +114,57 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     <div role="group" aria-labelledby={id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span id={id} className="lbl">{label}</span>
       {children}
+=======
+/** Grey bars where a list will be while it loads, so the page does not jump when it arrives. */
+export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: number }) {
+  const t = useT();
+  return (
+    <div role="status" aria-label={t.common.loading} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skeleton" style={{ height }} />
+      ))}
+>>>>>>> origin/develop
     </div>
   );
 }
 
+<<<<<<< HEAD
+=======
+/**
+ * An on/off button with a switch drawn in it. `look="chip"` is the flat chip of
+ * the New task line; the default is the outlined button used in forms.
+ */
+export function Switch(props: {
+  on: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+  /** Names the switch when it has no text of its own. */
+  label?: string;
+  title?: string;
+  look?: "button" | "chip";
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const chip = props.look === "chip";
+  const state = chip ? (props.on ? "checked" : "") : props.on ? "on" : "";
+  return (
+    <button
+      type="button"
+      className={`${chip ? "pick" : "opt"} ${state} ${props.className ?? ""}`.trim()}
+      style={props.style}
+      role="switch"
+      aria-checked={props.on}
+      aria-label={props.label}
+      title={props.title}
+      onClick={props.onClick}
+    >
+      <span className="sw" aria-hidden />
+      {props.children}
+    </button>
+  );
+}
+
+>>>>>>> origin/develop
 export function CloseButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   return (
@@ -151,7 +199,7 @@ export function Toasts() {
       )}
       {errors.map((toast) => (
         <div key={toast.id} className="etoast" role="alert">
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="u-grow">
             <strong>{toast.text}</strong>
             {(toast.count ?? 1) > 1 && <span className="meta"> ×{toast.count}</span>}
             {toast.detail && (
@@ -195,7 +243,7 @@ export function Thread({ messages }: { messages: Message[] }) {
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <span className="row meta" style={{ gap: 6 }}>
               <span style={{ color: "var(--text)", fontWeight: 500 }}>{short(m.from_name)}</span>→ {short(m.to_name)}
-              <span style={{ marginLeft: "auto" }}>
+              <span className="u-push">
                 {new Date(m.created_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}
               </span>
             </span>

@@ -50,7 +50,7 @@ export function Bots({ initial }: { initial?: string }) {
       <header className="top">
         <h1>{t.sidebar.bots}</h1>
         <span className="meta">{bots.length ? t.bots.created(bots.length) : ""}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <button className="btn white" onClick={() => setForm("new")}><Plus size={16} />{t.bots.new}</button>
       </header>
       {!bot ? (
@@ -84,7 +84,7 @@ export function Bots({ initial }: { initial?: string }) {
                   <span className="mono ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>
                   <span className="muted ell" style={{ display: "block", fontSize: 13 }}>{b.role || b.agent}</span>
                 </span>
-                <span className="meta" style={{ marginLeft: "auto" }} title={t.bots.running}>
+                <span className="meta u-push" title={t.bots.running}>
                   {Object.values(agents).filter((a) => a.bot === b.name && columnOf(a.state) !== "idle").length || ""}
                 </span>
               </button>
@@ -97,7 +97,7 @@ export function Bots({ initial }: { initial?: string }) {
                   <span className="mono">{f}</span>
                 </button>
               ))}
-              <span style={{ marginLeft: "auto" }} />
+              <span className="u-push"/>
               {draft === null ? (
                 <>
                   <button className="btn sm ghost" onClick={() => setForm("edit")}>{t.bots.configure}</button>
@@ -136,7 +136,7 @@ export function Bots({ initial }: { initial?: string }) {
                       <button className="stretch" style={{ fontSize: 14 }} disabled={!target} onClick={() => target && open({ name: "agent", id: target })}>
                         {thread[0].subject || t.bots.conversation}
                       </button>
-                      <span className="clamp muted" style={{ fontSize: 13 }}>{last.body}</span>
+                      <span className="clamp muted u-sm">{last.body}</span>
                     </article>
                   );
                 })}

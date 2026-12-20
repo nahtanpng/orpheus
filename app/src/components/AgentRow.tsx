@@ -18,11 +18,11 @@ export function AgentRow({ agent, label, now }: { agent: Agent; label?: string; 
     <button className="nav lift" style={{ padding: "0 4px", flex: "none" }} title={`${name} · ${t.columns[state].title}${details}`} onClick={() => open({ name: "agent", id: agent.id })}>
       <span className={`dot ${state}`} role="img" aria-label={t.columns[state].title} />
       <span className="mono ell" style={{ fontSize: 12 }}>{name}</span>
-      <span className="n" style={{ whiteSpace: "nowrap" }}>
+      <span className="n u-nowrap">
         {agent.report && (agent.report.outcome === "failed" ? "✗ " : "✓ ")}
         {(agent.added > 0 || agent.removed > 0) && (
           <>
-            <span style={{ color: "var(--done)" }}>+{agent.added}</span> <span style={{ color: "var(--del)" }}>−{agent.removed}</span>{" "}
+            <span className="u-done">+{agent.added}</span> <span className="u-del">−{agent.removed}</span>{" "}
           </>
         )}
         {!label && `${spent} ${elapsed(agent.state_since, now)}`}
