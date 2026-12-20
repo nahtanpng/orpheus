@@ -1,3 +1,4 @@
+import { showMenu } from "../components/ContextMenu";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarUrl, avatarName, Filo } from "../components/Sprite";
@@ -140,6 +141,15 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       cam = zoomAt(cam, p.x, p.y, e.deltaY < 0 ? 1 : -1);
       moved = true;
     };
+    const menu = (e: MouseEvent) => {
+      const c = under(e);
+      if (!c) return;
+      const agent = latest.current.find((s) => s.bot.name === c.name)?.agent;
+      showMenu(e, [
+        ...(agent ? [{ label: texts().menu.open, run: () => useApp.getState().open({ name: "agent", id: agent.id }) }] : []),
+        { label: texts().bots.configure, run: () => useApp.getState().open({ name: "bots", bot: c.name }) },
+      ]);
+    };
     const reset = (e: MouseEvent) => {
       if (under(e)) return;
       moved = false;
@@ -166,6 +176,7 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
     canvas.addEventListener("pointercancel", cancel);
     canvas.addEventListener("wheel", wheel, { passive: false });
     canvas.addEventListener("dblclick", reset);
+    canvas.addEventListener("contextmenu", menu);
 
     let frame = 0;
     let last = performance.now();
@@ -191,6 +202,7 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       canvas.removeEventListener("pointercancel", cancel);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("dblclick", reset);
+      canvas.removeEventListener("contextmenu", menu);
       camera.current = undefined;
     };
   }, [office, sim, demo]);

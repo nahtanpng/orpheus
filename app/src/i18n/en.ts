@@ -380,6 +380,8 @@ export const en = {
     off: "Off",
   },
   menu: {
+    enable: "Turn on",
+    disable: "Turn off",
     open: "Open",
     archiveRunningTitle: "Archive a running agent?",
     archiveRunningHint: "It stops first. You can bring it back from Archived and resume it.",

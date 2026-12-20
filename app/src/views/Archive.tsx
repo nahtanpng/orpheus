@@ -6,6 +6,8 @@ import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { baseName } from "../store/board";
 
+import { showMenu } from "../components/ContextMenu";
+import { archivedMenu } from "../components/menus";
 export function ArchiveView() {
   const t = useT();
   const { fail, toast } = useApp.getState();
@@ -35,7 +37,7 @@ export function ArchiveView() {
           </div>
         )}
         {list?.map((a) => (
-          <div key={a.id} className="botcard" style={{ flex: "none" }}>
+          <div key={a.id} className="botcard" style={{ flex: "none" }} onContextMenu={(e) => showMenu(e, archivedMenu(() => restore(a)))}>
             <Avatar bot={a.bot} />
             <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
               <span className="ell" style={{ fontWeight: 600 }}>{a.title || t.common.untitled}</span>
