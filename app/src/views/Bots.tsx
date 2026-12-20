@@ -5,6 +5,7 @@ import { Avatar, Filo } from "../components/Sprite";
 import { api, type Bot } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
+import { Markdown } from "../components/Markdown";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
 
@@ -100,7 +101,7 @@ export function Bots({ initial }: { initial?: string }) {
                 <p className="err" role="status" style={{ marginBottom: 12 }}>{t.bots.memoryBig(MEMORY_LIMIT / 1024)}</p>
               )}
               {draft === null ? (
-                <pre className="doc">{text || t.bots.emptyFile}</pre>
+                text ? <Markdown text={text} /> : <span className="muted">{t.bots.emptyFile}</span>
               ) : (
                 <textarea aria-label={t.bots.editFile(file)} className="docedit" value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
               )}
