@@ -75,17 +75,17 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
       <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
         <GitBranch size={12} aria-hidden />
         <span className="ell">{agent.branch ?? t.card.noGit}</span>
-        {agent.issue && <span style={{ whiteSpace: "nowrap" }}>#{agent.issue.number}</span>}
-        <span style={{ marginLeft: "auto" }} />
+        {agent.issue && <span className="u-nowrap">#{agent.issue.number}</span>}
+        <span className="u-push"/>
         {agent.automation && <Clock size={12} role="img" aria-label={t.card.startedBy(agent.automation)} />}
         {agent.saving && <Leaf size={12} role="img" aria-label={t.card.saving} />}
         {totalTokens(agent.total.tokens) > 0 && (
-          <span style={{ whiteSpace: "nowrap" }} title={t.card.estimated}>{estimate(agent.total)}</span>
+          <span title={t.card.estimated} className="u-nowrap">{estimate(agent.total)}</span>
         )}
         {(agent.added > 0 || agent.removed > 0) && (
-          <span style={{ whiteSpace: "nowrap" }}>
-            <span style={{ color: "var(--done)" }}>+{agent.added}</span>{" "}
-            <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
+          <span className="u-nowrap">
+            <span className="u-done">+{agent.added}</span>{" "}
+            <span className="u-del">−{agent.removed}</span>
           </span>
         )}
       </div>

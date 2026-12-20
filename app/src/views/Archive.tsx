@@ -42,7 +42,7 @@ export function ArchiveView() {
           <div key={a.id} className="botcard" style={{ flex: "none" }} onContextMenu={(e) => showMenu(e, archivedMenu(() => restore(a)))}>
             <Avatar bot={a.bot} />
             <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
-              <span className="ell" style={{ fontWeight: 600 }}>{a.title || t.common.untitled}</span>
+              <span className="ell u-bold">{a.title || t.common.untitled}</span>
               <span className="meta ell">
                 {a.bot ?? a.kind} · {pname(a.project)}{a.branch && ` · ${a.branch}`}
                 {a.worktree && !a.worktree_exists && ` · ${t.archive.worktreeRemoved}`}

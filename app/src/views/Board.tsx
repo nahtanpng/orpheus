@@ -46,7 +46,7 @@ export function Board() {
             <X size={14} aria-label={t.board.clearFilter} />
           </button>
         )}
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {all.length > 0 && (
           <input
             type="search"

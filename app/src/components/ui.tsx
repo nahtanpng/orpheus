@@ -137,7 +137,7 @@ export function Toasts() {
       )}
       {errors.map((toast) => (
         <div key={toast.id} className="etoast" role="alert">
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="u-grow">
             <strong>{toast.text}</strong>
             {(toast.count ?? 1) > 1 && <span className="meta"> ×{toast.count}</span>}
             {toast.detail && (
@@ -181,7 +181,7 @@ export function Thread({ messages }: { messages: Message[] }) {
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <span className="row meta" style={{ gap: 6 }}>
               <span style={{ color: "var(--text)", fontWeight: 500 }}>{short(m.from_name)}</span>→ {short(m.to_name)}
-              <span style={{ marginLeft: "auto" }}>
+              <span className="u-push">
                 {new Date(m.created_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}
               </span>
             </span>

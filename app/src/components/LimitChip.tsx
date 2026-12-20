@@ -18,11 +18,11 @@ export function LimitChip() {
     <button className={`limitchip ${state}`} title={warnings.map(describe).join("\n")} onClick={() => useApp.getState().open({ name: "spend" })}>
       <span className="row" style={{ gap: 6 }}>
         <span className="ell">{PROVIDERS[provider]} · {w.label}</span>
-        <span style={{ marginLeft: "auto" }}>{Math.floor(w.used_percent)}%</span>
+        <span className="u-push">{Math.floor(w.used_percent)}%</span>
       </span>
       <span className="row meta" style={{ gap: 6 }}>
         <span className="ell">{w.resets_at === null ? t.limits.unknownReset : t.limits.resets(clock(w.resets_at, now))}</span>
-        {warnings.length > 1 && <span style={{ marginLeft: "auto" }}>+{warnings.length - 1}</span>}
+        {warnings.length > 1 && <span className="u-push">+{warnings.length - 1}</span>}
       </span>
     </button>
   );

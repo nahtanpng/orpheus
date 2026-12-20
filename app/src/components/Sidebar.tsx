@@ -150,7 +150,7 @@ export function Sidebar() {
       <LimitChip />
       <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
         <span className={`dot ${working > 0 ? "working" : "idle"}`} />
-        <span className="muted" style={{ fontSize: 13 }}>{t.sidebar.workingNow(working)}</span>
+        <span className="muted u-sm">{t.sidebar.workingNow(working)}</span>
       </div>
     </nav>
   );

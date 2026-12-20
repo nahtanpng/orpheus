@@ -35,7 +35,7 @@ export function ToolsStatus() {
         return (
           <div key={tool.name} className="row" style={{ gap: 10, alignItems: "flex-start" }}>
             {ok ? <Check size={16} color="var(--done)" aria-label={t.tools.found} /> : <X size={16} color="var(--del)" aria-label={t.tools.missing} />}
-            <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="u-grow">
               <span className="mono">{tool.name}</span>{" "}
               <span className="meta">
                 {!tool.found ? t.tools.notFound : tool.signed_in === false ? t.tools.notSignedIn : (tool.version ?? t.tools.found)}
@@ -47,7 +47,7 @@ export function ToolsStatus() {
         );
       })}
       <div className="row">
-        <span className="meta" style={{ flex: 1 }}>{t.tools.note}</span>
+        <span className="meta u-fill">{t.tools.note}</span>
         <button type="button" className="btn sm" disabled={busy} onClick={check}>{t.tools.recheck}</button>
       </div>
     </div>

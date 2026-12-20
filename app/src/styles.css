@@ -325,3 +325,14 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .office-list button:focus-visible{opacity:1;pointer-events:auto;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);font-size:12px}
 .office-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--faint)}
 .office-legend b{font-weight:500;color:var(--muted)}
+
+/* Small single-purpose classes that stand in for the inline styles that repeated everywhere. They keep !important so they win over a component's own class, as the inline style did. */
+.u-push{margin-left:auto!important}
+.u-fill{flex:1!important}
+.u-grow{min-width:0!important;flex:1!important}
+.u-sm{font-size:var(--fs-sm)!important}
+.u-bold{font-weight:600!important}
+.u-nowrap{white-space:nowrap!important}
+.u-gap8{gap:8px!important}
+.u-done{color:var(--done)!important}
+.u-del{color:var(--del)!important}

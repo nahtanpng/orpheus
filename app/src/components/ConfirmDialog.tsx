@@ -23,9 +23,9 @@ export function ConfirmDialog(props: {
   return (
     <Dialog label={props.title} width={480} top={160} onClose={props.onClose} onConfirm={props.busy ? undefined : props.onConfirm}>
       <div className="dhead">
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="u-grow">
           <h2>{props.title}</h2>
-          {props.hint && <span className="muted" style={{ fontSize: 13 }}>{props.hint}</span>}
+          {props.hint && <span className="muted u-sm">{props.hint}</span>}
         </div>
         <CloseButton onClick={props.onClose} />
       </div>

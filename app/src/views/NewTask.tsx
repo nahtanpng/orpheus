@@ -206,8 +206,8 @@ export function NewTask() {
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
         <ProjectChip projects={projects} value={project} onPick={setProject} />
         <span className="meta">/</span>
-        <span style={{ fontWeight: 600 }}>{t.newTask.title}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-bold">{t.newTask.title}</span>
+        <span className="u-push"/>
         <CloseButton onClick={close} />
       </div>
 
@@ -243,7 +243,7 @@ export function NewTask() {
               <IssueChip key={project} project={project} onPick={fromIssue} />
             ))}
             <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
-            <span className="meta" style={{ marginLeft: "auto" }}>{t.newTask.dropOrPaste}</span>
+            <span className="meta u-push">{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
             <div className="dropzone">
@@ -378,7 +378,7 @@ export function NewTask() {
         <div className="options">
           <div className="row" style={{ alignItems: "flex-start" }}>
             <Shield size={16} />
-            <span style={{ fontSize: 13 }}>{t.newTask.untrusted}</span>
+            <span className="u-sm">{t.newTask.untrusted}</span>
           </div>
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
@@ -389,7 +389,7 @@ export function NewTask() {
 
       {out && !shell && (
         <div className="options">
-          <span className="err" role="status" style={{ fontSize: 13 }}>
+          <span className="err u-sm" role="status">
             {t.newTask.planNearlyOut(PROVIDERS[agent.kind as keyof typeof PROVIDERS] ?? agent.name, out.label, Math.round(out.used_percent), clock(out.resets_at, Date.now()))}
           </span>
         </div>

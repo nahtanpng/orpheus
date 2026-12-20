@@ -56,10 +56,10 @@ export function RaceView({ race }: { race: string }) {
                 <div className="row">
                   <span className={`dot ${columnOf(a.state)}`} />
                   <span className="mono ell" style={{ fontSize: 13, fontWeight: 500 }}>{runnerName(a)}</span>
-                  <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{t.columns[columnOf(a.state)].title} · {elapsed(a.state_since, now)}</span>
+                  <span className="meta u-push u-nowrap">{t.columns[columnOf(a.state)].title} · {elapsed(a.state_since, now)}</span>
                 </div>
                 <span className="meta">
-                  <span style={{ color: "var(--done)" }}>+{a.added}</span> <span style={{ color: "var(--del)" }}>−{a.removed}</span>
+                  <span className="u-done">+{a.added}</span> <span className="u-del">−{a.removed}</span>
                   <Files agent={a} />
                   {totalTokens(a.total.tokens) > 0 && ` · ${compact(totalTokens(a.total.tokens))} tokens · ${estimate(a.total)}`}
                 </span>

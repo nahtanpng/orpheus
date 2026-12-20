@@ -190,7 +190,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
           <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
           <span className="meta ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
         </div>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <div className="switch" role="group" aria-label={t.agent.view}>
           {claude && (
             <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>

@@ -35,7 +35,7 @@ function Code({ children }: ComponentProps<"pre">) {
     <div className="codeblock">
       <div className="row">
         <span className="meta">{language}</span>
-        <button type="button" className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={copy}>
+        <button type="button" className="btn sm ghost u-push" onClick={copy}>
           {copied ? <Check size={13} /> : <Copy size={13} />}
           {copied ? t.common.copied : t.common.copy}
         </button>

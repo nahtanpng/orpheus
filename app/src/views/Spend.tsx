@@ -45,7 +45,7 @@ export function SpendView() {
         {MODES.map(([value, label]) => (
           <button key={label} className={`opt ${saving === value ? "on" : ""}`} aria-pressed={saving === value} onClick={() => setSaving(value)}>{t.spend.modes[label]}</button>
         ))}
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {PERIODS.map((id) => (
           <button key={id} className={`opt ${period === id ? "on" : ""}`} aria-pressed={period === id} onClick={() => setPeriod(id)}>{t.spend.periods[id]}</button>
         ))}

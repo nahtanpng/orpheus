@@ -65,7 +65,7 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
             <button className="btn sm" onClick={() => answer({ allow: false })}>{t.question.deny}</button>
           </>
         )}
-        <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={onOpen}>{t.common.open}</button>
+        <button className="btn sm ghost u-push" onClick={onOpen}>{t.common.open}</button>
       </div>
     </div>
   );
@@ -125,7 +125,7 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
             {o.label}
           </button>
         ))}
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {note === null && (
           <button className="btn ghost" onClick={() => setNote("")}>
             {permission ? t.question.denyWithNote : t.question.answerWithNote}

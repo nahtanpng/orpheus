@@ -46,7 +46,7 @@ export function DiffView({ id }: { id: string }) {
           {listed ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           {t.race.files(diff.files.length)}
           <span className="mono">
-            <span style={{ color: "var(--done)" }}>+{sum(diff.files, "added")}</span> <span style={{ color: "var(--del)" }}>−{sum(diff.files, "removed")}</span>
+            <span className="u-done">+{sum(diff.files, "added")}</span> <span className="u-del">−{sum(diff.files, "removed")}</span>
           </span>
         </button>
         {listed &&
@@ -57,9 +57,9 @@ export function DiffView({ id }: { id: string }) {
                 <span className="ell path">
                   <bdi dir="ltr">{f.path}</bdi>
                 </span>
-                <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                <span className="u-push u-nowrap">
                   {noted > 0 && <span style={{ color: "var(--turn)", marginRight: 8 }}>{noted} ✎</span>}
-                  <span style={{ color: "var(--done)" }}>+{f.added}</span> <span style={{ color: "var(--del)" }}>−{f.removed}</span>
+                  <span className="u-done">+{f.added}</span> <span className="u-del">−{f.removed}</span>
                 </span>
               </button>
             );
@@ -169,9 +169,9 @@ function Review({ id, comments }: { id: string; comments: Comment[] }) {
 
   return (
     <div className="banner" style={{ borderBottom: 0, borderTop: "1px solid var(--line)" }}>
-      <strong style={{ fontWeight: 600 }}>{t.diff.comments(comments.length)}</strong>
+      <strong className="u-bold">{t.diff.comments(comments.length)}</strong>
       {blocked && <span className="meta">{blocked}</span>}
-      <span style={{ marginLeft: "auto" }} />
+      <span className="u-push"/>
       <button className="btn sm ghost" onClick={() => setDiscarding(true)}>{t.diff.discardAll}</button>
       {discarding && (
         <ConfirmDialog
