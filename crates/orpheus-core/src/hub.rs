@@ -155,6 +155,8 @@ pub struct SpendReport {
     pub projects: Vec<SpendRow>,
     pub bots: Vec<SpendRow>,
     pub tasks: Vec<TaskSpend>,
+    /// What was spent each UTC day, oldest first. Days with no spend are left out.
+    pub days: Vec<SpendRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -301,19 +303,21 @@ impl Hub {
         hub.server_url.set(url).expect("server started once");
 
         let weak_usage = Arc::downgrade(&hub);
-        std::thread::spawn(move || loop {
-            if let Some(hub) = weak_usage.upgrade() {
-                let agents = hub.agents();
-                if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
-                    hub.refresh_antigravity_usage();
+        std::thread::spawn(move || {
+            loop {
+                if let Some(hub) = weak_usage.upgrade() {
+                    let agents = hub.agents();
+                    if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
+                        hub.refresh_antigravity_usage();
+                    }
+                    if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
+                        hub.refresh_opencode_usage();
+                    }
+                } else {
+                    break;
                 }
-                if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
-                    hub.refresh_opencode_usage();
-                }
-            } else {
-                break;
+                std::thread::sleep(Duration::from_secs(60));
             }
-            std::thread::sleep(Duration::from_secs(60));
         });
 
         let weak = Arc::downgrade(&hub);
@@ -363,6 +367,18 @@ impl Hub {
             })?;
         self.store.lock().unwrap().add_project(&root)?;
         Ok(root)
+    }
+
+    /// Takes a project off the list of projects. The folder, its worktrees and
+    /// the tasks already made in it stay as they are; a task made in it later
+    /// puts it back.
+    pub fn remove_project(&self, path: &str) -> Result<()> {
+        self.store.lock().unwrap().remove_project(path)
+    }
+
+    /// Which programs Orpheus needs are installed here, and whether `gh` is signed in.
+    pub fn check_tools(&self) -> Vec<crate::tools::Tool> {
+        crate::tools::check(&self.config.programs)
     }
 
     pub fn projects(&self) -> Result<Vec<String>> {
@@ -501,19 +517,15 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Antigravity {
-            let path = a
-                .transcript_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| {
-                    a.session_id.as_ref().map(|sid| {
-                        crate::platform::home_dir()
-                            .unwrap_or_default()
-                            .join(".gemini/antigravity-cli/brain")
-                            .join(sid)
-                            .join(".system_generated/logs/transcript.jsonl")
-                    })
-                });
+            let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
+                a.session_id.as_ref().map(|sid| {
+                    crate::platform::home_dir()
+                        .unwrap_or_default()
+                        .join(".gemini/antigravity-cli/brain")
+                        .join(sid)
+                        .join(".system_generated/logs/transcript.jsonl")
+                })
+            });
             let Some(path) = path else {
                 return Ok(nothing);
             };
@@ -641,7 +653,11 @@ impl Hub {
             .map(|b| b.agent)
             .or(req.kind)
             .unwrap_or(settings.default_agent);
-        let defaults = settings.defaults_for(kind);
+        let defaults = if req.parent.is_some() {
+            settings.worker_defaults_for(kind)
+        } else {
+            settings.defaults_for(kind)
+        };
         let saving = kind != AgentKind::Shell && req.saving.unwrap_or(settings.saving.enabled);
         let cheap = if saving {
             settings.saving.choice_for(kind)
@@ -682,13 +698,7 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
-                _ => naming::branch(
-                    &self.config.programs,
-                    kind,
-                    &req.prompt,
-                    &title,
-                    Path::new(&project),
-                ),
+                _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
             if let Err(e) = project_config::prepare(Path::new(&project), &dir, &config) {
@@ -749,6 +759,7 @@ impl Hub {
             coordinator: req.coordinator && kind != AgentKind::Shell,
             report: None,
             silent_stops: 0,
+            context_percent: None,
             setup: None,
             pr_sent: Vec::new(),
             issue: req.issue,
@@ -821,7 +832,6 @@ impl Hub {
             kind,
             &req.prompt,
             &status::first_line(&req.prompt, 80),
-            Path::new(&project),
         );
         // `race/` already says what kind of branch it is.
         let slug = name.rsplit('/').next().unwrap_or(&name).to_string();
@@ -934,7 +944,9 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
-            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if !prompt.is_empty() => {
+            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                if !prompt.is_empty() =>
+            {
                 AgentState::Working
             }
             _ => AgentState::Idle,
@@ -966,6 +978,7 @@ impl Hub {
             prompt,
             system_prompt,
             brief: agent.saving && self.settings().saving.brief,
+            cheap_explore: self.settings().cheap_explore,
             coordinator: agent.coordinator,
             worker: agent.parent.as_deref().map(|coordinator| Worker {
                 coordinator,
@@ -1545,12 +1558,16 @@ impl Hub {
             .filter_map(|(a, _)| Some((a.id.as_str(), a.parent.as_deref()?)))
             .collect();
         let mut teams = HashMap::<String, Sum>::new();
+        let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
             let sum = spend::sum(&agent.spend, since, &prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
+            for (day, part) in spend::sum_by_day(&agent.spend, since, &prices) {
+                days.entry(day).or_default().add(&part);
+            }
             // A worker counts for every coordinator above it.
             let mut id = agent.id.as_str();
             while let Some(lead) = parents.get(id) {
@@ -1581,6 +1598,10 @@ impl Hub {
                 team
             });
         }
+        report.days = days
+            .into_iter()
+            .map(|(name, sum)| SpendRow { name, sum })
+            .collect();
         report.projects = ranked(projects);
         report.bots = ranked(bots);
         report.tasks.sort_by(|a, b| b.sum.usd.total_cmp(&a.sum.usd));
@@ -1598,7 +1619,12 @@ impl Hub {
         let (target, leading) = crate::platform::launch_target(program);
         let Ok(output) = std::process::Command::new(target)
             .args(leading)
-            .args(["api", "--standalone", "GET", "/api/experimental/usage/limits"])
+            .args([
+                "api",
+                "--standalone",
+                "GET",
+                "/api/experimental/usage/limits",
+            ])
             .current_dir(&self.config.data_dir)
             .output()
         else {
@@ -1637,6 +1663,16 @@ impl Hub {
     pub(crate) fn report_limits(&self, id: &str, rate_limits: &serde_json::Value) {
         let windows = usage::claude_windows(rate_limits);
         self.keep_limits(|limits| limits.report(id, windows, now_ms()));
+    }
+
+    /// The `context_window` an agent's status line was given.
+    pub(crate) fn report_context(self: &Arc<Self>, id: &str, context_window: &serde_json::Value) {
+        let percent = context_window["used_percentage"]
+            .as_f64()
+            .map(|p| p.round().clamp(0.0, 100.0) as u8);
+        if percent.is_some() {
+            self.update(id, |a| a.context_percent = percent);
+        }
     }
 
     fn keep_limits(&self, change: impl FnOnce(&mut Limits) -> bool) {
@@ -2030,7 +2066,7 @@ impl Hub {
     }
 
     fn deliver_next(self: &Arc<Self>, id: &str) {
-        let (message, pty) = {
+        let (text, pty) = {
             let mut inner = self.inner.lock().unwrap();
             if !inner.agents.get(id).is_some_and(|a| is_free(a.state)) {
                 return;
@@ -2038,9 +2074,23 @@ impl Hub {
             let Some(pty) = inner.live.get(id).map(|l| l.pty.clone()) else {
                 return;
             };
-            let Some(message) = inner.queues.get_mut(id).and_then(VecDeque::pop_front) else {
+            let Some(queue) = inner.queues.get_mut(id) else {
                 return;
             };
+            let Some(message) = queue.pop_front() else {
+                return;
+            };
+            // Every turn re-reads the whole conversation, so the reports of several
+            // workers that piled up go in together and cost one turn, not one each.
+            let mut texts = vec![message.delivery_text()];
+            if message.kind.is_report() {
+                let (reports, rest): (VecDeque<Message>, VecDeque<Message>) = std::mem::take(queue)
+                    .into_iter()
+                    .partition(|m| m.kind.is_report());
+                *queue = rest;
+                texts.extend(reports.iter().map(Message::delivery_text));
+            }
+            let text = texts.join("\n\n");
             // Mark it busy right away, so a second message doesn't get in too.
             if let Some(a) = inner.agents.get_mut(id) {
                 a.state = AgentState::Working;
@@ -2049,12 +2099,12 @@ impl Hub {
                     a.waiting_on = None;
                 }
             }
-            (message, pty)
+            (text, pty)
         };
         if let Ok(a) = self.agent(id) {
             self.persist(&a);
         }
-        paste(pty, message.delivery_text(), true);
+        paste(pty, text, true);
     }
 
     /// Sends a message from one agent to another, creating the recipient if needed.

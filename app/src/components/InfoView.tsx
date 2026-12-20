@@ -81,7 +81,7 @@ function Group({ title, count, action, children }: { title: string; count?: numb
     <section style={{ padding: "10px 16px", borderBottom: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
       <div className="row">
         <strong style={{ fontWeight: 600, fontSize: 13 }}>{title}</strong>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {count !== undefined && <span className="meta">{count}</span>}
         {action}
       </div>
@@ -141,7 +141,7 @@ function Shaping({ agent }: { agent: Agent }) {
             <button className="row" style={{ width: "100%", minHeight: 36, fontSize: 13, textAlign: "left" }} aria-expanded={section === s} onClick={() => setSection(section === s ? null : s)}>
               {section === s ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               {t.info.sections[s]}
-              <span className="meta" style={{ marginLeft: "auto" }}>{count(s)}</span>
+              <span className="meta u-push">{count(s)}</span>
             </button>
             {info && section === s && (
               <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 0 10px 21px", fontSize: 13 }}>
@@ -251,8 +251,8 @@ function Entry({ name, scope, title, children }: { name: string; scope: string; 
   return (
     <div title={title} style={{ display: "flex", flexDirection: "column", gap: 4, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
       <div className="row">
-        <strong className="ell" style={{ fontWeight: 600 }}>{name}</strong>
-        <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{scope}</span>
+        <strong className="ell u-bold">{name}</strong>
+        <span className="meta u-push u-nowrap">{scope}</span>
       </div>
       {children}
     </div>

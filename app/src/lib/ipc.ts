@@ -1,7 +1,16 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type AgentKind = "claude" | "codex" | "shell";
+export type AgentKind = "claude" | "codex" | "opencode" | "shell";
+/** One program Orpheus needs and whether this machine has it. */
+export interface Tool {
+  name: string;
+  found: boolean;
+  version: string | null;
+  /** Only for `gh`. */
+  signed_in: boolean | null;
+}
+
 export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" | "exited";
 
 export interface Commands {
@@ -91,7 +100,7 @@ export interface Automation {
 
 export interface AutomationRun {
   at: number;
-  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "failed";
+  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "skipped_plan" | "failed";
   agent: string | null;
   detail: string;
 }
@@ -114,6 +123,8 @@ export interface Agent {
   state: AgentState;
   title: string;
   last_message: string;
+  /** How much of the model's context window the conversation fills; Claude only. */
+  context_percent?: number | null;
   state_since: number;
   subagents: number;
   added: number;
@@ -156,6 +167,8 @@ export interface SpendReport {
   total: Sum;
   projects: (Sum & { name: string })[];
   bots: (Sum & { name: string })[];
+  /** By UTC day (`2026-12-14`), oldest first; days with no spend are left out. */
+  days: (Sum & { name: string })[];
   tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean; team: Sum | null })[];
 }
 
@@ -338,7 +351,7 @@ export interface AgentDefaults {
 
 export interface Settings {
   language?: "auto" | "en" | "pt-BR";
-  workers: { waiting_minutes: number; quiet_minutes: number };
+  workers: { waiting_minutes: number; quiet_minutes: number; claude: AgentDefaults; codex: AgentDefaults };
   auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
   claude: AgentDefaults;
@@ -347,6 +360,9 @@ export interface Settings {
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
   editor: { open_command: string | null; server_path: string | null };
+  cheap_explore: boolean;
+  /** The name Orpheus shows for a project, by its path. */
+  project_names: Record<string, string>;
   prices: Record<string, Price>;
   saving: Saving;
 }
@@ -399,6 +415,8 @@ const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<
 export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
+  removeProject: (path: string) => rpc<void>("remove_project", { path }),
+  checkTools: () => rpc<Tool[]>("check_tools"),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
   agents: () => rpc<Agent[]>("list_agents"),

@@ -1,6 +1,7 @@
 import { addProject } from "../components/Sidebar";
 import { useT } from "../i18n/useT";
 import { Filo } from "../components/Sprite";
+import { ToolsStatus } from "../components/ToolsStatus";
 
 export function Welcome() {
   const t = useT();
@@ -19,11 +20,15 @@ export function Welcome() {
             <div key={title} className="step">
               <span className="stepn" style={i === 0 ? { borderColor: "var(--text)", color: "var(--text)" } : undefined}>{i + 1}</span>
               <div>
-                <strong style={{ fontWeight: 600 }}>{title}</strong>
-                <div className="muted" style={{ fontSize: 13 }}>{text}</div>
+                <strong className="u-bold">{title}</strong>
+                <div className="muted u-sm">{text}</div>
               </div>
             </div>
           ))}
+        </div>
+        <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 10, padding: 20, border: "1px solid var(--line)", borderRadius: 14, background: "var(--s1)" }}>
+          <strong style={{ fontWeight: 600, textAlign: "left" }}>{t.tools.title}</strong>
+          <ToolsStatus />
         </div>
         <button className="btn white" style={{ height: 40, padding: "0 18px" }} onClick={() => void addProject()}>
           {t.welcome.choose}

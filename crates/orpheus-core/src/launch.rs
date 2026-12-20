@@ -20,6 +20,8 @@ pub struct Launch<'a> {
     pub system_prompt: Option<&'a str>,
     /// Ask for short answers.
     pub brief: bool,
+    /// Claude: the `Explore` subagent runs on a cheap model.
+    pub cheap_explore: bool,
     /// Splits its task between workers.
     pub coordinator: bool,
     /// Set when a coordinator started this agent.
@@ -109,15 +111,20 @@ const BRIEF_GUIDE: &str = "\
 - Show only the code that changed.
 - Read only the files and lines you need.";
 
+/// Replaces Claude Code's `Explore` subagent, which otherwise runs on the model of
+/// the task. Searches and reads fill a context with text nobody needs again, so a
+/// small model does them and hands back only the answer.
+const CHEAP_EXPLORE: &str = r#"{"Explore":{"description":"Fast read-only search of the code and files. Use it for any lookup that takes several reads or searches, so they don't fill your context.","prompt":"You search and read code and files and report only what was asked, briefly, with file paths and line numbers.","model":"haiku","tools":["Read","Grep","Glob"]}}"#;
+
 const COORDINATOR_GUIDE: &str = "\
 # You coordinate workers
 Workers are other agents in Orpheus. Split the task between them instead of doing it all yourself.
-- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|opencode|antigravity|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort` (model only if the user named one).
+- Start one: `orpheus worker start --spec \"<task>\"`. Options: `--agent claude|codex|opencode|antigravity|bot:<name>`, `--worktree new --name <branch>`, `--model`, `--effort`. Workers already run on a cheaper default model: pass `--model` only if the user named one, or a cheaper one still (haiku) for a trivial subtask.
 - Make each spec self-contained: the goal, the change, the constraints, which files it may edit, and what proves it is done.
 - Workers share your folder by default. Use `--worktree new` only when they would edit the same files or their work must be reviewed apart; it branches from your branch, so commit what they need first.
 - Start independent workers together, up to 4 at once, from one shell command. For long text write a file and pass `--spec-file` or `--body-file`; never use heredocs.
 - Then END YOUR TURN. Never poll, sleep or loop: Orpheus wakes you with each report, question or problem.
-- When woken: a `worker_done` is that worker's report. Check it with `orpheus worker diff <id>`; merge a worker's branch into yours with git; send fixes with `orpheus worker send <id> --body \"...\"`. Answer a question with the command it shows, or ask the user. An `escalation` means a worker stopped without reporting: look with `orpheus worker read <id>`, then steer it, stop it or tell the user.
+- When woken: a `worker_done` is that worker's report. Check it with `orpheus worker diff <id>` (the changed files; add `--path <file>` for a patch, `--full` only for a small change); merge a worker's branch into yours with git; send fixes with `orpheus worker send <id> --body \"...\"`. Answer a question with the command it shows, or ask the user. An `escalation` means a worker stopped without reporting: look with `orpheus worker read <id>` (its last message; `--limit 30` adds the end of its terminal), then steer it, stop it or tell the user.
 - Other commands: `orpheus worker ls`, `orpheus worker stop <id>`.
 - When every worker has settled, tell the user for each one: the outcome, the evidence and what is still open.";
 
@@ -157,7 +164,6 @@ fn system_guide(l: &Launch<'_>) -> Option<String> {
     .collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
-
 
 /// Quotes a path for the command of a hook. On Windows the shell that runs it
 /// is Git Bash or cmd, and only double quotes and forward slashes suit both.
@@ -322,6 +328,10 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
+            if l.cheap_explore {
+                args.push("--agents".into());
+                args.push(CHEAP_EXPLORE.into());
+            }
             if let Some(s) = system {
                 args.push("--append-system-prompt".into());
                 args.push(s);
@@ -472,7 +482,11 @@ fn link_or_copy(src: &Path, dst: &Path) {
         return;
     }
     if let Err(e) = std::os::unix::fs::symlink(src, dst) {
-        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+        eprintln!(
+            "orpheus: linking {} to {}: {e}",
+            src.display(),
+            dst.display()
+        );
     }
 }
 
@@ -487,7 +501,11 @@ fn link_or_copy(src: &Path, dst: &Path) {
         std::os::windows::fs::symlink_file(src, dst)
     };
     if let Err(e) = result {
-        eprintln!("orpheus: linking {} to {}: {e}", src.display(), dst.display());
+        eprintln!(
+            "orpheus: linking {} to {}: {e}",
+            src.display(),
+            dst.display()
+        );
     }
 }
 
@@ -535,7 +553,8 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         .filter(Value::is_object)
         .unwrap_or_else(|| json!({}));
     let command = format!("{} hook antigravity", shell_quote(&l.cli.to_string_lossy()));
-    let simple = |timeout: u64| json!([{ "type": "command", "command": command, "timeout": timeout }]);
+    let simple =
+        |timeout: u64| json!([{ "type": "command", "command": command, "timeout": timeout }]);
     let matched = |timeout: u64| {
         json!([{
             "matcher": ".*",
@@ -549,7 +568,10 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         "PostToolUse": matched(10),
         "Stop": simple(10),
     });
-    fs::write(config.join("hooks.json"), serde_json::to_vec_pretty(&hooks)?)?;
+    fs::write(
+        config.join("hooks.json"),
+        serde_json::to_vec_pretty(&hooks)?,
+    )?;
 
     let dir = l
         .data_dir
@@ -557,11 +579,12 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         .join("agents")
         .join(l.agent_id);
     fs::create_dir_all(&dir)?;
-    let mut trusted: Vec<Value> = fs::read_to_string(real_home.join(".gemini/antigravity-cli/settings.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v["trustedWorkspaces"].as_array().cloned())
-        .unwrap_or_default();
+    let mut trusted: Vec<Value> =
+        fs::read_to_string(real_home.join(".gemini/antigravity-cli/settings.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v["trustedWorkspaces"].as_array().cloned())
+            .unwrap_or_default();
     let cwd = l.cwd.to_string_lossy().into_owned();
     if !trusted.iter().any(|v| v.as_str() == Some(cwd.as_str())) {
         trusted.push(json!(cwd));
@@ -754,6 +777,7 @@ mod tests {
         let args = |kind, brief, system_prompt| {
             let launch = Launch {
                 kind,
+                cheap_explore: false,
                 agent_id: "test",
                 prompt: "",
                 system_prompt,
@@ -785,6 +809,7 @@ mod tests {
         let args = |coordinator, worker| {
             let launch = Launch {
                 kind: AgentKind::Claude,
+                cheap_explore: false,
                 agent_id: "test",
                 prompt: "",
                 system_prompt: None,
@@ -841,10 +866,41 @@ mod new_provider_tests {
     use super::*;
 
     #[test]
+    fn claude_searches_run_on_a_cheap_model_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = |kind, cheap_explore| {
+            let launch = Launch {
+                kind,
+                cheap_explore,
+                agent_id: "test",
+                prompt: "",
+                system_prompt: None,
+                brief: false,
+                coordinator: false,
+                worker: None,
+                model: None,
+                effort: None,
+                resume: None,
+                cli: Path::new("orpheus"),
+                cwd: dir.path(),
+                data_dir: dir.path(),
+            };
+            command(&Programs::default(), launch).unwrap().1
+        };
+        let on = args(AgentKind::Claude, true);
+        let at = on.iter().position(|a| a == "--agents").expect("--agents");
+        let agents: serde_json::Value = serde_json::from_str(&on[at + 1]).unwrap();
+        assert_eq!(agents["Explore"]["model"], "haiku");
+        assert!(!args(AgentKind::Claude, false).contains(&"--agents".to_string()));
+        assert!(!args(AgentKind::Codex, true).contains(&"--agents".to_string()));
+    }
+
+    #[test]
     fn opencode_launch_generates_isolated_plugin_and_config() {
         let dir = tempfile::tempdir().unwrap();
         let launch = Launch {
             kind: AgentKind::OpenCode,
+            cheap_explore: false,
             agent_id: "agent-1",
             prompt: "fix it",
             system_prompt: Some("You are a bot"),
@@ -865,13 +921,28 @@ mod new_provider_tests {
         assert!(args.contains(&"ses_123".to_string()));
         assert!(args.contains(&"--prompt".to_string()));
         let env = environment(&launch).unwrap();
-        let config_path = PathBuf::from(&env.iter().find(|(k, _)| k == "OPENCODE_CONFIG").unwrap().1);
-        let config: Value = serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
+        let config_path =
+            PathBuf::from(&env.iter().find(|(k, _)| k == "OPENCODE_CONFIG").unwrap().1);
+        let config: Value =
+            serde_json::from_str(&std::fs::read_to_string(&config_path).unwrap()).unwrap();
         assert_eq!(config["model"], "opencode-go/deepseek-v4.1-flash#high");
-        assert!(config["plugins"][0].as_str().unwrap().ends_with("orpheus-plugin"));
-        let plugin = config_path.parent().unwrap().parent().unwrap().parent().unwrap().join("orpheus-plugin/index.js");
+        assert!(
+            config["plugins"][0]
+                .as_str()
+                .unwrap()
+                .ends_with("orpheus-plugin")
+        );
+        let plugin = config_path
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("orpheus-plugin/index.js");
         assert!(plugin.is_file());
-        let guide = std::fs::read_to_string(config_path.parent().unwrap().join("guide.md")).unwrap();
+        let guide =
+            std::fs::read_to_string(config_path.parent().unwrap().join("guide.md")).unwrap();
         assert!(guide.contains("You are a bot"));
     }
 
@@ -880,6 +951,7 @@ mod new_provider_tests {
         let dir = tempfile::tempdir().unwrap();
         let launch = Launch {
             kind: AgentKind::Antigravity,
+            cheap_explore: false,
             agent_id: "agent-2",
             prompt: "fix it",
             system_prompt: None,
@@ -896,16 +968,32 @@ mod new_provider_tests {
         let (program, args) = command(&Programs::default(), launch).unwrap();
         assert_eq!(program, "agy");
         assert!(args.windows(2).any(|w| w == ["--conversation", "conv-1"]));
-        assert!(args.windows(2).any(|w| w == ["--model", "gemini-4-hydrogen-high"]));
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--model", "gemini-4-hydrogen-high"])
+        );
         assert!(args.windows(2).any(|w| w == ["--effort", "high"]));
         assert!(args.windows(2).any(|w| w[0] == "--prompt-interactive"));
         let env = environment(&launch).unwrap();
         let home = PathBuf::from(&env.iter().find(|(k, _)| k == "HOME").unwrap().1);
-        let hooks: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".gemini/config/hooks.json")).unwrap()).unwrap();
+        let hooks: Value = serde_json::from_str(
+            &std::fs::read_to_string(home.join(".gemini/config/hooks.json")).unwrap(),
+        )
+        .unwrap();
         assert!(hooks["orpheus"]["SessionStart"].is_array());
-        let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("antigravity/agents/agent-2/settings.json")).unwrap()).unwrap();
+        let settings: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.path().join("antigravity/agents/agent-2/settings.json"))
+                .unwrap(),
+        )
+        .unwrap();
         let cwd = dir.path().to_string_lossy().into_owned();
-        assert!(settings["trustedWorkspaces"].as_array().unwrap().iter().any(|v| v.as_str() == Some(cwd.as_str())));
+        assert!(
+            settings["trustedWorkspaces"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v.as_str() == Some(cwd.as_str()))
+        );
         assert!(env.iter().any(|(k, _)| k == "ORPHEUS_GUIDE_FILE"));
     }
 }

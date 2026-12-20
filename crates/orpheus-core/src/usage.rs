@@ -95,7 +95,11 @@ pub fn codex(line: &Value) -> Option<Usage> {
 pub fn antigravity(out: &str, now: u64) -> Option<Usage> {
     let v: Value = serde_json::from_str(out).ok()?;
     let mut windows = Vec::new();
-    for group in v["command"]["data"]["groups"].as_array().into_iter().flatten() {
+    for group in v["command"]["data"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         for bucket in group["buckets"].as_array().into_iter().flatten() {
             let Some(remaining) = bucket["remaining_fraction"].as_f64() else {
                 continue;
@@ -131,7 +135,11 @@ pub fn opencode(out: &str, now: u64) -> Option<Usage> {
     let v: Value = serde_json::from_str(out).ok()?;
     let go = &v["data"]["go"];
     let mut windows = Vec::new();
-    for (key, label) in [("rolling", "5-hour"), ("weekly", "Weekly"), ("monthly", "Monthly")] {
+    for (key, label) in [
+        ("rolling", "5-hour"),
+        ("weekly", "Weekly"),
+        ("monthly", "Monthly"),
+    ] {
         let bucket = &go[key];
         let Some(percent) = bucket["percent"].as_f64() else {
             continue;
@@ -148,6 +156,9 @@ pub fn opencode(out: &str, now: u64) -> Option<Usage> {
         updated_at: now,
     })
 }
+
+/// From this much of a plan window, scheduled runs wait for it to reset.
+pub const PAUSE_AT: f64 = 95.0;
 
 /// The latest reading of each provider.
 #[derive(Debug, Default)]
@@ -177,6 +188,19 @@ impl Limits {
 
     pub fn all(&self) -> Vec<Usage> {
         self.all.clone()
+    }
+
+    /// A window of `provider` that is almost used up and has not reset yet. A reading
+    /// whose reset has passed says nothing about now, so it never blocks.
+    pub fn nearly_out(&self, provider: AgentKind, now: u64) -> Option<Window> {
+        self.all
+            .iter()
+            .find(|u| u.provider == provider)?
+            .windows
+            .iter()
+            .filter(|w| w.used_percent >= PAUSE_AT && w.resets_at.is_some_and(|r| r > now))
+            .max_by_key(|w| w.resets_at)
+            .cloned()
     }
 
     /// A dated reading, which replaces an older one. Says whether it did.
@@ -248,6 +272,27 @@ mod tests {
             used_percent: used,
             resets_at: Some(1000),
         }
+    }
+
+    #[test]
+    fn a_window_that_is_nearly_out_blocks_only_until_it_resets() {
+        let mut limits = Limits::default();
+        limits.read(Usage {
+            provider: AgentKind::Claude,
+            windows: vec![win("5-hour", 96.0), win("Weekly", 40.0)],
+            updated_at: 1,
+        });
+        let blocked = limits.nearly_out(AgentKind::Claude, 999).unwrap();
+        assert_eq!(blocked.label, "5-hour");
+        // Past its reset the number is void, and another provider is not affected.
+        assert!(limits.nearly_out(AgentKind::Claude, 1000).is_none());
+        assert!(limits.nearly_out(AgentKind::Codex, 999).is_none());
+        limits.read(Usage {
+            provider: AgentKind::Claude,
+            windows: vec![win("5-hour", 94.9)],
+            updated_at: 2,
+        });
+        assert!(limits.nearly_out(AgentKind::Claude, 999).is_none());
     }
 
     #[test]

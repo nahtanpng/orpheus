@@ -7,7 +7,7 @@ import type { AgentKind } from "../lib/ipc";
 
 const ICONS = { claude, codex, gemini, opencode };
 
-export function AgentIcon({ kind, size = 16 }: { kind: AgentKind | "gemini" | "opencode"; size?: number }) {
+export function AgentIcon({ kind, size = 16 }: { kind: AgentKind | "gemini"; size?: number }) {
   if (kind === "shell") return <SquareTerminal size={size} />;
   return <img alt="" width={size} height={size} style={{ flex: "none" }} src={ICONS[kind]} />;
 }

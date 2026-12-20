@@ -73,7 +73,8 @@ impl Default for Saving {
         Saving {
             enabled: false,
             claude: low(Some("haiku")),
-            codex: low(None),
+            // The cheapest Codex model in the price table.
+            codex: low(Some("gpt-6-luna")),
             opencode: AgentDefaults::default(),
             antigravity: low(None),
             max_thread_messages: 10,
@@ -115,6 +116,12 @@ pub struct Settings {
     pub auto_fix: AutoFix,
     pub workers: Workers,
     pub editor: Editor,
+    /// Claude's `Explore` subagent, which it hands searches to, runs on Haiku
+    /// instead of the model of the task.
+    pub cheap_explore: bool,
+    /// The name shown for a project, by its path, when the person renamed it.
+    /// The folder keeps its name; only Orpheus shows another.
+    pub project_names: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -134,6 +141,8 @@ impl Default for Settings {
             auto_fix: AutoFix::default(),
             workers: Workers::default(),
             editor: Editor::default(),
+            cheap_explore: true,
+            project_names: BTreeMap::new(),
         }
     }
 }
@@ -174,12 +183,16 @@ impl AutoFix {
     }
 }
 
-/// How long a worker may not move before its coordinator hears about it.
+/// How long a worker may not move before its coordinator hears about it, and
+/// what it runs on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Workers {
     pub waiting_minutes: u32,
     pub quiet_minutes: u32,
+    /// The model and effort of a worker. What is empty here is the same as for any task.
+    pub claude: AgentDefaults,
+    pub codex: AgentDefaults,
 }
 
 impl Default for Workers {
@@ -187,6 +200,15 @@ impl Default for Workers {
         Workers {
             waiting_minutes: 10,
             quiet_minutes: 30,
+            // A worker has one narrow task; the coordinator does the thinking.
+            claude: AgentDefaults {
+                model: Some("sonnet".into()),
+                effort: None,
+            },
+            codex: AgentDefaults {
+                model: None,
+                effort: Some("medium".into()),
+            },
         }
     }
 }
@@ -200,6 +222,20 @@ fn text(value: &Option<String>) -> Option<String> {
 }
 
 impl Settings {
+    /// What a worker of `kind` starts with: its own choice, else the one for any task.
+    pub fn worker_defaults_for(&self, kind: AgentKind) -> AgentDefaults {
+        let general = self.defaults_for(kind);
+        let own = match kind {
+            AgentKind::Claude => &self.workers.claude,
+            AgentKind::Codex => &self.workers.codex,
+            _ => return general,
+        };
+        AgentDefaults {
+            model: own.model.clone().or(general.model),
+            effort: own.effort.clone().or(general.effort),
+        }
+    }
+
     pub fn defaults_for(&self, kind: AgentKind) -> AgentDefaults {
         match kind {
             AgentKind::Claude => self.claude.clone(),
@@ -232,10 +268,19 @@ impl Settings {
             &mut self.saving.codex,
             &mut self.saving.opencode,
             &mut self.saving.antigravity,
+            &mut self.workers.claude,
+            &mut self.workers.codex,
         ] {
             agent.model = text(&agent.model);
             agent.effort = text(&agent.effort);
         }
+        // A blank name is the folder's own name again.
+        self.project_names = std::mem::take(&mut self.project_names)
+            .into_iter()
+            .filter_map(|(path, name)| {
+                Some((path, name.trim().to_string())).filter(|(_, n)| !n.is_empty())
+            })
+            .collect();
         self.worktrees_dir = text(&self.worktrees_dir);
         self.editor.open_command = text(&self.editor.open_command);
         self.editor.server_path = text(&self.editor.server_path);
@@ -269,12 +314,68 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_blank_project_name_goes_back_to_the_folders_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings
+            .project_names
+            .insert("/a".into(), "  Alpha ".into());
+        settings.project_names.insert("/b".into(), "   ".into());
+        let saved = settings.save(dir.path()).unwrap();
+        assert_eq!(
+            saved.project_names.get("/a").map(String::as_str),
+            Some("Alpha")
+        );
+        assert!(!saved.project_names.contains_key("/b"));
+        assert_eq!(
+            Settings::load(dir.path()).project_names,
+            saved.project_names
+        );
+    }
+
+    #[test]
     fn settings_saved_before_the_editor_existed_still_load() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(FILE), r#"{"default_agent":"codex"}"#).unwrap();
         let settings = Settings::load(dir.path());
         assert_eq!(settings.default_agent, AgentKind::Codex);
         assert_eq!(settings.editor, Editor::default());
+    }
+
+    #[test]
+    fn saving_tokens_picks_a_cheap_model_and_low_effort_for_claude_and_codex() {
+        let saving = Saving::default();
+        for (kind, model) in [
+            (AgentKind::Claude, "haiku"),
+            (AgentKind::Codex, "gpt-6-luna"),
+        ] {
+            let choice = saving.choice_for(kind);
+            assert_eq!(choice.model.as_deref(), Some(model), "{kind:?}");
+            assert_eq!(choice.effort.as_deref(), Some("low"), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_worker_starts_on_its_own_choice_and_falls_back_to_the_general_one() {
+        let mut settings = Settings::default();
+        settings.claude.effort = Some("high".into());
+        // The model is the worker's own; the effort it doesn't set comes from the general one.
+        let claude = settings.worker_defaults_for(AgentKind::Claude);
+        assert_eq!(claude.model.as_deref(), Some("sonnet"));
+        assert_eq!(claude.effort.as_deref(), Some("high"));
+        assert_eq!(
+            settings.defaults_for(AgentKind::Claude).model,
+            None,
+            "a task of its own is not changed"
+        );
+        settings.workers.claude.model = None;
+        assert_eq!(settings.worker_defaults_for(AgentKind::Claude).model, None);
+        // Agents with no worker setting use the general one.
+        settings.opencode.model = Some("x".into());
+        assert_eq!(
+            settings.worker_defaults_for(AgentKind::OpenCode),
+            settings.defaults_for(AgentKind::OpenCode)
+        );
     }
 
     #[test]

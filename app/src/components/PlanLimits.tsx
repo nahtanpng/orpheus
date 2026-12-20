@@ -10,7 +10,7 @@ export function PlanLimits() {
   const providers = [...usage].sort((a, b) => a.provider.localeCompare(b.provider));
 
   return (
-    <section style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 6, marginBottom: 28 }}>
+    <section style={{ maxWidth: 1120, display: "flex", flexDirection: "column", gap: 6, marginBottom: 28 }}>
       <h2 style={{ fontSize: 16 }}>{t.plan.title}</h2>
       {!providers.length && (
         <span className="meta">{t.plan.empty}</span>
@@ -21,8 +21,8 @@ export function PlanLimits() {
         return (
           <div key={u.provider} className="botcard" style={{ borderStyle: "solid", borderWidth: 1, flexDirection: "column", alignItems: "stretch", gap: 8 }}>
             <span className="row">
-              <span style={{ fontWeight: 600 }}>{name}</span>
-              <span className="meta" style={{ marginLeft: "auto" }}>{t.plan.updated(t.time.ago(age))}</span>
+              <span className="u-bold">{name}</span>
+              <span className="meta u-push">{t.plan.updated(t.time.ago(age))}</span>
             </span>
             {u.windows.map((w) => {
               const state = limitState(w, now);

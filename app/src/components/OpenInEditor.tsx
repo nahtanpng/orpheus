@@ -37,7 +37,7 @@ export function OpenInEditor({ agent, narrow }: { agent: string; narrow: boolean
                   void run(f.command);
                 }}
               >
-                <span style={{ flex: 1 }}>{f.label}</span>
+                <span className="u-fill">{f.label}</span>
                 {f === first && <span className="meta">{t.newTask.default}</span>}
               </button>
             ))}

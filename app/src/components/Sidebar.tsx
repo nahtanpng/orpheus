@@ -7,12 +7,15 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, sessionsOf, nested } from "../store/board";
+import { columnOf, sessionsOf, nested } from "../store/board";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
 
 /** Picks a folder and registers it as a project. */
+import { showMenu } from "./ContextMenu";
+import { agentMenu, projectMenu } from "./menus";
+import { useProjectName } from "../lib/useProjectName";
 export async function addProject(): Promise<string | null> {
   const path = await pickFolder({ directory: true });
   if (!path) return null;
@@ -28,6 +31,7 @@ export async function addProject(): Promise<string | null> {
 
 export function Sidebar() {
   const t = useT();
+  const pname = useProjectName();
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
@@ -87,21 +91,21 @@ export function Sidebar() {
           const expanded = sessions.length > 0 && !collapsed[p];
           return (
             <div key={p}>
-              <div className="project">
+              <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
                 <button
                   title={p}
                   className={`nav ${filter === p ? "on" : ""}`}
                   aria-pressed={filter === p}
                   onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
                 >
-                  <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>
-                  <span className="ell">{baseName(p)}</span>
+                  <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>
+                  <span className="ell">{pname(p)}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
                 {sessions.length > 0 && (
                   <button
                     className="fold"
-                    aria-label={t.sidebar.sessionsOf(baseName(p))}
+                    aria-label={t.sidebar.sessionsOf(pname(p))}
                     aria-expanded={expanded}
                     onClick={() => setCollapsed({ ...collapsed, [p]: expanded })}
                   >
@@ -123,6 +127,7 @@ export function Sidebar() {
                         title={`${title} · ${t.columns[column].title}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}
+                        onContextMenu={(e) => showMenu(e, agentMenu(a))}
                       >
                         <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         <span className="ell">{title}</span>
@@ -145,7 +150,7 @@ export function Sidebar() {
       <LimitChip />
       <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
         <span className={`dot ${working > 0 ? "working" : "idle"}`} />
-        <span className="muted" style={{ fontSize: 13 }}>{t.sidebar.workingNow(working)}</span>
+        <span className="muted u-sm">{t.sidebar.workingNow(working)}</span>
       </div>
     </nav>
   );

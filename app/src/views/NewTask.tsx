@@ -6,15 +6,16 @@ import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { Popover } from "../components/Popover";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
-import { CloseButton, Dialog } from "../components/ui";
+import { CloseButton, Dialog, Switch } from "../components/ui";
 import { type AgentKind, api, type Bot, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { baseName, KINDS } from "../store/board";
+import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
 import { effortsFor, type Family } from "../store/models";
 import { baseRows, proposedBranch } from "../store/task";
+import { useProjectName } from "../lib/useProjectName";
 
 type Entry = { who: string; model: string; effort: string };
 type Mode = "one" | "race" | "coordinate";
@@ -87,7 +88,11 @@ export function NewTask() {
   };
 
   const agent = useAgent(who, saving);
+  const usage = useApp((s) => s.usage);
+  const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
+  // OpenCode picks its model from its own config; Orpheus has no list to offer.
+  const ownModels = agent.kind === "opencode";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
   const terminal = shell && !racing;
@@ -120,7 +125,7 @@ export function NewTask() {
     let stale = false;
     setBase(undefined);
     setBranches(undefined);
-    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch(() => {});
+    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch((e) => !stale && useApp.getState().fail(e, texts().newTask.branchesFailed));
     return () => {
       stale = true;
     };
@@ -201,8 +206,8 @@ export function NewTask() {
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
         <ProjectChip projects={projects} value={project} onPick={setProject} />
         <span className="meta">/</span>
-        <span style={{ fontWeight: 600 }}>{t.newTask.title}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-bold">{t.newTask.title}</span>
+        <span className="u-push"/>
         <CloseButton onClick={close} />
       </div>
 
@@ -238,7 +243,7 @@ export function NewTask() {
               <IssueChip key={project} project={project} onPick={fromIssue} />
             ))}
             <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
-            <span className="meta" style={{ marginLeft: "auto" }}>{t.newTask.dropOrPaste}</span>
+            <span className="meta u-push">{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
             <div className="dropzone">
@@ -258,7 +263,7 @@ export function NewTask() {
           {!racing && (
             <>
               <AgentChip value={who} onPick={choose} />
-              {!shell && (
+              {!shell && !ownModels && (
                 <>
                   <ModelChip
                     key={agent.family}
@@ -291,7 +296,7 @@ export function NewTask() {
           />
           {racing && (
             <>
-              <Switch on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
+              <Switch look="chip" on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
               <span className="meta">{saving ? t.newTask.raceSavingOn : t.newTask.raceSavingOff}</span>
             </>
           )}
@@ -300,10 +305,10 @@ export function NewTask() {
         {coordinating && <div className="line sub"><span className="meta">{t.newTask.modes.coordinate.hint}</span></div>}
         {!racing && !shell && (fixing || saving) && (
           <div className="line sub">
-            {fixing && <Switch on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
+            {fixing && <Switch look="chip" on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
             {saving && (
               <>
-                <Switch on onClick={() => setSaving(false)}>{t.newTask.saveTokens}</Switch>
+                <Switch look="chip" on onClick={() => setSaving(false)}>{t.newTask.saveTokens}</Switch>
                 <span className="meta">{t.newTask.savingHint(settings.saving.brief)}</span>
               </>
             )}
@@ -343,7 +348,7 @@ export function NewTask() {
             </>
           ) : (
             <>
-              <Switch on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
+              <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
               {worktree ? (
                 <>
                   {baseChip && <><span className="meta">{t.newTask.from}</span>{baseChip}<span className="meta">{t.newTask.to}</span></>}
@@ -373,12 +378,20 @@ export function NewTask() {
         <div className="options">
           <div className="row" style={{ alignItems: "flex-start" }}>
             <Shield size={16} />
-            <span style={{ fontSize: 13 }}>{t.newTask.untrusted}</span>
+            <span className="u-sm">{t.newTask.untrusted}</span>
           </div>
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
             {untrusted.archive && <div>archive: {untrusted.archive}</div>}
           </div>
+        </div>
+      )}
+
+      {out && !shell && (
+        <div className="options">
+          <span className="err u-sm" role="status">
+            {t.newTask.planNearlyOut(PROVIDERS[agent.kind as keyof typeof PROVIDERS] ?? agent.name, out.label, Math.round(out.used_percent), clock(out.resets_at, Date.now()))}
+          </span>
         </div>
       )}
 
@@ -389,14 +402,6 @@ export function NewTask() {
         </button>
       </div>
     </Dialog>
-  );
-}
-
-function Switch({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
-  return (
-    <button type="button" className={`pick ${on ? "checked" : ""}`} role="switch" aria-checked={on} title={title} onClick={onClick}>
-      <span className="sw" aria-hidden />{children}
-    </button>
   );
 }
 
@@ -428,16 +433,17 @@ const parentOf = (path: string) =>
 
 function ProjectChip({ projects, value, onPick }: { projects: string[]; value: string; onPick: (project: string) => void }) {
   const t = useT();
-  const mark = (p: string) => <span className="pmark">{baseName(p)[0]?.toUpperCase()}</span>;
+  const pname = useProjectName();
+  const mark = (p: string) => <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>;
   return (
-    <Popover label={t.newTask.project} width={320} title={value} chip={value ? <>{mark(value)}{baseName(value)}</> : t.newTask.chooseProject}>
+    <Popover label={t.newTask.project} width={320} title={value} chip={value ? <>{mark(value)}{pname(value)}</> : t.newTask.chooseProject}>
       {(close) => (
         <div className="popbody">
           <span className="pophead">{t.newTask.project}</span>
           {projects.map((p) => (
             <Item key={p} on={p === value} onClick={() => (onPick(p), close())}>
               {mark(p)}
-              <span className="name">{baseName(p)}</span>
+              <span className="name">{pname(p)}</span>
               <span className="meta ell">{parentOf(p)}</span>
             </Item>
           ))}
@@ -482,13 +488,7 @@ function AgentChip({ value, onPick, label, terminal = true }: { value: string; o
             <span className="pophead">{t.newTask.runBy}</span>
             {row("claude", "Claude Code")}
             {row("codex", "Codex")}
-            {([["gemini", "Gemini CLI"], ["opencode", "OpenCode"]] as const).map(([kind, text]) => (
-              <Item key={kind} disabled>
-                <AgentIcon kind={kind} />
-                <span className="name">{text}</span>
-                <span className="kbd tick">roadmap 9</span>
-              </Item>
-            ))}
+            {row("opencode", "OpenCode")}
             {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
             {bots.length > 0 && (
               <>
@@ -706,7 +706,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
       <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
-      <ModelChip
+      {agent.kind !== "opencode" && <ModelChip
         key={agent.family}
         label={t.newTask.modelOfRunner(n)}
         icon
@@ -715,8 +715,8 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         value={entry.model}
         fallback={agent.model}
         onPick={(model) => change({ ...entry, model, effort: "" })}
-      />
-      <EffortChip
+      />}
+      {agent.kind !== "opencode" && <EffortChip
         label={t.newTask.effortOfRunner(n)}
         unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
         family={agent.family}
@@ -724,7 +724,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         value={entry.effort}
         fallback={agent.effort}
         onPick={(effort) => change({ ...entry, effort })}
-      />
+      />}
       {remove && (
         <button
           type="button"

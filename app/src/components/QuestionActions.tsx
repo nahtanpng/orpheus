@@ -7,12 +7,19 @@ import { useApp } from "../store/app";
 export function useAnswer(agent: Agent) {
   const toast = useApp((s) => s.toast);
   const fail = useApp((s) => s.fail);
+  // The question being answered: a second key or click before the first one lands would answer twice.
+  const sending = useRef<string>(undefined);
   return (answer: Omit<Answer, "question_id">) => {
-    if (!agent.question) return;
+    const id = agent.question?.id;
+    if (!id || sending.current === id) return;
+    sending.current = id;
     api
-      .answer(agent.id, { ...answer, question_id: agent.question.id })
+      .answer(agent.id, { ...answer, question_id: id })
       .then(() => !answer.release && toast({ text: texts().question.sent(agent.bot ?? agent.kind) }))
-      .catch((e) => fail(e, texts().question.notSent));
+      .catch((e) => {
+        sending.current = undefined;
+        fail(e, texts().question.notSent);
+      });
   };
 }
 
@@ -58,7 +65,7 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
             <button className="btn sm" onClick={() => answer({ allow: false })}>{t.question.deny}</button>
           </>
         )}
-        <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={onOpen}>{t.common.open}</button>
+        <button className="btn sm ghost u-push" onClick={onOpen}>{t.common.open}</button>
       </div>
     </div>
   );
@@ -93,8 +100,9 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       // While typing (terminal included) a digit is text, not an answer.
-      if (/^(INPUT|TEXTAREA)$/.test(target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (useApp.getState().modal) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || e.ctrlKey || e.altKey || e.metaKey) return;
+      // A dialog, whichever opened it, has its own keys.
+      if (useApp.getState().modal || document.querySelector(".scrim")) return;
       latest.current[Number(e.key) - 1]?.run();
     };
     window.addEventListener("keydown", onKey);
@@ -117,7 +125,7 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
             {o.label}
           </button>
         ))}
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {note === null && (
           <button className="btn ghost" onClick={() => setNote("")}>
             {permission ? t.question.denyWithNote : t.question.answerWithNote}

@@ -30,8 +30,15 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(|_| {})
+}
+
+/// `seed` writes into the data folder before the hub starts.
+fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let root = canonical(dir.path()).unwrap();
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    seed(&root.join("data"));
     let repo = root.join("repo");
     std::fs::create_dir(&repo).unwrap();
     for args in [
@@ -757,8 +764,13 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     assert_eq!(report.total.usd, 1.0);
     assert_eq!(report.bots[0].name, "dev");
     assert!(report.tasks[0].archived);
+    // The same spend, day by day: all on the 14th.
+    assert_eq!(report.days.len(), 1);
+    assert_eq!(report.days[0].name, "2026-12-14");
+    assert_eq!(report.days[0].sum.usd, report.total.usd);
     let later = f.hub.spend_report(Some("2026-12-15T00"), None).unwrap();
     assert!(later.tasks.is_empty());
+    assert!(later.days.is_empty());
     f.hub.shutdown();
 }
 
@@ -904,6 +916,9 @@ fn a_worker_report_wakes_its_coordinator() {
     assert_eq!(worker.title, "Write the tests");
     assert!(worker.worktree.is_some());
     assert_eq!(worker.base_branch.as_deref(), Some("main"));
+    // A worker runs on its own default model, not the coordinator's.
+    assert_eq!(worker.model.as_deref(), Some("sonnet"));
+    assert_eq!(lead.model, None);
     let near = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
 
@@ -926,8 +941,34 @@ fn a_worker_report_wakes_its_coordinator() {
     done(&f, &worker.id).unwrap();
 
     let other = new_dev(&f, false);
-    let diff = WorkerRequest::Diff { id: worker.id };
+    let diff = WorkerRequest::Diff {
+        id: worker.id,
+        full: false,
+        paths: vec![],
+    };
     assert!(f.hub.worker(&other.id, diff).is_err(), "not its worker");
+    f.hub.shutdown();
+}
+
+#[test]
+fn reports_that_piled_up_reach_the_coordinator_in_one_turn() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let screen = terminal(&f.hub, &lead.id);
+    let first = start_worker(&f, &lead.id, false).unwrap();
+    let second = start_worker(&f, &lead.id, false).unwrap();
+    for (worker, body) in [(&first, "First report"), (&second, "Second report")] {
+        let request = WorkerRequest::Done {
+            outcome: "succeeded".parse().unwrap(),
+            body: body.into(),
+        };
+        f.hub.worker(&worker.id, request).unwrap();
+    }
+    // One Stop is one turn ending: both reports must be in what it delivers.
+    f.hub.handle_hook(&lead.id, &event("Stop"));
+    wait_for("both reports", || {
+        contains(&screen, "First report") && contains(&screen, "Second report")
+    });
     f.hub.shutdown();
 }
 
@@ -1181,6 +1222,38 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
 }
 
 #[test]
+fn an_automation_waits_while_its_plan_is_nearly_used_up() {
+    let reset = orpheus_core::now_ms() + 3_600_000;
+    let f = fixture_with(|data| {
+        let usage = format!(
+            r#"[{{"provider":"claude","windows":[{{"label":"5-hour","used_percent":97.0,"resets_at":{reset}}}],"updated_at":1}}]"#
+        );
+        std::fs::write(data.join("usage.json"), usage).unwrap();
+    });
+    let saved = f
+        .hub
+        .save_automation(Automation {
+            name: "Nightly".into(),
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "look around".into(),
+            schedule: "cron * * * * *".into(),
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub.run_due_automations(saved.since + 61_000);
+    let runs = f.hub.automation_runs(&saved.id).unwrap();
+    assert_eq!(runs[0].status, RunStatus::SkippedPlan);
+    assert_eq!(runs[0].detail, "5-hour at 97%");
+    assert!(f.hub.agents().is_empty());
+
+    // Asking for it by hand is a choice, and still works.
+    let run = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(run.status, RunStatus::Ran);
+    f.hub.shutdown();
+}
+
+#[test]
 fn an_automation_runs_when_due_unless_the_precheck_fails() {
     let f = fixture();
     let draft = Automation {
@@ -1335,4 +1408,16 @@ fn a_coordinator_hears_once_about_a_worker_that_waits_too_long() {
     f.hub.check_stuck_workers(later);
     f.hub.check_stuck_workers(later + 60_000);
     assert_eq!(escalations(), 1);
+}
+
+#[test]
+fn a_project_can_be_taken_off_the_list_without_touching_its_folder() {
+    let f = fixture();
+    let root = f.hub.add_project(&f.repo.to_string_lossy()).unwrap();
+    assert!(f.hub.projects().unwrap().contains(&root));
+    f.hub.remove_project(&root).unwrap();
+    assert!(!f.hub.projects().unwrap().contains(&root));
+    assert!(f.repo.is_dir());
+    // Removing what is not there is not an error.
+    f.hub.remove_project(&root).unwrap();
 }

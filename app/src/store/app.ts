@@ -2,20 +2,13 @@ import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
 import { api, type Bot, type Catalog, type HubEvent, type Settings } from "../lib/ipc";
 import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
+import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
+import { addToast, describeError, type Toast } from "./toasts";
 
 export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
-
-export interface Toast {
-  id: number;
-  text: string;
-  /** Errors carry details and don't go away on their own. */
-  detail?: string;
-  error?: boolean;
-  undo?: () => void;
-}
 
 interface AppState extends Data {
   loaded: boolean;
@@ -34,6 +27,12 @@ interface AppState extends Data {
   editChat: (id: string, change: (box: ChatBox) => Partial<ChatBox>) => void;
   view: View;
   modal: Modal;
+  /** The context menu being shown, and where. */
+  menu: { x: number; y: number; items: MenuItem[] } | null;
+  /** A question to confirm before something that can't be undone. */
+  ask: { title: string; hint?: string; action: string; run: () => void } | null;
+  /** The project being renamed. */
+  renaming: string | null;
   filter: string | null;
   toasts: Toast[];
   apply: (event: HubEvent) => void;
@@ -56,10 +55,12 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   worktrees_dir: null,
   editor: { open_command: null, server_path: null },
+  cheap_explore: true,
+  project_names: {},
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
-  workers: { waiting_minutes: 10, quiet_minutes: 30 },
-  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
+  workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
+  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 
 let nextToast = 1;
@@ -100,6 +101,9 @@ export const useApp = create<AppState>((set, get) => ({
     }),
   view: { name: "board" },
   modal: null,
+  menu: null,
+  ask: null,
+  renaming: null,
   filter: null,
   toasts: [],
   apply: (event) => set((s) => (event.type === "settings" ? { settings: event.settings } : reduce(s, event))),
@@ -109,7 +113,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (current.name === "agent" && !(view.name === "agent" && view.id === current.id)) {
       void api.markSeen(current.id);
     }
-    set({ view, modal: null });
+    set({ view, modal: null, menu: null });
   },
   jumpOldest: () => {
     const next = longestWaiting(Object.values(get().agents));
@@ -136,12 +140,11 @@ export const useApp = create<AppState>((set, get) => ({
       .catch((e) => get().fail(e, t().app.resumeFailed)),
   toast: (toast) => {
     const id = nextToast++;
-    // Errors stack up; a regular notice replaces the previous one.
-    set((s) => ({ toasts: [...s.toasts.filter((t) => t.error), { ...toast, id }] }));
+    set((s) => ({ toasts: addToast(s.toasts, toast, id) }));
     if (!toast.error) setTimeout(() => get().dismiss(id), 6000);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-  fail: (error, title = t().app.wentWrong) => get().toast({ text: title, detail: String(error), error: true }),
+  fail: (error, title = t().app.wentWrong) => get().toast({ text: title, detail: describeError(error), error: true }),
 }));
 
 // Subscribed before any component, so what they render already reads the new language.

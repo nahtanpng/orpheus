@@ -1,3 +1,5 @@
+import { showMenu } from "../components/ContextMenu";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { avatarUrl, avatarName, Filo } from "../components/Sprite";
 import { useLastTool } from "../lib/useLastTool";
@@ -47,6 +49,8 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
   const t = useT();
   const open = useApp((s) => s.open);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The camera lives in the drawing loop; these buttons reach it from outside.
+  const camera = useRef<{ zoom: (step: 1 | -1) => void; reset: () => void }>(undefined);
   const names = staff.map((s) => s.bot.name).sort().join("\n");
   const office = useMemo(() => {
     const order = seatOrder(demo ? [] : savedSeats(), names.split("\n"));
@@ -137,10 +141,30 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       cam = zoomAt(cam, p.x, p.y, e.deltaY < 0 ? 1 : -1);
       moved = true;
     };
+    const menu = (e: MouseEvent) => {
+      const c = under(e);
+      if (!c) return;
+      const agent = latest.current.find((s) => s.bot.name === c.name)?.agent;
+      showMenu(e, [
+        ...(agent ? [{ label: texts().menu.open, run: () => useApp.getState().open({ name: "agent", id: agent.id }) }] : []),
+        { label: texts().bots.configure, run: () => useApp.getState().open({ name: "bots", bot: c.name }) },
+      ]);
+    };
     const reset = (e: MouseEvent) => {
       if (under(e)) return;
       moved = false;
       resize();
+    };
+
+    camera.current = {
+      zoom: (step) => {
+        cam = zoomAt(cam, canvas.width / 2, canvas.height / 2, step);
+        moved = true;
+      },
+      reset: () => {
+        moved = false;
+        resize();
+      },
     };
 
     resize();
@@ -152,6 +176,7 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
     canvas.addEventListener("pointercancel", cancel);
     canvas.addEventListener("wheel", wheel, { passive: false });
     canvas.addEventListener("dblclick", reset);
+    canvas.addEventListener("contextmenu", menu);
 
     let frame = 0;
     let last = performance.now();
@@ -177,12 +202,19 @@ function Floor({ staff, now, demo }: { staff: Staff[]; now: number; demo: boolea
       canvas.removeEventListener("pointercancel", cancel);
       canvas.removeEventListener("wheel", wheel);
       canvas.removeEventListener("dblclick", reset);
+      canvas.removeEventListener("contextmenu", menu);
+      camera.current = undefined;
     };
   }, [office, sim, demo]);
 
   return (
     <div className="office">
       <canvas ref={canvasRef} className="office-canvas" data-cursor="grab" aria-hidden />
+      <div className="office-zoom" role="group" aria-label={t.office.zoom}>
+        <button className="btn sm" aria-label={t.office.zoomIn} title={t.office.zoomIn} onClick={() => camera.current?.zoom(1)}><Plus size={14} /></button>
+        <button className="btn sm" aria-label={t.office.zoomOut} title={t.office.zoomOut} onClick={() => camera.current?.zoom(-1)}><Minus size={14} /></button>
+        <button className="btn sm" aria-label={t.office.zoomReset} title={t.office.zoomReset} onClick={() => camera.current?.reset()}><Maximize2 size={14} /></button>
+      </div>
       {/* The canvas says nothing to a keyboard or a screen reader. */}
       <ul className="office-list">
         {staff.map((s) => (

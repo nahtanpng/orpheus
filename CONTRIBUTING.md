@@ -85,7 +85,7 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
 For each release:
 
-1. Set the version in the workspace `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, and merge it into `main`.
+1. Set the version in the workspace `Cargo.toml` (and `app/package.json`), run `cargo check` so `Cargo.lock` follows, write the notes in `docs/release-notes/<version>.md` (what was done, and thanks to everyone who took part), and merge it into `main`. The workflow stops if that file is missing; its text becomes the release body and the `notes` the app shows when it offers the update.
 2. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The workflow leaves a draft release. Check that it has the Linux and macOS files and `latest.json`, then publish it. Apps only see published releases.
 

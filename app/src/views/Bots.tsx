@@ -1,12 +1,18 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BotForm, DeleteBot } from "../components/BotForm";
+import { showMenu } from "../components/ContextMenu";
+import { botMenu } from "../components/menus";
 import { Avatar, Filo } from "../components/Sprite";
 import { api, type Bot } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
+import { Markdown } from "../components/Markdown";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
+
+/** Over this, only the end of MEMORY.md goes to the agent. The same as `MEMORY_LIMIT` in bots.rs. */
+const MEMORY_LIMIT = 8 * 1024;
 
 export function Bots({ initial }: { initial?: string }) {
   const t = useT();
@@ -44,7 +50,7 @@ export function Bots({ initial }: { initial?: string }) {
       <header className="top">
         <h1>{t.sidebar.bots}</h1>
         <span className="meta">{bots.length ? t.bots.created(bots.length) : ""}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <button className="btn white" onClick={() => setForm("new")}><Plus size={16} />{t.bots.new}</button>
       </header>
       {!bot ? (
@@ -60,13 +66,25 @@ export function Bots({ initial }: { initial?: string }) {
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <div style={{ width: 260, flex: "none", borderRight: "1px solid var(--line)", padding: 12, display: "flex", flexDirection: "column", gap: 8, overflow: "auto" }}>
             {bots.map((b) => (
-              <button key={b.name} className={`botcard ${b.name === bot.name ? "on" : ""}`} style={{ flex: "none" }} onClick={() => (setSelected(b.name), setDraft(null))}>
+              <button
+                key={b.name}
+                className={`botcard ${b.name === bot.name ? "on" : ""}`}
+                style={{ flex: "none" }}
+                onClick={() => (setSelected(b.name), setDraft(null))}
+                onContextMenu={(e) =>
+                  showMenu(e, botMenu({
+                    configure: () => (setSelected(b.name), setDraft(null), setForm("edit")),
+                    office: () => open({ name: "office" }),
+                    remove: () => setDeleting(b),
+                  }))
+                }
+              >
                 <Avatar bot={b.name} size={48} />
                 <span style={{ minWidth: 0 }}>
                   <span className="mono ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>
                   <span className="muted ell" style={{ display: "block", fontSize: 13 }}>{b.role || b.agent}</span>
                 </span>
-                <span className="meta" style={{ marginLeft: "auto" }} title={t.bots.running}>
+                <span className="meta u-push" title={t.bots.running}>
                   {Object.values(agents).filter((a) => a.bot === b.name && columnOf(a.state) !== "idle").length || ""}
                 </span>
               </button>
@@ -79,7 +97,7 @@ export function Bots({ initial }: { initial?: string }) {
                   <span className="mono">{f}</span>
                 </button>
               ))}
-              <span style={{ marginLeft: "auto" }} />
+              <span className="u-push"/>
               {draft === null ? (
                 <>
                   <button className="btn sm ghost" onClick={() => setForm("edit")}>{t.bots.configure}</button>
@@ -93,8 +111,11 @@ export function Bots({ initial }: { initial?: string }) {
               )}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "20px 24px" }}>
+              {file === "MEMORY.md" && new Blob([draft ?? text]).size > MEMORY_LIMIT && (
+                <p className="err" role="status" style={{ marginBottom: 12 }}>{t.bots.memoryBig(MEMORY_LIMIT / 1024)}</p>
+              )}
               {draft === null ? (
-                <pre className="doc">{text || t.bots.emptyFile}</pre>
+                text ? <Markdown text={text} /> : <span className="muted">{t.bots.emptyFile}</span>
               ) : (
                 <textarea aria-label={t.bots.editFile(file)} className="docedit" value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
               )}
@@ -115,7 +136,7 @@ export function Bots({ initial }: { initial?: string }) {
                       <button className="stretch" style={{ fontSize: 14 }} disabled={!target} onClick={() => target && open({ name: "agent", id: target })}>
                         {thread[0].subject || t.bots.conversation}
                       </button>
-                      <span className="clamp muted" style={{ fontSize: 13 }}>{last.body}</span>
+                      <span className="clamp muted u-sm">{last.body}</span>
                     </article>
                   );
                 })}

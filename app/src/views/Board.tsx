@@ -6,11 +6,13 @@ import { Filo } from "../components/Sprite";
 import { Dot } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, cardsByColumn, COLUMNS, groupByColumn } from "../store/board";
+import { cardsByColumn, COLUMNS, groupByColumn, search } from "../store/board";
 import { bindings } from "../store/shortcuts";
+import { useProjectName } from "../lib/useProjectName";
 
 export function Board() {
   const t = useT();
+  const pname = useProjectName();
   const agents = useApp((s) => s.agents);
   const filter = useApp((s) => s.filter);
   const keys = bindings(useApp((s) => s.settings.shortcuts));
@@ -22,7 +24,10 @@ export function Board() {
   }, []);
 
   const all = Object.values(agents);
-  const shown = all.filter((a) => !filter || a.project === filter);
+  const [query, setQuery] = useState("");
+  const inProject = all.filter((a) => !filter || a.project === filter);
+  const matching = new Set(search(inProject, query).map((a) => a.id));
+  const shown = query.trim() ? inProject.filter((a) => matching.has(a.id)) : inProject;
   const columns = cardsByColumn(shown);
   const waiting = groupByColumn(shown).turn.length;
   const summary = all.length
@@ -36,12 +41,24 @@ export function Board() {
         <span className="meta ell">{summary}</span>
         {filter && (
           <button className="btn sm" onClick={() => useApp.setState({ filter: null })}>
-            <span className="pmark">{baseName(filter)[0]?.toUpperCase()}</span>
-            {baseName(filter)}
+            <span className="pmark">{pname(filter)[0]?.toUpperCase()}</span>
+            {pname(filter)}
             <X size={14} aria-label={t.board.clearFilter} />
           </button>
         )}
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
+        {all.length > 0 && (
+          <input
+            type="search"
+            aria-label={t.board.filterCards}
+            className="field"
+            style={{ width: 200, height: 30 }}
+            placeholder={t.board.filterCards}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && query && (e.stopPropagation(), setQuery(""))}
+          />
+        )}
         {waiting > 0 && (
           <button className="btn turn" onClick={jumpOldest}>
             {t.board.answerOldest}<span className="kbd">{keys.jump}</span>

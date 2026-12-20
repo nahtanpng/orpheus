@@ -1,22 +1,27 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { showMenu } from "../components/ContextMenu";
+import { automationMenu } from "../components/menus";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
-import { CloseButton, Dialog } from "../components/ui";
+import { CloseButton, Dialog, Skeleton, Switch } from "../components/ui";
 import { type AgentKind, api, type Automation, type AutomationRun, type Scheduled } from "../lib/ipc";
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { useProjectName } from "../lib/useProjectName";
 
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 
 export function AutomationsView() {
   const t = useT();
+  const pname = useProjectName();
   const { fail, open, toast } = useApp.getState();
   const [list, setList] = useState<Scheduled[]>();
   const [editing, setEditing] = useState<Automation>();
   const [history, setHistory] = useState<{ id: string; runs: AutomationRun[] }>();
-  const [removing, setRemoving] = useState("");
+  const [removing, setRemoving] = useState<Scheduled>();
   const [round, setRound] = useState(0);
   const reload = () => setRound((n) => n + 1);
 
@@ -49,10 +54,11 @@ export function AutomationsView() {
       <header className="top">
         <h1>{t.sidebar.automations}</h1>
         <span className="meta">{t.automations.subtitle}</span>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <button className="btn white" onClick={() => setEditing(blank())}>{t.automations.create}</button>
       </header>
       <div style={{ flex: 1, overflow: "auto", padding: "20px 24px" }}>
+        {!list && <Skeleton rows={3} height={84} />}
         {list && !list.length && (
           <div className="empty" style={{ border: 0 }}>
             <Filo pose="idle" scale={2} />
@@ -61,29 +67,34 @@ export function AutomationsView() {
         )}
         <div style={{ maxWidth: 820, display: "flex", flexDirection: "column", gap: 10 }}>
           {list?.map((a) => (
-            <article key={a.id} className="card" style={{ gap: 8 }}>
-              <div className="row" style={{ gap: 8 }}>
-                <button className={`opt ${a.enabled ? "on" : ""}`} role="switch" aria-checked={a.enabled} aria-label={t.automations.enabled(a.name)} onClick={() => save({ ...a, enabled: !a.enabled })}>
-                  <span className="sw" aria-hidden />
-                </button>
-                <strong className="ell" style={{ fontWeight: 600 }}>{a.name}</strong>
-                <span className="meta ell">{baseName(a.project)} · {describeSchedule(a.schedule)}</span>
-                <span style={{ marginLeft: "auto" }} />
+            <article
+              key={a.id}
+              className="card"
+              style={{ gap: 8 }}
+              onContextMenu={(e) =>
+                showMenu(e, automationMenu(a, {
+                  run: () => run(a.id),
+                  edit: () => setEditing(a),
+                  toggle: () => void save({ ...a, enabled: !a.enabled }),
+                  history: () => showRuns(a.id),
+                  remove: () => setRemoving(a),
+                }))
+              }
+            >
+              <div className="row u-gap8">
+                <Switch on={a.enabled} label={t.automations.enabled(a.name)} onClick={() => save({ ...a, enabled: !a.enabled })} />
+                <strong className="ell u-bold">{a.name}</strong>
+                <span className="meta ell">{pname(a.project)} · {describeSchedule(a.schedule)}</span>
+                <span className="u-push"/>
                 <button className="btn sm" onClick={() => run(a.id)}>{t.automations.runNow}</button>
                 <button className="btn sm ghost" onClick={() => setEditing(a)}>{t.common.edit}</button>
-                <button
-                  className="btn sm danger"
-                  onBlur={() => setRemoving("")}
-                  onClick={() => (removing === a.id ? api.deleteAutomation(a.id).then(reload).catch((e) => fail(e)) : setRemoving(a.id))}
-                >
-                  {removing === a.id ? t.automations.deleteIt : t.common.delete}
-                </button>
+                <button className="btn sm danger" onClick={() => setRemoving(a)}>{t.common.delete}</button>
               </div>
               <span className="clamp muted">{a.prompt}</span>
-              <div className="row meta" style={{ gap: 8 }}>
+              <div className="row meta u-gap8">
                 <span>{a.next_run_at ? t.automations.next(when(a.next_run_at)) : t.automations.off}</span>
                 {a.last_run && <span className="ell" title={a.last_run.detail}>· {t.automations.last(when(a.last_run.at), t.automations.outcomes[a.last_run.status])}</span>}
-                <span style={{ marginLeft: "auto" }} />
+                <span className="u-push"/>
                 <button className="btn sm ghost" aria-expanded={history?.id === a.id} onClick={() => showRuns(a.id)}>{t.automations.history}</button>
               </div>
               {history?.id === a.id && (
@@ -93,7 +104,7 @@ export function AutomationsView() {
                     <div key={r.at} className="row" style={{ gap: 8, fontSize: 13 }}>
                       <span className="mono">{when(r.at)}</span>
                       <span className="ell" title={r.detail}>{t.automations.outcomes[r.status]}{r.detail && `: ${r.detail}`}</span>
-                      <span style={{ marginLeft: "auto" }} />
+                      <span className="u-push"/>
                       {r.agent && <button className="btn sm ghost" onClick={() => open({ name: "agent", id: r.agent! })}>{t.common.open}</button>}
                     </div>
                   ))}
@@ -104,7 +115,16 @@ export function AutomationsView() {
         </div>
       </div>
       {editing && <Editor initial={editing} onClose={() => setEditing(undefined)} onSaved={() => (setEditing(undefined), reload())} />}
-    </main>
+      {removing && (
+        <ConfirmDialog
+          title={t.automations.deleteTitle(removing.name)}
+          hint={t.automations.deleteHint}
+          action={t.common.delete}
+          onClose={() => setRemoving(undefined)}
+          onConfirm={() => api.deleteAutomation(removing.id).then(() => (setRemoving(undefined), reload())).catch((e) => fail(e))}
+        />
+      )}
+      </main>
   );
 }
 
@@ -131,6 +151,7 @@ const blank = (): Automation => {
 
 function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: () => void; onSaved: () => void }) {
   const t = useT();
+  const pname = useProjectName();
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots);
   const defaultAgent = useApp((s) => s.settings.default_agent);
@@ -153,19 +174,19 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
   return (
     <Dialog label={t.automations.one} width={600} onClose={onClose} onConfirm={save}>
       <div className="dhead">
-        <h2 style={{ flex: 1 }}>{a.id ? t.automations.edit : t.automations.create}</h2>
+        <h2 className="u-fill">{a.id ? t.automations.edit : t.automations.create}</h2>
         <CloseButton onClick={onClose} />
       </div>
       <div className="dbody" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <input aria-label={t.automations.name} className="field" autoFocus placeholder={t.automations.namePlaceholder} value={a.name} onChange={(e) => set({ name: e.target.value })} />
         <textarea aria-label="Prompt" className="field" rows={4} style={{ height: "auto", padding: 10 }} placeholder={t.automations.promptPlaceholder} value={a.prompt} onChange={(e) => set({ prompt: e.target.value })} />
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row u-gap8">
           <select aria-label={t.newTask.project} className="field mono" style={{ flex: 1 }} value={a.project} onChange={(e) => set({ project: e.target.value })}>
-            {projects.map((p) => <option key={p} value={p}>{baseName(p)}</option>)}
+            {projects.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
           </select>
           <button className="btn sm" onClick={async () => set({ project: (await addProject()) ?? a.project })}>{t.sidebar.addProject}</button>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row u-gap8">
           <select
             aria-label={t.newTask.runBy}
             className="field mono"
@@ -185,7 +206,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
             {EFFORTS[family].map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row u-gap8">
           <select aria-label={t.automations.repeats} className="field mono" value={schedule.every} onChange={(e) => setSchedule({ ...schedule, every: e.target.value as Schedule["every"] })}>
             <option value="hourly">{t.automations.every.hourly}</option>
             <option value="daily">{t.automations.every.daily}</option>
@@ -206,13 +227,9 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
           )}
         </div>
         <input aria-label={t.automations.precheck} className="field mono" placeholder={t.automations.precheckPlaceholder} value={a.precheck ?? ""} onChange={(e) => set({ precheck: e.target.value || null })} />
-        <div className="row" style={{ gap: 8 }}>
-          <button className={`opt ${a.worktree ? "on" : ""}`} role="switch" aria-checked={a.worktree} onClick={() => set({ worktree: !a.worktree })}>
-            <span className="sw" aria-hidden />{t.automations.separateWorktree}
-          </button>
-          <button className={`opt ${a.saving ? "on" : ""}`} role="switch" aria-checked={!!a.saving} onClick={() => set({ saving: a.saving ? null : true })}>
-            <span className="sw" aria-hidden />{t.newTask.saveTokens}
-          </button>
+        <div className="row u-gap8">
+          <Switch on={a.worktree} onClick={() => set({ worktree: !a.worktree })}>{t.automations.separateWorktree}</Switch>
+          <Switch on={!!a.saving} onClick={() => set({ saving: a.saving ? null : true })}>{t.newTask.saveTokens}</Switch>
         </div>
       </div>
       <div className="dfoot">

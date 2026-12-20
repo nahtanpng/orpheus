@@ -95,9 +95,14 @@ export function sessionsOf(agents: Agent[], project: string): Agent[] {
 }
 
 /** Whether an exited agent can be started again. */
+/** From here every turn re-reads a lot, and compacting pays off. */
+export const FULL_CONTEXT = 70;
+
+export const contextIsFull = (a: Agent) => (a.context_percent ?? 0) >= FULL_CONTEXT;
+
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
 
-export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["shell", "Terminal"]];
+export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["shell", "Terminal"]];
 
 export const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
 
@@ -145,6 +150,17 @@ export function limitState(w: LimitWindow, now: number): "reset" | "reached" | "
   return w.used_percent >= 100 ? "reached" : w.used_percent >= NEAR_LIMIT ? "near" : "ok";
 }
 
+/** The same figure as `PAUSE_AT` in usage.rs: from here scheduled runs wait for the reset. */
+export const PAUSE_AT = 95;
+
+/** The window of `kind`'s plan that is almost used up and has not reset yet, the one that resets last. */
+export function nearlyOut(usage: Usage[], kind: AgentKind, now: number): (LimitWindow & { resets_at: number }) | undefined {
+  const windows = usage.find((u) => u.provider === kind)?.windows ?? [];
+  return windows
+    .filter((w): w is LimitWindow & { resets_at: number } => w.used_percent >= PAUSE_AT && w.resets_at !== null && w.resets_at > now)
+    .sort((a, b) => b.resets_at - a.resets_at)[0];
+}
+
 export const PROVIDERS: Record<Usage["provider"], string> = { claude: "Claude", codex: "Codex" };
 
 /**
@@ -178,7 +194,8 @@ export function clock(at: number, now: number): string {
  * not stopped by the limit, and a terminal has no plan.
  */
 export function limitNote(agent: Agent, usage: Usage[], now: number): string | null {
-  if (agent.kind === "shell" || agent.state === "done") return null;
+  // OpenCode and the terminal have no plan limits to report.
+  if (agent.kind === "shell" || agent.kind === "opencode" || agent.state === "done") return null;
   const windows = usage.find((u) => u.provider === agent.kind)?.windows ?? [];
   const reached = windows.filter((w) => limitState(w, now) === "reached");
   if (!reached.length) return null;
@@ -199,6 +216,9 @@ export function periodStart(period: Period, now: Date): string | null {
 
 /** The last part of a path, written with `/` or with `\\` as on Windows. */
 export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/** What Orpheus calls a project: the name the person gave it, or else its folder's. */
+export const projectName = (path: string, names: Record<string, string> | undefined) => names?.[path]?.trim() || baseName(path);
 
 /** The same slug the core uses to name the branch. */
 export function slugify(title: string): string {
@@ -345,4 +365,30 @@ export function describeSchedule(text: string): string {
   if (every === "weekdays") return say.weekdays(time);
   if (every === "weekly") return say.weekly(say.days[day] ?? day, time);
   return `cron ${cron}`;
+}
+
+/** Part of a total, from 0 to 1; nothing when there is no total. */
+export const share = (part: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, part / total)) : 0);
+
+/** The most days the chart draws, so a long history stays readable. */
+export const MAX_DAYS = 90;
+
+const DAY = 86_400_000;
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * A bar for every UTC day of the period, with 0 where nothing was spent, so a quiet
+ * day shows as a gap. "Today" has nothing to compare, and without a period (all) it
+ * runs from the first day with spend.
+ */
+export function fillDays(days: { name: string; usd: number }[], period: Period, now: Date): { day: string; usd: number }[] {
+  if (period === "today") return [];
+  const by = new Map(days.map((d) => [d.name, d.usd]));
+  const last = Date.parse(`${dayOf(now.getTime())}T00:00:00Z`);
+  const length = period === "7d" ? 7 : period === "30d" ? 30 : days.length ? Math.round((last - Date.parse(`${days[0].name}T00:00:00Z`)) / DAY) + 1 : 0;
+  const count = Math.min(Math.max(length, 0), MAX_DAYS);
+  return Array.from({ length: count }, (_, i) => {
+    const day = dayOf(last - (count - 1 - i) * DAY);
+    return { day, usd: by.get(day) ?? 0 };
+  });
 }

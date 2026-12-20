@@ -137,7 +137,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
       {over && (
         <div className="dropzone">
           <div style={{ textAlign: "center" }}>
-            <strong style={{ fontWeight: 600 }}>{t.terminal.drop}</strong>
+            <strong className="u-bold">{t.terminal.drop}</strong>
             <div className="meta">{t.terminal.dropHint}</div>
           </div>
         </div>

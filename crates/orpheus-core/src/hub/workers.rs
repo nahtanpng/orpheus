@@ -12,6 +12,11 @@ const MAX_WORKERS: usize = 8;
 const MAX_DEPTH: usize = 2;
 const MAX_DEPTH_SAVING: usize = 1;
 
+/// The most of a worker's patch a coordinator is handed.
+const MAX_PATCH_BYTES: usize = 40_000;
+/// Terminal lines shown when a worker has said nothing yet.
+const READ_FALLBACK_LINES: usize = 20;
+
 const REMINDER: &str = "[Orpheus] You ended your turn without reporting. If your task is finished, \
 or you can't finish it, run `orpheus worker done --outcome succeeded|failed --body \"...\"`. \
 If you are waiting for something, say what and end your turn.";
@@ -41,10 +46,17 @@ pub enum WorkerRequest {
     Ls,
     Read {
         id: String,
+        /// Lines of the terminal to add to the last message; none by default.
         lines: usize,
     },
     Diff {
         id: String,
+        /// The patch itself, not only the list of files.
+        #[serde(default)]
+        full: bool,
+        /// Only the files under these paths.
+        #[serde(default)]
+        paths: Vec<String>,
     },
     Send {
         id: String,
@@ -93,9 +105,9 @@ impl Hub {
             }
             WorkerRequest::Ls => Ok(self.list_workers(caller)),
             WorkerRequest::Read { id, lines } => self.read_worker(caller, &id, lines),
-            WorkerRequest::Diff { id } => {
+            WorkerRequest::Diff { id, full, paths } => {
                 let worker = self.own_worker(caller, &id)?;
-                self.diff_patch(&worker.id)
+                self.worker_diff(&worker, full, &paths)
             }
             WorkerRequest::Send { id, body } => {
                 self.follow_up(caller, &id, body)?;
@@ -323,16 +335,54 @@ impl Hub {
         lines.join("\n")
     }
 
+    /// What a worker changed. The coordinator pays for every token it reads, so by
+    /// default it gets the files and their line counts, and asks for a patch.
+    fn worker_diff(&self, worker: &Agent, full: bool, paths: &[String]) -> Result<String> {
+        let Some(base) = &worker.base else {
+            return Ok("No changes.".into());
+        };
+        if !full && paths.is_empty() {
+            let files = git_diff::stats(Path::new(&worker.cwd), base)?;
+            if files.is_empty() {
+                return Ok("No changes.".into());
+            }
+            let mut lines: Vec<String> = files
+                .iter()
+                .map(|f| format!("+{} -{}  {}", f.added, f.removed, f.path))
+                .collect();
+            lines.push(format!(
+                "\nThe patch is not shown. `orpheus worker diff {} --full`, or `--path <file>` for some files.",
+                worker.id
+            ));
+            return Ok(lines.join("\n"));
+        }
+        let patch = self.diff_patch(&worker.id)?;
+        let patch = if paths.is_empty() {
+            patch
+        } else {
+            only_paths(&patch, paths)
+        };
+        Ok(cut(patch, MAX_PATCH_BYTES))
+    }
+
+    /// The last thing the worker said. The terminal is a screen of an interface, not
+    /// text, so it is only added when asked for or when there is nothing else.
     fn read_worker(&self, caller: &str, id: &str, lines: usize) -> Result<String> {
         let worker = self.own_worker(caller, id)?;
-        let screen = self
-            .pty(&worker.id)
-            .map(|pty| pty.tail(lines))
-            .unwrap_or_default();
-        Ok(format!(
-            "Last message: {}\n\n--- terminal ---\n{screen}",
-            worker.last_message
-        ))
+        let lines = if lines == 0 && worker.last_message.trim().is_empty() {
+            READ_FALLBACK_LINES
+        } else {
+            lines
+        };
+        let mut text = format!("Last message: {}", worker.last_message);
+        if lines > 0 {
+            let screen = self
+                .pty(&worker.id)
+                .map(|pty| pty.tail(lines))
+                .unwrap_or_default();
+            text.push_str(&format!("\n\n--- terminal ---\n{screen}"));
+        }
+        Ok(text)
     }
 
     /// Keeps a worker that is about to be stopped from raising an escalation.
@@ -451,6 +501,44 @@ fn stuck(
     }
 }
 
+/// The files of a `git diff` that are under one of `paths`.
+fn only_paths(patch: &str, paths: &[String]) -> String {
+    let wanted = |file: &str| {
+        paths
+            .iter()
+            .any(|p| file == p || file.starts_with(&format!("{}/", p.trim_end_matches('/'))))
+    };
+    let mut kept = String::new();
+    let mut keep = false;
+    for line in patch.split_inclusive('\n') {
+        if let Some(rest) = line.strip_prefix("diff --git a/") {
+            let file = rest.split(" b/").next().unwrap_or_default();
+            keep = wanted(file);
+        }
+        if keep {
+            kept.push_str(line);
+        }
+    }
+    if kept.is_empty() {
+        "No changes in those paths.".into()
+    } else {
+        kept
+    }
+}
+
+/// `text` cut to `limit` bytes, with a note when something was left out.
+fn cut(mut text: String, limit: usize) -> String {
+    if text.len() > limit {
+        let mut end = limit;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push_str("\n… cut here. Ask for fewer files with `--path`.\n");
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,6 +548,7 @@ mod tests {
         let limits = Workers {
             waiting_minutes: 10,
             quiet_minutes: 30,
+            ..Workers::default()
         };
         let at = |state, output, minutes: u64| {
             stuck(state, 0, output, minutes * 60_000, &limits).is_some()
@@ -469,5 +558,32 @@ mod tests {
         // Output starts the count again.
         assert!(!at(AgentState::Working, 20 * 60_000, 31));
         assert!(!at(AgentState::Idle, 0, 600));
+    }
+
+    #[test]
+    fn a_patch_can_be_narrowed_to_some_paths() {
+        let patch =
+            "diff --git a/src/a.rs b/src/a.rs\n+one\ndiff --git a/docs/b.md b/docs/b.md\n+two\n";
+        assert_eq!(
+            only_paths(patch, &["src".into()]),
+            "diff --git a/src/a.rs b/src/a.rs\n+one\n"
+        );
+        assert_eq!(
+            only_paths(patch, &["docs/b.md".into()]),
+            "diff --git a/docs/b.md b/docs/b.md\n+two\n"
+        );
+        assert_eq!(
+            only_paths(patch, &["srcs".into()]),
+            "No changes in those paths."
+        );
+    }
+
+    #[test]
+    fn a_long_patch_is_cut_with_a_note() {
+        let long = "é".repeat(30);
+        let out = cut(long, 11);
+        assert!(out.starts_with("ééééé"), "{out}");
+        assert!(out.contains("cut here"));
+        assert_eq!(cut("short".into(), 100), "short");
     }
 }

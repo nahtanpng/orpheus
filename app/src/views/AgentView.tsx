@@ -10,17 +10,18 @@ import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
 import { Avatar } from "../components/Sprite";
 import { Terminal } from "../components/Terminal";
-import { CloseButton, Dialog } from "../components/ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type Agent, api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { loadMode, type Mode, saveMode } from "../store/chat";
-import { baseName, canResume, columnOf, elapsed } from "../store/board";
+import { canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
+import { useProjectName } from "../lib/useProjectName";
 
 const CHIP = {
   turn: { background: "var(--turn-soft)", color: "var(--turn)" },
@@ -30,7 +31,9 @@ const CHIP = {
 };
 
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
+  const [ending, setEnding] = useState(false);
   const t = useT();
+  const pname = useProjectName();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
@@ -185,9 +188,9 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         <Avatar bot={agent.bot} />
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
           <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
-          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
+          <span className="meta ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
         </div>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         <div className="switch" role="group" aria-label={t.agent.view}>
           {claude && (
             <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
@@ -207,7 +210,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? t.common.exited(agent.exit_code ?? "?") : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
+          {exited ? t.common.exited(agent.exit_code) : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
           <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
@@ -216,7 +219,10 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         {column === "working" && !shell && !(narrow && chat) && (
           <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
         )}
-        {!exited && <button className="btn sm ghost" onClick={() => void api.kill(id)}>{t.agent.stop}</button>}
+        {!exited && <button className="btn sm ghost" onClick={() => setEnding(true)}>{t.agent.end}</button>}
+        {ending && (
+          <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
+        )}
         <OpenInEditor agent={id} narrow={narrow} />
         <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
@@ -335,40 +341,16 @@ function Ended({ agent }: { agent: Agent }) {
         </button>
       )}
       {refused && (
-        <Dialog label={t.agent.removeWorktree} width={480} top={160} onClose={() => setRefused("")}>
-          <div className="dhead">
-            <div style={{ flex: 1 }}>
-              <h2>{t.agent.removeAnywayTitle}</h2>
-              <span className="muted" style={{ fontSize: 13 }}>{t.agent.changesLost}</span>
-            </div>
-            <CloseButton onClick={() => setRefused("")} />
-          </div>
-          <div className="dbody"><span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span></div>
-          <div className="dfoot">
-            <button className="btn ghost" onClick={() => setRefused("")}>{t.common.cancel}</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>{t.agent.removeAnyway}</button>
-          </div>
-        </Dialog>
+        <ConfirmDialog title={t.agent.removeAnywayTitle} hint={t.agent.changesLost} action={t.agent.removeAnyway} onClose={() => setRefused("")} onConfirm={() => archive(true, true)}>
+          <span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span>
+        </ConfirmDialog>
       )}
       {confirming && (
-        <Dialog label={t.agent.removeWorktree} width={480} top={160} onClose={() => setConfirming(false)}>
-          <div className="dhead">
-            <div style={{ flex: 1 }}>
-              <h2>{t.agent.discardTitle}</h2>
-              <span className="muted" style={{ fontSize: 13 }}>{t.agent.cantUndo}</span>
-            </div>
-            <CloseButton onClick={() => setConfirming(false)} />
+        <ConfirmDialog title={t.agent.discardTitle} hint={t.agent.cantUndo} action={t.agent.discardAndRemove} onClose={() => setConfirming(false)} onConfirm={() => archive(true, true)}>
+          <div className="files" style={{ maxHeight: 200, overflow: "auto" }}>
+            {dirty.map((f) => <div key={f}>{f}</div>)}
           </div>
-          <div className="dbody">
-            <div className="files" style={{ maxHeight: 200, overflow: "auto" }}>
-              {dirty.map((f) => <div key={f}>{f}</div>)}
-            </div>
-          </div>
-          <div className="dfoot">
-            <button className="btn ghost" onClick={() => setConfirming(false)}>{t.common.cancel}</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>{t.agent.discardAndRemove}</button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
     </div>
   );

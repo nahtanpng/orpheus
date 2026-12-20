@@ -10,7 +10,7 @@ import { useT } from "../i18n/useT";
 import { useChat } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { baseName, canResume, limitNote } from "../store/board";
+import { baseName, canResume, contextIsFull, limitNote } from "../store/board";
 import { composed, duration, EMPTY_BOX, type Item, relative, settle, userCount, verb } from "../store/chat";
 
 /** Lines drawn at once: a long conversation shows its end. */
@@ -137,17 +137,17 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
-              <span style={{ fontSize: 13 }}>{starting ? t.chat.starting : t.columns.working.title}</span>
+              <span className="u-sm">{starting ? t.chat.starting : t.columns.working.title}</span>
               {running?.type === "tool" && <span className="meta ell">{relative(running.summary, agent.cwd)}</span>}
             </div>
           )}
           {agent.state === "done" && (agent.added > 0 || agent.removed > 0) && (
             <div className="chat-note" style={{ flexDirection: "row", alignItems: "center" }}>
               <span className="mono" style={{ fontSize: 12 }}>
-                <span style={{ color: "var(--done)" }}>+{agent.added}</span> <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
+                <span className="u-done">+{agent.added}</span> <span className="u-del">−{agent.removed}</span>
               </span>
               <span className="meta">{t.chat.inThisTask}</span>
-              <button className="btn sm" style={{ marginLeft: "auto" }} onClick={onDiff}>{t.chat.viewDiff}</button>
+              <button className="btn sm u-push" onClick={onDiff}>{t.chat.viewDiff}</button>
             </div>
           )}
           {question && <AgentQuestion key={question.id} agent={agent} keys={keys && composing} />}
@@ -174,6 +174,20 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
               </button>
             </div>
           ))}
+          {contextIsFull(agent) && !exited && agent.kind === "claude" && (
+            <div className="pending">
+              <span className="ell">{t.chat.contextFull(agent.context_percent ?? 0)}</span>
+              <button
+                className="btn sm"
+                style={{ marginLeft: "auto" }}
+                disabled={working || sending || blocked}
+                title={working ? t.chat.compactWhenIdle : t.chat.compactHint}
+                onClick={() => void api.instruct(id, "/compact").catch((e) => fail(e, t.chat.notSent))}
+              >
+                {t.chat.compact}
+              </button>
+            </div>
+          )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
@@ -207,7 +221,7 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
                 <Paperclip size={15} />
               </button>
               <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
-              <span style={{ marginLeft: "auto" }} />
+              <span className="u-push"/>
               {working && (
                 <button className="btn sm" onClick={stop}>
                   <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
@@ -290,7 +304,7 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
                   <span className={`dot ${done ? "done" : live ? "working" : "idle"}`} />
                   <span className="muted">{t.chat.subagent}</span>
                   <span className="ell">{item.description}</span>
-                  {sub && <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>}
+                  {sub && <span className="meta u-push u-nowrap">{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>}
                   {sub && <ChevronRight size={14} />}
                 </button>
               );
@@ -317,17 +331,17 @@ const Tool = memo(
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <span style={{ color: "var(--text)", fontWeight: 500, flex: "none" }}>{verb(item.name)}</span>
             <span className="mono ell" style={{ fontSize: 12 }}>{summary}</span>
-            <span style={{ marginLeft: "auto" }} />
+            <span className="u-push"/>
             {!result ? (
               live ? <span className="dot working" /> : <span className="meta">{t.chat.noResult}</span>
             ) : !result.ok ? (
               <span className="err">{result.note ?? t.chat.failed}</span>
             ) : item.file ? (
               <span className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-                <span style={{ color: "var(--done)" }}>+{result.added}</span> <span style={{ color: "var(--del)" }}>−{result.removed}</span>
+                <span className="u-done">+{result.added}</span> <span className="u-del">−{result.removed}</span>
               </span>
             ) : (
-              result.note && <span className="meta" style={{ whiteSpace: "nowrap" }}>{result.note}</span>
+              result.note && <span className="meta u-nowrap">{result.note}</span>
             )}
           </button>
           {inTask && result?.ok && (
@@ -351,9 +365,9 @@ function Subagent({ agent, sub, description, covered, onBack }: { agent: Agent; 
         <button className="btn sm ghost" onClick={onBack}>
           <ArrowLeft size={14} />{t.chat.backTo(agent.bot ?? agent.kind)}
         </button>
-        <span className="meta" style={{ marginLeft: "auto" }}>{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>
+        <span className="meta u-push">{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>
       </div>
-      <strong style={{ fontWeight: 600 }}>{description}</strong>
+      <strong className="u-bold">{description}</strong>
       {chat.error && <span className="err">{chat.error}</span>}
       <Items items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={!sub.finished} onDiff={() => {}} onOpen={() => {}} />
     </Scroll>

@@ -29,6 +29,7 @@ pub mod status_line;
 pub mod store;
 #[doc(hidden)]
 pub mod test_support;
+pub mod tools;
 pub mod usage;
 pub mod worktree;
 

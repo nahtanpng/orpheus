@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api, type FileStat } from "../lib/ipc";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -45,7 +46,7 @@ export function DiffView({ id }: { id: string }) {
           {listed ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           {t.race.files(diff.files.length)}
           <span className="mono">
-            <span style={{ color: "var(--done)" }}>+{sum(diff.files, "added")}</span> <span style={{ color: "var(--del)" }}>−{sum(diff.files, "removed")}</span>
+            <span className="u-done">+{sum(diff.files, "added")}</span> <span className="u-del">−{sum(diff.files, "removed")}</span>
           </span>
         </button>
         {listed &&
@@ -56,9 +57,9 @@ export function DiffView({ id }: { id: string }) {
                 <span className="ell path">
                   <bdi dir="ltr">{f.path}</bdi>
                 </span>
-                <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                <span className="u-push u-nowrap">
                   {noted > 0 && <span style={{ color: "var(--turn)", marginRight: 8 }}>{noted} ✎</span>}
-                  <span style={{ color: "var(--done)" }}>+{f.added}</span> <span style={{ color: "var(--del)" }}>−{f.removed}</span>
+                  <span className="u-done">+{f.added}</span> <span className="u-del">−{f.removed}</span>
                 </span>
               </button>
             );
@@ -148,6 +149,7 @@ function Review({ id, comments }: { id: string; comments: Comment[] }) {
   const state = useApp((s) => s.agents[id]?.state);
   const { fail, toast } = useApp.getState();
   const [busy, setBusy] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   // With a dialog open the text would be taken as its answer.
   const blocked = state === "exited" ? t.diff.resumeToSend : state === "needs_you" ? t.diff.answerFirst : "";
 
@@ -167,10 +169,19 @@ function Review({ id, comments }: { id: string; comments: Comment[] }) {
 
   return (
     <div className="banner" style={{ borderBottom: 0, borderTop: "1px solid var(--line)" }}>
-      <strong style={{ fontWeight: 600 }}>{t.diff.comments(comments.length)}</strong>
+      <strong className="u-bold">{t.diff.comments(comments.length)}</strong>
       {blocked && <span className="meta">{blocked}</span>}
-      <span style={{ marginLeft: "auto" }} />
-      <button className="btn sm ghost" onClick={clear}>{t.diff.discardAll}</button>
+      <span className="u-push"/>
+      <button className="btn sm ghost" onClick={() => setDiscarding(true)}>{t.diff.discardAll}</button>
+      {discarding && (
+        <ConfirmDialog
+          title={t.diff.discardTitle(comments.length)}
+          hint={t.diff.discardHint}
+          action={t.diff.discardAll}
+          onClose={() => setDiscarding(false)}
+          onConfirm={() => (setDiscarding(false), clear())}
+        />
+      )}
       <button className="btn sm white" disabled={busy || !!blocked} onClick={send}>{t.diff.sendToAgent}</button>
     </div>
   );

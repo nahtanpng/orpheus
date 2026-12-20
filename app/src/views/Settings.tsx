@@ -2,7 +2,9 @@ import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
+import { ToolsStatus } from "../components/ToolsStatus";
 import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -10,6 +12,7 @@ import { useApp } from "../store/app";
 import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
+import { Switch } from "../components/ui";
 
 type Save = (change: Partial<Settings>) => Promise<unknown>;
 type PageId = keyof Copy["settings"]["pages"];
@@ -50,6 +53,7 @@ function indexOf(t: Copy): Row[] {
     row("codex-effort", "agents"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
+    row("cheap-explore", "saving"),
     row("saving-claude-model", "saving"),
     row("saving-claude-effort", "saving"),
     row("saving-codex-model", "saving"),
@@ -60,6 +64,10 @@ function indexOf(t: Copy): Row[] {
     row("autofix-minutes", "autofix"),
     row("workers-waiting", "workers"),
     row("workers-quiet", "workers"),
+    row("workers-claude-model", "workers"),
+    row("workers-claude-effort", "workers"),
+    row("workers-codex-model", "workers"),
+    row("workers-codex-effort", "workers"),
     row("worktrees-folder", "worktrees"),
     row("editor-command", "editor"),
     row("editor-server", "editor"),
@@ -198,7 +206,7 @@ export function SettingsView() {
                   <button key={id} type="button" className={`nav ${page === id ? "on" : ""}`} aria-current={page === id ? "page" : undefined} onClick={() => go(id)}>
                     <p.icon size={15} aria-hidden />
                     {t.settings.pages[id].title}
-                    {p.soon && <span className="kbd" style={{ marginLeft: "auto" }}>{t.settings.comingTag}</span>}
+                    {p.soon && <span className="kbd u-push">{t.settings.comingTag}</span>}
                   </button>
                 );
               })}
@@ -218,7 +226,7 @@ export function SettingsView() {
               <div style={{ maxWidth: 760, margin: "0 auto" }}>
                 <div className="row">
                   <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
-                  <span style={{ marginLeft: "auto" }} />
+                  <span className="u-push"/>
                   {!current.soon && <span className="meta">{t.settings.autosaved}</span>}
                 </div>
                 <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.settings.pages[page].hint}</p>
@@ -259,9 +267,15 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
           {(["claude", "codex"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
+          <Group title={t.tools.title}>
+            <Card>
+              <div className="setitem" style={{ padding: 16 }}>
+                <ToolsStatus />
+              </div>
+            </Card>
+          </Group>
           <Soon title={s.moreAgents}>
-            <SoonRow title="OpenCode" desc={s.nextAgents} tag="roadmap 9" />
-            <SoonRow title="Gemini CLI" desc={s.nextAgents} tag="roadmap 9" />
+            <SoonRow title="Antigravity" desc={s.nextAgents} tag="roadmap 9" />
             <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
           </Soon>
         </>
@@ -295,6 +309,11 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               <Toggle label={s.shortAnswers} on={settings.saving.brief} onClick={() => savingSave({ brief: !settings.saving.brief })} />
             </Item>
           </Card>
+          <Card>
+            <Item id="cheap-explore" hit={hit} title={s.cheapExplore} desc={s.cheapExploreDesc}>
+              <Toggle label={s.cheapExplore} on={settings.cheap_explore} onClick={() => save({ cheap_explore: !settings.cheap_explore })} />
+            </Item>
+          </Card>
           {(["claude", "codex"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note={s.whenSaving} />
           ))}
@@ -317,10 +336,15 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       );
     case "workers":
       return (
-        <Card>
-          <Limit id="workers-waiting" hit={hit} label={s.minutesWaiting} desc={s.minutesWaitingDesc} value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
-          <Limit id="workers-quiet" hit={hit} label={s.minutesQuiet} desc={s.minutesQuietDesc} value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
-        </Card>
+        <>
+          <Card>
+            <Limit id="workers-waiting" hit={hit} label={s.minutesWaiting} desc={s.minutesWaitingDesc} value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
+            <Limit id="workers-quiet" hit={hit} label={s.minutesQuiet} desc={s.minutesQuietDesc} value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
+          </Card>
+          {(["claude", "codex"] as const).map((kind) => (
+            <AgentCard key={kind} kind={kind} settings={settings.workers} save={(change) => save({ workers: { ...settings.workers, ...change } })} hit={hit} prefix="workers-" note={s.forWorkers} />
+          ))}
+        </>
       );
     case "worktrees":
       return (
@@ -405,9 +429,9 @@ function EditorPage({ settings, save, hit }: Ctx) {
   useEffect(() => setCommand(settings.editor.open_command ?? ""), [settings.editor.open_command]);
   useEffect(() => setServer(settings.editor.server_path ?? ""), [settings.editor.server_path]);
 
-  const refresh = () => api.editorStatus().then(setStatus).catch(() => {});
+  const refresh = () => api.editorStatus().then(setStatus).catch((e) => fail(e));
   useEffect(() => {
-    void api.detectEditors().then(setFound);
+    void api.detectEditors().then(setFound).catch((e) => fail(e));
     void refresh();
     const stop = api.onEditorProgress(setProgress);
     return () => void stop.then((off) => off());
@@ -420,6 +444,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
     const value = text.trim() || null;
     if (value !== settings.editor[key]) void editor({ [key]: value });
   };
+  const [removingServer, setRemovingServer] = useState(false);
   const run = (job: Promise<unknown>) => {
     setBusy(true);
     job.catch((e) => fail(e)).finally(() => (setBusy(false), setProgress(null), void refresh()));
@@ -448,7 +473,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             {found.map((f) => (
               <div key={f.id} className="row" style={{ gap: 10 }}>
                 <span style={{ fontWeight: 500, width: 110 }}>{f.label}</span>
-                <span className="meta mono ell" style={{ flex: 1 }} title={f.command}>{f.command}</span>
+                <span className="meta mono ell u-fill" title={f.command}>{f.command}</span>
                 {chosen === f.command ? (
                   <span className="kbd">{t.newTask.default}</span>
                 ) : (
@@ -472,7 +497,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             ) : status?.installed && !status.custom ? (
               <>
                 <button type="button" className="btn sm" onClick={() => run(api.editorInstall())}>{s.downloadAgain}</button>
-                <button type="button" className="btn sm danger" onClick={() => run(api.editorUninstall())}>{s.remove}</button>
+                <button type="button" className="btn sm danger" onClick={() => setRemovingServer(true)}>{s.remove}</button>
               </>
             ) : !status?.installed && status?.supported ? (
               <button type="button" className="btn sm white" onClick={() => run(api.editorInstall())}>{s.download}</button>
@@ -495,6 +520,15 @@ function EditorPage({ settings, save, hit }: Ctx) {
           {s.serverNote}
         </span>
       </Group>
+      {removingServer && (
+        <ConfirmDialog
+          title={s.removeServerTitle}
+          hint={s.removeServerHint}
+          action={s.remove}
+          onClose={() => setRemovingServer(false)}
+          onConfirm={() => (setRemovingServer(false), run(api.editorUninstall()))}
+        />
+      )}
     </>
   );
 }
@@ -567,7 +601,7 @@ function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude"
       <div className="setitem">
         <div className="row" style={{ gap: 10 }}>
           <AgentIcon kind={kind} />
-          <span style={{ fontWeight: 600 }}>{name}</span>
+          <span className="u-bold">{name}</span>
           <span className="meta">{note ?? t.settings.builtIn}</span>
         </div>
       </div>
@@ -624,25 +658,32 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
     void save({ prices: { ...custom, [model]: price } }).then(() => setDraft(EMPTY));
   };
   const entries = Object.entries(custom);
+  const [removingPrice, setRemovingPrice] = useState<string>();
+  const removePrice = (model: string) => {
+    const rest = { ...custom };
+    delete rest[model];
+    void save({ prices: rest }).then(() => setRemovingPrice(undefined));
+  };
 
   return (
     <>
+      {removingPrice && (
+        <ConfirmDialog
+          title={t.settings.removePriceTitle(removingPrice)}
+          hint={t.settings.removePriceHint}
+          action={t.settings.remove}
+          onClose={() => setRemovingPrice(undefined)}
+          onConfirm={() => removePrice(removingPrice)}
+        />
+      )}
       {entries.length > 0 && (
         <Group title={t.settings.yourPrices}>
           <Card>
             {entries.map(([model, price]) => (
               <Item key={model} title={model} stack>
                 <span className="meta">{PRICE_FIELDS.map((f) => `${t.settings.priceFields[f].toLowerCase()} $${price[f]}`).join(" · ")}</span>
-                <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  className="btn sm ghost"
-                  onClick={() => {
-                    const rest = { ...custom };
-                    delete rest[model];
-                    void save({ prices: rest });
-                  }}
-                >
+                <span className="u-fill"/>
+                <button type="button" className="btn sm ghost" onClick={() => setRemovingPrice(model)}>
                   {t.settings.remove}
                 </button>
               </Item>
@@ -670,7 +711,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
                 ))}
               </div>
               <div className="row">
-                <span className="hint" style={{ flex: 1 }}>{t.settings.priceHint}</span>
+                <span className="hint u-fill">{t.settings.priceHint}</span>
                 <button type="submit" className="btn sm">{t.settings.setPrice}</button>
               </div>
             </form>
@@ -735,8 +776,6 @@ function Option({ on, onClick, children }: { on: boolean; onClick: () => void; c
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   const t = useT();
   return (
-    <button type="button" className={`opt ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={onClick}>
-      <span className="sw" aria-hidden />{on ? t.settings.on : t.settings.off}
-    </button>
+    <Switch on={on} label={label} onClick={onClick}>{on ? t.settings.on : t.settings.off}</Switch>
   );
 }
