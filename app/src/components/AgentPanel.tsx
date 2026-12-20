@@ -13,7 +13,7 @@ import { PrView } from "./PrView";
 export const Changes = ({ agent }: { agent: Agent }) =>
   agent.added > 0 || agent.removed > 0 ? (
     <span className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-      <span style={{ color: "var(--done)" }}>+{agent.added}</span> <span style={{ color: "var(--del)" }}>−{agent.removed}</span>
+      <span className="u-done">+{agent.added}</span> <span className="u-del">−{agent.removed}</span>
     </span>
   ) : null;
 
@@ -99,7 +99,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
               {id === "diff" && <Changes agent={agent} />}
             </button>
           ))}
-          <span style={{ marginLeft: "auto" }} />
+          <span className="u-push"/>
           {tab === "diff" && (expanded || changed) && (
             <button className="btn sm ghost" onClick={() => onExpand(!expanded)}>
               {expanded ? <><Minimize2 size={14} />{t.panel.restore}<span className="kbd">Esc</span></> : <><Maximize2 size={14} />{t.panel.expand}</>}
@@ -110,7 +110,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
           <div className="banner" style={{ background: "var(--done-soft)", flexWrap: "wrap", rowGap: 8, gap: 8, padding: "10px 12px" }}>
             <span className="dot done" />
             <strong style={{ fontWeight: 600, fontSize: 13 }}>{t.panel.ready}</strong>
-            <span style={{ marginLeft: "auto" }} />
+            <span className="u-push"/>
             {agent.state !== "exited" && <button className="btn sm" onClick={onRequestChanges}>{t.panel.requestChanges}</button>}
             {prUrl ? (
               <button className="btn sm" onClick={() => api.openUrl(prUrl).catch((e) => fail(e))}>{t.panel.viewPr}</button>

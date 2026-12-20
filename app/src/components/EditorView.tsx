@@ -130,7 +130,7 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
       const pct = p && p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
       return (
         <>
-          <span style={{ fontWeight: 600 }}>{p ? t.webEditor.steps[p.phase] : t.webEditor.preparing}</span>
+          <span className="u-bold">{p ? t.webEditor.steps[p.phase] : t.webEditor.preparing}</span>
           <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ width: "100%", height: 8, borderRadius: 4, background: "var(--s3)", overflow: "hidden" }}>
             <div style={{ width: `${pct}%`, height: "100%", background: "var(--text)", transition: "width .25s" }} />
           </div>
@@ -144,7 +144,7 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
           <span className="ic bad"><TriangleAlert size={18} aria-hidden /></span>
           <h2 style={{ fontSize: 18, fontWeight: 600 }}>{t.webEditor.didNotOpen}</h2>
           <pre className="cmd" style={{ width: "100%", textAlign: "left", maxHeight: 200, overflow: "auto" }}>{phase.message}</pre>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row u-gap8">
             <button type="button" className="btn white" onClick={onRetry}><RotateCw size={14} />{t.common.retry}</button>
             <button type="button" className="btn ghost" onClick={() => void api.openInEditor(agent.id).catch((e) => fail(e))}>{t.webEditor.openOwn}</button>
           </div>

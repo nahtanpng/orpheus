@@ -82,7 +82,7 @@ export function Palette() {
             {items[i - 1]?.group !== item.group && <div className="grp" style={{ padding: "8px 14px 4px" }}>{item.group}</div>}
             <button ref={i === selected ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} className={`pitem ${i === selected ? "on" : ""}`} onClick={item.run} onMouseMove={() => i !== selected && setIndex(i)}>
               <span className={`dot ${item.dot}`} />
-              <span className="ell" style={{ flex: 1 }}>{item.label}</span>
+              <span className="ell u-fill">{item.label}</span>
               <span className="meta">{item.hint}</span>
             </button>
           </div>

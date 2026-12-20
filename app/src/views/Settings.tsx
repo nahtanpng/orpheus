@@ -206,7 +206,7 @@ export function SettingsView() {
                   <button key={id} type="button" className={`nav ${page === id ? "on" : ""}`} aria-current={page === id ? "page" : undefined} onClick={() => go(id)}>
                     <p.icon size={15} aria-hidden />
                     {t.settings.pages[id].title}
-                    {p.soon && <span className="kbd" style={{ marginLeft: "auto" }}>{t.settings.comingTag}</span>}
+                    {p.soon && <span className="kbd u-push">{t.settings.comingTag}</span>}
                   </button>
                 );
               })}
@@ -226,7 +226,7 @@ export function SettingsView() {
               <div style={{ maxWidth: 760, margin: "0 auto" }}>
                 <div className="row">
                   <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
-                  <span style={{ marginLeft: "auto" }} />
+                  <span className="u-push"/>
                   {!current.soon && <span className="meta">{t.settings.autosaved}</span>}
                 </div>
                 <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.settings.pages[page].hint}</p>
@@ -473,7 +473,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             {found.map((f) => (
               <div key={f.id} className="row" style={{ gap: 10 }}>
                 <span style={{ fontWeight: 500, width: 110 }}>{f.label}</span>
-                <span className="meta mono ell" style={{ flex: 1 }} title={f.command}>{f.command}</span>
+                <span className="meta mono ell u-fill" title={f.command}>{f.command}</span>
                 {chosen === f.command ? (
                   <span className="kbd">{t.newTask.default}</span>
                 ) : (
@@ -601,7 +601,7 @@ function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude"
       <div className="setitem">
         <div className="row" style={{ gap: 10 }}>
           <AgentIcon kind={kind} />
-          <span style={{ fontWeight: 600 }}>{name}</span>
+          <span className="u-bold">{name}</span>
           <span className="meta">{note ?? t.settings.builtIn}</span>
         </div>
       </div>
@@ -682,7 +682,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
             {entries.map(([model, price]) => (
               <Item key={model} title={model} stack>
                 <span className="meta">{PRICE_FIELDS.map((f) => `${t.settings.priceFields[f].toLowerCase()} $${price[f]}`).join(" · ")}</span>
-                <span style={{ flex: 1 }} />
+                <span className="u-fill"/>
                 <button type="button" className="btn sm ghost" onClick={() => setRemovingPrice(model)}>
                   {t.settings.remove}
                 </button>
@@ -711,7 +711,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
                 ))}
               </div>
               <div className="row">
-                <span className="hint" style={{ flex: 1 }}>{t.settings.priceHint}</span>
+                <span className="hint u-fill">{t.settings.priceHint}</span>
                 <button type="submit" className="btn sm">{t.settings.setPrice}</button>
               </div>
             </form>
