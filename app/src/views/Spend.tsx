@@ -6,7 +6,7 @@ import { api, type SpendReport, type Sum } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, breakdown, compact, estimate, money, type Period, periodStart, totalTokens } from "../store/board";
+import { baseName, breakdown, compact, estimate, money, type Period, periodStart, share, totalTokens } from "../store/board";
 
 const MODES = [[null, "all"], [true, "saving"], [false, "normal"]] as const;
 const PERIODS: Period[] = ["today", "7d", "30d", "all"];
@@ -57,19 +57,21 @@ export function SpendView() {
           </div>
         )}
         {!!report?.tasks.length && (
-          <div style={{ maxWidth: 760, display: "flex", flexDirection: "column", gap: 28 }}>
+          <div style={{ maxWidth: WIDTH, display: "flex", flexDirection: "column", gap: 28 }}>
             <div>
               <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-.02em" }}>{estimate(report.total)}</div>
               <span className="meta">{t.spend.summary(report.tasks.length, money(report.total.usd / report.tasks.length))} · {compact(totalTokens(report.total.tokens))} tokens · {breakdown(report.total.tokens)}</span>
             </div>
-            <Group title={t.sidebar.projects}>
-              {report.projects.map((p) => <Line key={p.name} name={baseName(p.name)} title={p.name} sum={p} />)}
-            </Group>
-            {report.bots.length > 0 && (
-              <Group title={t.sidebar.bots}>
-                {report.bots.map((b) => <Line key={b.name} name={b.name} sum={b} />)}
+            <div style={{ display: "grid", gridTemplateColumns: report.bots.length > 0 ? "repeat(auto-fit, minmax(380px, 1fr))" : "1fr", gap: 28, alignItems: "start" }}>
+              <Group title={t.sidebar.projects}>
+                {report.projects.map((p) => <Line key={p.name} name={baseName(p.name)} title={p.name} sum={p} share={share(p.usd, report.total.usd)} />)}
               </Group>
-            )}
+              {report.bots.length > 0 && (
+                <Group title={t.sidebar.bots}>
+                  {report.bots.map((b) => <Line key={b.name} name={b.name} sum={b} share={share(b.usd, report.total.usd)} />)}
+                </Group>
+              )}
+            </div>
             <Group title={t.settings.groups.tasks}>
               {report.tasks.map((task) => (
                 <Line
@@ -97,12 +99,20 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Line({ name, title, detail, sum, onClick }: { name: string; title?: string; detail?: string; sum: Sum; onClick?: () => void }) {
+/** The widest the page gets: lines of 1900px are hard to follow from the name to the number. */
+const WIDTH = 1120;
+
+function Line({ name, title, detail, sum, share: part, onClick }: { name: string; title?: string; detail?: string; sum: Sum; share?: number; onClick?: () => void }) {
   const content = (
     <>
       <span style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
         <span className="ell">{name}</span>
         {detail && <span className="meta ell">{detail}</span>}
+        {part !== undefined && (
+          <span aria-hidden style={{ height: 3, borderRadius: 2, background: "var(--line)", marginTop: 6, overflow: "hidden" }}>
+            <span style={{ display: "block", height: "100%", width: `${Math.round(part * 100)}%`, background: "var(--muted)" }} />
+          </span>
+        )}
       </span>
       <span className="meta" title={breakdown(sum.tokens)}>{compact(totalTokens(sum.tokens))} tokens</span>
       <span className="mono" style={{ width: 150, textAlign: "right", fontSize: 13 }}>{estimate(sum)}</span>
