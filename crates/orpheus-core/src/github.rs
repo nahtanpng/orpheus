@@ -8,9 +8,24 @@ use serde_json::Value;
 
 use crate::messages::sanitize;
 
-const LOG_LINES: usize = 150;
-/// Shared by the logs of one instruction.
-const LOG_BYTES: usize = 12 * 1024;
+/// What is kept of the log of one failed check.
+const LOG_BYTES: usize = 4 * 1024;
+/// When nothing in a log looks like an error, this many of its last lines.
+const LOG_FALLBACK_LINES: usize = 40;
+/// Lines kept around each line that looks like an error.
+const LOG_AROUND: usize = 2;
+/// What marks a line as part of why a job failed.
+const ERROR_WORDS: [&str; 9] = [
+    "error",
+    "fail",
+    "panicked",
+    "assert",
+    "exception",
+    "traceback",
+    "✗",
+    "✘",
+    "fatal",
+];
 
 const REVIEWS: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(last:100){nodes{isResolved path line originalLine comments(first:30){nodes{databaseId body authorAssociation author{login}}}}} reviews(last:50){nodes{databaseId body authorAssociation author{login}}}}}}";
 
@@ -300,7 +315,7 @@ pub fn next_fix(status: &PrStatus) -> Fix {
     }
 }
 
-/// The end of the log of a failed job.
+/// What matters in the log of a failed job.
 pub fn failed_log(program: &str, repo: &Path, job: u64) -> Result<String> {
     let job = job.to_string();
     let log = run(
@@ -308,22 +323,54 @@ pub fn failed_log(program: &str, repo: &Path, job: u64) -> Result<String> {
         repo,
         &["run", "view", "--job", &job, "--log-failed"],
     )?;
-    Ok(tail(&log, LOG_LINES, LOG_BYTES))
+    Ok(distill(&log, LOG_BYTES))
 }
 
-/// The last lines, without colors, cut to `bytes`.
-fn tail(log: &str, lines: usize, bytes: usize) -> String {
-    let mut kept = Vec::new();
+/// The lines of a log that look like errors, with a few around each, cut to the
+/// last `bytes`. A whole log is mostly progress, and the agent pays for all of it
+/// again on every later turn. A log with no such line gives its last lines.
+fn distill(log: &str, bytes: usize) -> String {
+    let lines: Vec<String> = log
+        .lines()
+        .map(|line| {
+            // Each line starts with the job and the step, then a timestamp.
+            let line = line.rsplit('\t').next().unwrap_or(line);
+            sanitize(&uncolored(line))
+        })
+        .collect();
+    let mut keep = vec![false; lines.len()];
+    for (i, line) in lines.iter().enumerate() {
+        let lower = line.to_lowercase();
+        if ERROR_WORDS.iter().any(|w| lower.contains(w)) {
+            let from = i.saturating_sub(LOG_AROUND);
+            let to = (i + LOG_AROUND + 1).min(lines.len());
+            keep[from..to].fill(true);
+        }
+    }
+    if !keep.contains(&true) {
+        let from = lines.len().saturating_sub(LOG_FALLBACK_LINES);
+        keep[from..].fill(true);
+    }
+    // From the end, because what failed last is what is left to fix.
+    let mut kept: Vec<&str> = Vec::new();
     let mut size = 0;
-    for line in log.lines().rev().take(lines) {
-        // Each line starts with the job and the step, then a timestamp.
-        let line = line.rsplit('\t').next().unwrap_or(line);
-        let line = sanitize(&uncolored(line));
-        size += line.len() + 1;
-        if size > bytes {
+    let mut gap = false;
+    for (line, keep) in lines.iter().zip(&keep).rev() {
+        if !keep {
+            gap = true;
+            continue;
+        }
+        let cost = line.len() + 1;
+        if size + cost > bytes {
             break;
         }
+        if gap && !kept.is_empty() {
+            kept.push("…");
+            size += 4;
+        }
+        gap = false;
         kept.push(line);
+        size += cost;
     }
     kept.reverse();
     kept.join("\n")
@@ -379,6 +426,42 @@ pub fn feedback_text(number: u64, checks: &[Logged], comments: &[&Comment]) -> S
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_log_is_cut_to_its_errors_and_what_is_around_them() {
+        let mut log: Vec<String> = (0..300)
+            .map(|i| format!("job\tstep\t2026\tprogress {i}"))
+            .collect();
+        log[100] = "job\tstep\t2026\tthread 'a' panicked at src/lib.rs:9".into();
+        log[290] = "job\tstep\t2026\t\x1b[31merror\x1b[0m: could not compile".into();
+        let out = distill(&log.join("\n"), LOG_BYTES);
+        assert!(out.contains("panicked at src/lib.rs:9"), "{out}");
+        assert!(out.contains("error: could not compile"), "{out}");
+        assert!(
+            out.contains("progress 99") && out.contains("progress 101"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("progress 50") && !out.contains('\x1b'),
+            "{out}"
+        );
+        assert!(out.contains('…'), "{out}");
+        assert!(out.len() < LOG_BYTES);
+    }
+
+    #[test]
+    fn a_log_with_no_error_gives_its_last_lines_and_the_end_wins_when_too_big() {
+        let log: Vec<String> = (0..100).map(|i| format!("line {i}")).collect();
+        let out = distill(&log.join("\n"), LOG_BYTES);
+        assert_eq!(out.lines().count(), LOG_FALLBACK_LINES);
+        assert!(out.ends_with("line 99"));
+        let noisy: Vec<String> = (0..200).map(|i| format!("error number {i}")).collect();
+        let out = distill(&noisy.join("\n"), 100);
+        assert!(
+            out.len() <= 100 && out.ends_with("error number 199"),
+            "{out}"
+        );
+    }
 
     #[test]
     fn reads_check_runs_and_commit_statuses() {
@@ -441,7 +524,7 @@ mod tests {
     #[test]
     fn logs_keep_the_end_without_colors() {
         let log = "job\tstep\t1 first\njob\tstep\t2 \x1b[31mred\x1b[0m\njob\tstep\t3 last\n";
-        assert_eq!(tail(log, 2, 100), "2 red\n3 last");
-        assert_eq!(tail(log, 3, 7), "3 last");
+        assert_eq!(distill(log, 100), "1 first\n2 red\n3 last");
+        assert_eq!(distill(log, 7), "3 last");
     }
 }
