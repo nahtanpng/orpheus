@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { wrapFocus } from "../lib/focus";
 import type { Message } from "../lib/ipc";
 import { locale } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -9,7 +11,22 @@ import { Avatar, Filo } from "./Sprite";
 
 export const Dot = ({ column }: { column: ColumnId }) => <span className={`dot ${column}`} />;
 
-/** Dialog over the screen. Esc closes; Ctrl+Enter confirms. */
+const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/** The dialogs that are open, the last one on top. */
+const openDialogs: symbol[] = [];
+
+/** While a dialog is open, what is behind it can't be reached by mouse, Tab or a screen reader. */
+function setBackgroundInert(on: boolean) {
+  const root = document.getElementById("root");
+  if (!root) return;
+  root.toggleAttribute("inert", on);
+}
+
+/**
+ * Dialog over the whole window. Esc closes; Ctrl+Enter confirms. Focus stays inside
+ * until it closes, then goes back to where it was.
+ */
 export function Dialog(props: {
   label: string;
   width: number;
@@ -19,10 +36,48 @@ export function Dialog(props: {
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const [from] = useState(() => document.activeElement);
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
-  }, []);
-  return (
+    const me = Symbol("dialog");
+    openDialogs.push(me);
+    setBackgroundInert(true);
+    // Focus can be lost (a click on the backdrop); Esc must still work then.
+    const lost = (e: globalThis.KeyboardEvent) => {
+      const target = e.target;
+      const nowhere = target === document.body || target === document.documentElement;
+      if (e.key === "Escape" && nowhere && openDialogs[openDialogs.length - 1] === me) {
+        e.preventDefault();
+        close.current();
+      }
+    };
+    document.addEventListener("keydown", lost);
+    return () => {
+      document.removeEventListener("keydown", lost);
+      openDialogs.splice(openDialogs.indexOf(me), 1);
+      setBackgroundInert(openDialogs.length > 0);
+      if (openDialogs.length === 0 && from instanceof HTMLElement && from.isConnected && (document.activeElement === document.body || !document.activeElement)) {
+        from.focus();
+      }
+    };
+  }, [from]);
+
+  const trap = (e: KeyboardEvent<HTMLDivElement>) => {
+    const root = box.current;
+    if (!root) return;
+    const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    const next = wrapFocus(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey);
+    if (next !== null) {
+      items[next].focus();
+      e.preventDefault();
+    } else if (items.length === 0) {
+      e.preventDefault();
+    }
+  };
+
+  return createPortal(
     <div className="scrim" style={{ paddingTop: props.top ?? 96 }}>
       <div
         ref={box}
@@ -33,6 +88,7 @@ export function Dialog(props: {
         aria-label={props.label}
         style={{ width: props.width, maxHeight: "calc(100% - 48px)", overflowY: "auto" }}
         onKeyDown={(e) => {
+          if (e.key === "Tab") return trap(e);
           if (e.key === "Escape") props.onClose();
           else if (e.key === "Enter" && e.ctrlKey) props.onConfirm?.();
           else return;
@@ -42,7 +98,8 @@ export function Dialog(props: {
       >
         {props.children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
