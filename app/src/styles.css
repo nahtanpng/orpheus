@@ -96,7 +96,7 @@ textarea.prompt{width:100%;resize:none;background:transparent;border:0;padding:2
 .on>.sw{background:var(--done)}.on>.sw::after{left:14px}
 .pitem{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 14px;border-radius:8px;text-align:left}
 .pitem:hover,.pitem.on{background:var(--s3)}
-.toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 10px 10px 16px;background:var(--s3);border:1px solid var(--line2);border-radius:12px;box-shadow:0 16px 40px #000000b0;z-index:20;white-space:nowrap}
+.toast{display:flex;align-items:center;gap:14px;padding:10px 10px 10px 16px;background:var(--s3);border:1px solid var(--line2);border-radius:12px;box-shadow:0 16px 40px #000000b0;z-index:20;white-space:nowrap}
 .banner{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--s2);flex:none}
 .botcard{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border-radius:10px;border-color:var(--line);background:var(--s2);text-align:left}
 .botcard:hover{border-color:var(--line2)}
@@ -133,7 +133,8 @@ textarea.docedit{width:100%;height:100%;resize:none;background:#080808;border:1p
 .av{width:64px;height:64px;border-radius:12px;border-color:var(--line);background:var(--s2);display:flex;align-items:center;justify-content:center}
 .av:hover{border-color:var(--line2)}
 .av.on{border-color:var(--text);box-shadow:0 0 0 3px #ffffff1f}
-.toasts{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;z-index:20;width:560px}
+.toasts{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:20;max-width:560px;width:max-content;min-width:0}
+.toasts .etoast{width:560px;max-width:calc(100vw - 32px)}
 .etoast{display:flex;gap:12px;align-items:flex-start;padding:14px;background:var(--s3);border:1px solid #f8717166;border-radius:12px;box-shadow:0 16px 40px #000000b0}
 
 /* App only, not in the prototype. */

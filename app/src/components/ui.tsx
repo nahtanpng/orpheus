@@ -120,8 +120,8 @@ export function Toasts() {
   const errors = toasts.filter((toast) => toast.error);
   const info = toasts.find((toast) => !toast.error);
   return (
-    <>
-      {info && errors.length === 0 && (
+    <div className="toasts">
+      {info && (
         <div className="toast" role="status">
           <span>{info.text}</span>
           {info.undo && (
@@ -134,29 +134,27 @@ export function Toasts() {
           </button>
         </div>
       )}
-      {errors.length > 0 && (
-        <div className="toasts" role="alert">
-          {errors.map((toast) => (
-            <div key={toast.id} className="etoast">
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <strong>{toast.text}</strong>
+      {errors.map((toast) => (
+        <div key={toast.id} className="etoast" role="alert">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <strong>{toast.text}</strong>
+            {(toast.count ?? 1) > 1 && <span className="meta"> ×{toast.count}</span>}
+            {toast.detail && (
+              <details style={{ marginTop: 6 }}>
+                <summary className="meta" style={{ cursor: "pointer" }}>{t.common.details}</summary>
                 <pre className="cmd" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>{toast.detail}</pre>
-                <button
-                  className="btn sm"
-                  style={{ marginTop: 10 }}
-                  onClick={() => void navigator.clipboard.writeText(toast.detail ?? "")}
-                >
+                <button className="btn sm" style={{ marginTop: 10 }} onClick={() => void navigator.clipboard.writeText(toast.detail ?? "")}>
                   {t.common.copyDetails}
                 </button>
-              </div>
-              <button className="btn sm ghost" aria-label={t.common.dismissNotice} onClick={() => dismiss(toast.id)}>
-                <X size={14} />
-              </button>
-            </div>
-          ))}
+              </details>
+            )}
+          </div>
+          <button className="btn sm ghost" aria-label={t.common.dismissNotice} onClick={() => dismiss(toast.id)}>
+            <X size={14} />
+          </button>
         </div>
-      )}
-    </>
+      ))}
+    </div>
   );
 }
 

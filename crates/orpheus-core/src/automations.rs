@@ -45,6 +45,8 @@ pub enum RunStatus {
     /// The agent of the previous run is still at work.
     SkippedRunning,
     SkippedLimit,
+    /// The plan of the agent is almost used up until its next reset.
+    SkippedPlan,
     Failed,
 }
 
