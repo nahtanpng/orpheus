@@ -103,18 +103,6 @@ export function Dialog(props: {
   );
 }
 
-<<<<<<< HEAD
-/**
- * A form line: its name over what is filled in. The name labels the group, so a
- * screen reader reads it with the input, or with the buttons when the choice is a set.
- */
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div role="group" aria-labelledby={id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span id={id} className="lbl">{label}</span>
-      {children}
-=======
 /** Grey bars where a list will be while it loads, so the page does not jump when it arrives. */
 export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: number }) {
   const t = useT();
@@ -123,13 +111,10 @@ export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: nu
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="skeleton" style={{ height }} />
       ))}
->>>>>>> origin/develop
     </div>
   );
 }
 
-<<<<<<< HEAD
-=======
 /**
  * An on/off button with a switch drawn in it. `look="chip"` is the flat chip of
  * the New task line; the default is the outlined button used in forms.
@@ -164,7 +149,20 @@ export function Switch(props: {
   );
 }
 
->>>>>>> origin/develop
+/**
+ * A form line: its name over what is filled in. The name labels the group, so a
+ * screen reader reads it with the input, or with the buttons when the choice is a set.
+ */
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span id={id} className="lbl">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function CloseButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   return (
