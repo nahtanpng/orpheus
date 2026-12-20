@@ -8,7 +8,7 @@ import { AvatarImage, GALLERY } from "./Sprite";
 import { AgentIcon } from "./AgentIcon";
 import { ModelChip } from "./ModelPicker";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { CloseButton, Dialog } from "./ui";
+import { CloseButton, Dialog, Field } from "./ui";
 
 const AGENTS = [
   { id: "claude", label: "Claude" },
@@ -157,11 +157,3 @@ export function DeleteBot({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span className="lbl">{label}</span>
-      {children}
-    </div>
-  );
-}
