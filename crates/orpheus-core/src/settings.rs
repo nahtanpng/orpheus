@@ -174,12 +174,16 @@ impl AutoFix {
     }
 }
 
-/// How long a worker may not move before its coordinator hears about it.
+/// How long a worker may not move before its coordinator hears about it, and
+/// what it runs on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Workers {
     pub waiting_minutes: u32,
     pub quiet_minutes: u32,
+    /// The model and effort of a worker. What is empty here is the same as for any task.
+    pub claude: AgentDefaults,
+    pub codex: AgentDefaults,
 }
 
 impl Default for Workers {
@@ -187,6 +191,15 @@ impl Default for Workers {
         Workers {
             waiting_minutes: 10,
             quiet_minutes: 30,
+            // A worker has one narrow task; the coordinator does the thinking.
+            claude: AgentDefaults {
+                model: Some("sonnet".into()),
+                effort: None,
+            },
+            codex: AgentDefaults {
+                model: None,
+                effort: Some("medium".into()),
+            },
         }
     }
 }
@@ -200,6 +213,20 @@ fn text(value: &Option<String>) -> Option<String> {
 }
 
 impl Settings {
+    /// What a worker of `kind` starts with: its own choice, else the one for any task.
+    pub fn worker_defaults_for(&self, kind: AgentKind) -> AgentDefaults {
+        let general = self.defaults_for(kind);
+        let own = match kind {
+            AgentKind::Claude => &self.workers.claude,
+            AgentKind::Codex => &self.workers.codex,
+            _ => return general,
+        };
+        AgentDefaults {
+            model: own.model.clone().or(general.model),
+            effort: own.effort.clone().or(general.effort),
+        }
+    }
+
     pub fn defaults_for(&self, kind: AgentKind) -> AgentDefaults {
         match kind {
             AgentKind::Claude => self.claude.clone(),
@@ -232,6 +259,8 @@ impl Settings {
             &mut self.saving.codex,
             &mut self.saving.opencode,
             &mut self.saving.antigravity,
+            &mut self.workers.claude,
+            &mut self.workers.codex,
         ] {
             agent.model = text(&agent.model);
             agent.effort = text(&agent.effort);
@@ -275,6 +304,29 @@ mod tests {
         let settings = Settings::load(dir.path());
         assert_eq!(settings.default_agent, AgentKind::Codex);
         assert_eq!(settings.editor, Editor::default());
+    }
+
+    #[test]
+    fn a_worker_starts_on_its_own_choice_and_falls_back_to_the_general_one() {
+        let mut settings = Settings::default();
+        settings.claude.effort = Some("high".into());
+        // The model is the worker's own; the effort it doesn't set comes from the general one.
+        let claude = settings.worker_defaults_for(AgentKind::Claude);
+        assert_eq!(claude.model.as_deref(), Some("sonnet"));
+        assert_eq!(claude.effort.as_deref(), Some("high"));
+        assert_eq!(
+            settings.defaults_for(AgentKind::Claude).model,
+            None,
+            "a task of its own is not changed"
+        );
+        settings.workers.claude.model = None;
+        assert_eq!(settings.worker_defaults_for(AgentKind::Claude).model, None);
+        // Agents with no worker setting use the general one.
+        settings.opencode.model = Some("x".into());
+        assert_eq!(
+            settings.worker_defaults_for(AgentKind::OpenCode),
+            settings.defaults_for(AgentKind::OpenCode)
+        );
     }
 
     #[test]

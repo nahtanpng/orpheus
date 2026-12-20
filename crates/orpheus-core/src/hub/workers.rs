@@ -460,6 +460,7 @@ mod tests {
         let limits = Workers {
             waiting_minutes: 10,
             quiet_minutes: 30,
+            ..Workers::default()
         };
         let at = |state, output, minutes: u64| {
             stuck(state, 0, output, minutes * 60_000, &limits).is_some()

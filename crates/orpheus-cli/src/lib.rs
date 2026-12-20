@@ -385,8 +385,14 @@ fn hook(source: &str, payload: Option<String>) -> Result<()> {
     }
     if source == "opencode" && event["hook_event_name"] == "PermissionRequest" {
         let tool = event["tool_name"].as_str().unwrap_or_default().to_string();
-        let resources = event["tool_input"]["resources"].as_array().cloned().unwrap_or_default();
-        let first = resources.first().and_then(|v| v.as_str()).unwrap_or_default();
+        let resources = event["tool_input"]["resources"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let first = resources
+            .first()
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         if matches!(tool.as_str(), "shell" | "bash") {
             event["tool_name"] = json!("Bash");
             event["tool_input"] = json!({ "command": first });
@@ -478,7 +484,11 @@ fn antigravity_question(input: &Value) -> Option<Value> {
             option
                 .as_str()
                 .map(|label| json!({ "label": label }))
-                .or_else(|| option["label"].as_str().map(|label| json!({ "label": label })))
+                .or_else(|| {
+                    option["label"]
+                        .as_str()
+                        .map(|label| json!({ "label": label }))
+                })
         })
         .collect();
     if options.is_empty() {
@@ -551,10 +561,11 @@ fn hook_antigravity(raw: &str) -> Result<()> {
                     });
                     let wait = Duration::from_secs(PERMISSION_TIMEOUT_SECS - 10);
                     let decision = call_within("/ask", Some(event), wait)?;
-                    let answer = decision["hookSpecificOutput"]["decision"]["updatedInput"]["answers"]
-                        .as_object()
-                        .and_then(|m| m.values().next())
-                        .and_then(|v| v.as_str());
+                    let answer =
+                        decision["hookSpecificOutput"]["decision"]["updatedInput"]["answers"]
+                            .as_object()
+                            .and_then(|m| m.values().next())
+                            .and_then(|v| v.as_str());
                     if let Some(answer) = answer {
                         println!(
                             "{}",

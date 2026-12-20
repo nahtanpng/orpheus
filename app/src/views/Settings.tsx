@@ -60,6 +60,10 @@ function indexOf(t: Copy): Row[] {
     row("autofix-minutes", "autofix"),
     row("workers-waiting", "workers"),
     row("workers-quiet", "workers"),
+    row("workers-claude-model", "workers"),
+    row("workers-claude-effort", "workers"),
+    row("workers-codex-model", "workers"),
+    row("workers-codex-effort", "workers"),
     row("worktrees-folder", "worktrees"),
     row("editor-command", "editor"),
     row("editor-server", "editor"),
@@ -317,10 +321,15 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       );
     case "workers":
       return (
-        <Card>
-          <Limit id="workers-waiting" hit={hit} label={s.minutesWaiting} desc={s.minutesWaitingDesc} value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
-          <Limit id="workers-quiet" hit={hit} label={s.minutesQuiet} desc={s.minutesQuietDesc} value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
-        </Card>
+        <>
+          <Card>
+            <Limit id="workers-waiting" hit={hit} label={s.minutesWaiting} desc={s.minutesWaitingDesc} value={settings.workers.waiting_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, waiting_minutes: n } })} />
+            <Limit id="workers-quiet" hit={hit} label={s.minutesQuiet} desc={s.minutesQuietDesc} value={settings.workers.quiet_minutes} min={1} save={(n) => save({ workers: { ...settings.workers, quiet_minutes: n } })} />
+          </Card>
+          {(["claude", "codex"] as const).map((kind) => (
+            <AgentCard key={kind} kind={kind} settings={settings.workers} save={(change) => save({ workers: { ...settings.workers, ...change } })} hit={hit} prefix="workers-" note={s.forWorkers} />
+          ))}
+        </>
       );
     case "worktrees":
       return (

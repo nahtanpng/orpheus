@@ -241,7 +241,7 @@ export const en = {
       accounts: { title: "Accounts", hint: "Several accounts per provider. Planned, not built yet (roadmap 12)." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's." },
       autofix: { title: "Auto-fix CI", hint: "Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own." },
-      workers: { title: "Stuck workers", hint: "After this long without moving, a worker's coordinator is told." },
+      workers: { title: "Workers", hint: "A worker runs the model and effort below, not its coordinator's. A model named in `orpheus worker start`, or Token saving, still wins. After a long time without moving, the coordinator is told." },
       worktrees: { title: "Worktrees", hint: "Where new worktrees are created. Existing worktrees stay where they are." },
       editor: { title: "Editor", hint: "Edit a task's files by hand: in your own editor, or in VS Code inside Orpheus." },
       language: { title: "Language", hint: "The language of the interface. What the agents write does not change." },
@@ -268,6 +268,10 @@ export const en = {
       "autofix-minutes": ["Minutes between looks", "github poll"],
       "workers-waiting": ["Minutes waiting", "answer coordinator"],
       "workers-quiet": ["Minutes quiet", "activity coordinator"],
+      "workers-claude-model": ["Model, Claude Code, workers", "sonnet cheaper coordinator"],
+      "workers-claude-effort": ["Effort, Claude Code, workers", ""],
+      "workers-codex-model": ["Model, Codex, workers", "cheaper coordinator"],
+      "workers-codex-effort": ["Effort, Codex, workers", ""],
       "worktrees-folder": ["Folder", "directory path"],
       "editor-command": ["Editor command", "zed code vscode cursor open external"],
       "editor-server": ["VS Code inside Orpheus", "download code-server web install remove"],
@@ -279,6 +283,7 @@ export const en = {
       | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "codex-effort"
       | "saving-default" | "saving-brief" | "saving-claude-model" | "saving-claude-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
+      | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
       | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom",
       [label: string, words: string]
     >,
@@ -299,6 +304,7 @@ export const en = {
     saveByDefaultDesc: "Save tokens on new tasks and apply the limits to all.",
     shortAnswers: "Ask for short answers",
     whenSaving: "when saving",
+    forWorkers: "for workers",
     limits: "Limits",
     messagesPerChat: "Messages per chat",
     messagesPerChatDesc: "Between bots, at least 2.",

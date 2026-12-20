@@ -904,6 +904,9 @@ fn a_worker_report_wakes_its_coordinator() {
     assert_eq!(worker.title, "Write the tests");
     assert!(worker.worktree.is_some());
     assert_eq!(worker.base_branch.as_deref(), Some("main"));
+    // A worker runs on its own default model, not the coordinator's.
+    assert_eq!(worker.model.as_deref(), Some("sonnet"));
+    assert_eq!(lead.model, None);
     let near = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
 

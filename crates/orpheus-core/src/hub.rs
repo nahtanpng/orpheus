@@ -639,7 +639,11 @@ impl Hub {
             .map(|b| b.agent)
             .or(req.kind)
             .unwrap_or(settings.default_agent);
-        let defaults = settings.defaults_for(kind);
+        let defaults = if req.parent.is_some() {
+            settings.worker_defaults_for(kind)
+        } else {
+            settings.defaults_for(kind)
+        };
         let saving = kind != AgentKind::Shell && req.saving.unwrap_or(settings.saving.enabled);
         let cheap = if saving {
             settings.saving.choice_for(kind)
