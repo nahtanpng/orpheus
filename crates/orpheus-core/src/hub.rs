@@ -155,6 +155,8 @@ pub struct SpendReport {
     pub projects: Vec<SpendRow>,
     pub bots: Vec<SpendRow>,
     pub tasks: Vec<TaskSpend>,
+    /// What was spent each UTC day, oldest first. Days with no spend are left out.
+    pub days: Vec<SpendRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1551,12 +1553,16 @@ impl Hub {
             .filter_map(|(a, _)| Some((a.id.as_str(), a.parent.as_deref()?)))
             .collect();
         let mut teams = HashMap::<String, Sum>::new();
+        let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
             let sum = spend::sum(&agent.spend, since, &prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
+            for (day, part) in spend::sum_by_day(&agent.spend, since, &prices) {
+                days.entry(day).or_default().add(&part);
+            }
             // A worker counts for every coordinator above it.
             let mut id = agent.id.as_str();
             while let Some(lead) = parents.get(id) {
@@ -1587,6 +1593,10 @@ impl Hub {
                 team
             });
         }
+        report.days = days
+            .into_iter()
+            .map(|(name, sum)| SpendRow { name, sum })
+            .collect();
         report.projects = ranked(projects);
         report.bots = ranked(bots);
         report.tasks.sort_by(|a, b| b.sum.usd.total_cmp(&a.sum.usd));
