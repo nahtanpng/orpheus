@@ -2,7 +2,7 @@ import { Clock, GitBranch, Leaf } from "lucide-react";
 import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, canResume, columnOf, elapsed, estimate, totalTokens } from "../store/board";
+import { baseName, canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
 import { AgentRow } from "./AgentRow";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
@@ -45,6 +45,9 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
         message && <span className="clamp muted">{message}</span>
       )}
       <LimitNote agents={[agent, ...workers]} now={now} />
+      {contextIsFull(agent) && agent.state !== "exited" && (
+        <span className="meta" title={t.card.contextHint}>{t.card.contextFull(agent.context_percent ?? 0)}</span>
+      )}
       {column === "done" && agent.worktree && (
         <div className="lift row">
           <button className="btn sm" onClick={() => open({ name: "agent", id: agent.id, tab: "diff" })}>

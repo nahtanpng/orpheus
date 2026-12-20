@@ -741,6 +741,7 @@ impl Hub {
             coordinator: req.coordinator && kind != AgentKind::Shell,
             report: None,
             silent_stops: 0,
+            context_percent: None,
             setup: None,
             pr_sent: Vec::new(),
             issue: req.issue,
@@ -1635,6 +1636,16 @@ impl Hub {
     pub(crate) fn report_limits(&self, id: &str, rate_limits: &serde_json::Value) {
         let windows = usage::claude_windows(rate_limits);
         self.keep_limits(|limits| limits.report(id, windows, now_ms()));
+    }
+
+    /// The `context_window` an agent's status line was given.
+    pub(crate) fn report_context(self: &Arc<Self>, id: &str, context_window: &serde_json::Value) {
+        let percent = context_window["used_percentage"]
+            .as_f64()
+            .map(|p| p.round().clamp(0.0, 100.0) as u8);
+        if percent.is_some() {
+            self.update(id, |a| a.context_percent = percent);
+        }
     }
 
     fn keep_limits(&self, change: impl FnOnce(&mut Limits) -> bool) {

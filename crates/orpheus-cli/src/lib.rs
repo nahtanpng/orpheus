@@ -271,7 +271,7 @@ fn execute(command: Command) -> Result<()> {
 const IN_STATUS_LINE: &str = "ORPHEUS_STATUSLINE";
 
 /// Runs the user's status line on the same input, printing what it prints, and
-/// sends Orpheus the plan limits. Returns the exit code.
+/// sends Orpheus the plan limits and how full the context is. Returns the exit code.
 fn statusline() -> Result<i32> {
     let mut input = Vec::new();
     std::io::stdin().take(1024 * 1024).read_to_end(&mut input)?;
@@ -303,6 +303,13 @@ fn statusline() -> Result<i32> {
     if limits.is_object() && std::env::var_os("ORPHEUS_HOOK_URL").is_some() {
         let wait = Duration::from_secs(1);
         if let Err(e) = call_within("/limits", Some(limits.clone()), wait) {
+            eprintln!("orpheus statusline: {e:#}");
+        }
+    }
+    let context = &session["context_window"];
+    if context["used_percentage"].is_number() && std::env::var_os("ORPHEUS_HOOK_URL").is_some() {
+        let wait = Duration::from_secs(1);
+        if let Err(e) = call_within("/context", Some(context.clone()), wait) {
             eprintln!("orpheus statusline: {e:#}");
         }
     }

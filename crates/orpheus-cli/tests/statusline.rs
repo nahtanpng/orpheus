@@ -8,7 +8,7 @@ use orpheus_core::test_support::{script, sh_path, shell, true_program};
 use orpheus_core::{AgentKind, Config, CreateAgent, Hub};
 
 #[test]
-fn reports_the_plan_limits_and_still_draws_the_users_line() {
+fn reports_the_plan_limits_and_context_and_still_draws_the_users_line() {
     let dir = tempfile::tempdir().unwrap();
     let root = canonical(dir.path()).unwrap();
     let project = root.join("project");
@@ -21,7 +21,7 @@ fn reports_the_plan_limits_and_still_draws_the_users_line() {
 
     // Stands in for Claude Code running the status line.
     let input = format!(
-        r#"{{"workspace":{{"project_dir":"{}"}},"rate_limits":{{"five_hour":{{"used_percentage":82,"resets_at":2000}}}}}}"#,
+        r#"{{"workspace":{{"project_dir":"{}"}},"rate_limits":{{"five_hour":{{"used_percentage":82,"resets_at":2000}}}},"context_window":{{"used_percentage":71.4}}}}"#,
         sh_path(&project)
     );
     let drawn = root.join("drawn");
@@ -59,7 +59,9 @@ fn reports_the_plan_limits_and_still_draws_the_users_line() {
 
     let expected = format!("mine: {input}");
     let deadline = Instant::now() + Duration::from_secs(10);
-    while hub.usage().is_empty() || std::fs::read_to_string(&drawn).unwrap_or_default() != expected
+    while hub.usage().is_empty()
+        || hub.agent(&agent.id).unwrap().context_percent.is_none()
+        || std::fs::read_to_string(&drawn).unwrap_or_default() != expected
     {
         assert!(Instant::now() < deadline, "timed out");
         std::thread::sleep(Duration::from_millis(20));
@@ -69,5 +71,6 @@ fn reports_the_plan_limits_and_still_draws_the_users_line() {
     assert_eq!(usage.windows[0].used_percent, 82.0);
     assert_eq!(usage.windows[0].resets_at, Some(2_000_000));
     assert!(data_dir.join("usage.json").is_file());
+    assert_eq!(hub.agent(&agent.id).unwrap().context_percent, Some(71));
     hub.kill_agent(&agent.id);
 }

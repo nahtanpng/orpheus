@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -183,5 +183,15 @@ describe("plan limits", () => {
     expect(
       picked(of("claude", named("5-hour", 100, now + hour), named("Weekly", 99, now + hour)), of("codex", named("Weekly", 100, now + 9 * hour))),
     ).toEqual(["codex Weekly reached", "claude 5-hour reached", "claude Weekly near"]);
+  });
+});
+
+describe("context", () => {
+  it("is full from 70% and not before, or when unknown", () => {
+    const a = agent("a", "done", 0);
+    expect(contextIsFull(a)).toBe(false);
+    expect(contextIsFull({ ...a, context_percent: 69 })).toBe(false);
+    expect(contextIsFull({ ...a, context_percent: 70 })).toBe(true);
+    expect(contextIsFull({ ...a, context_percent: null })).toBe(false);
   });
 });
