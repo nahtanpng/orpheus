@@ -4,10 +4,12 @@ import { api, type Archived } from "../lib/ipc";
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName } from "../store/board";
+import {  } from "../store/board";
+import { useProjectName } from "../lib/useProjectName";
 
 export function ArchiveView() {
   const t = useT();
+  const pname = useProjectName();
   const { fail, toast } = useApp.getState();
   const [list, setList] = useState<Archived[]>();
 
@@ -40,7 +42,7 @@ export function ArchiveView() {
             <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
               <span className="ell" style={{ fontWeight: 600 }}>{a.title || t.common.untitled}</span>
               <span className="meta ell">
-                {a.bot ?? a.kind} · {baseName(a.project)}{a.branch && ` · ${a.branch}`}
+                {a.bot ?? a.kind} · {pname(a.project)}{a.branch && ` · ${a.branch}`}
                 {a.worktree && !a.worktree_exists && ` · ${t.archive.worktreeRemoved}`}
               </span>
             </div>

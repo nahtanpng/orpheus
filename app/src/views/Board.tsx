@@ -6,11 +6,13 @@ import { Filo } from "../components/Sprite";
 import { Dot } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, cardsByColumn, COLUMNS, groupByColumn, search } from "../store/board";
+import { cardsByColumn, COLUMNS, groupByColumn, search } from "../store/board";
 import { bindings } from "../store/shortcuts";
+import { useProjectName } from "../lib/useProjectName";
 
 export function Board() {
   const t = useT();
+  const pname = useProjectName();
   const agents = useApp((s) => s.agents);
   const filter = useApp((s) => s.filter);
   const keys = bindings(useApp((s) => s.settings.shortcuts));
@@ -39,8 +41,8 @@ export function Board() {
         <span className="meta ell">{summary}</span>
         {filter && (
           <button className="btn sm" onClick={() => useApp.setState({ filter: null })}>
-            <span className="pmark">{baseName(filter)[0]?.toUpperCase()}</span>
-            {baseName(filter)}
+            <span className="pmark">{pname(filter)[0]?.toUpperCase()}</span>
+            {pname(filter)}
             <X size={14} aria-label={t.board.clearFilter} />
           </button>
         )}

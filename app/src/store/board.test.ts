@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -216,5 +216,14 @@ describe("share", () => {
     expect(share(5, 0)).toBe(0);
     expect(share(150, 100)).toBe(1);
     expect(share(-1, 100)).toBe(0);
+  });
+});
+
+describe("projectName", () => {
+  it("prefers the name the person gave, and falls back to the folder", () => {
+    expect(projectName("/work/orpheus", { "/work/orpheus": "Orfeu" })).toBe("Orfeu");
+    expect(projectName("/work/orpheus", {})).toBe("orpheus");
+    expect(projectName("/work/orpheus", { "/work/orpheus": "  " })).toBe("orpheus");
+    expect(projectName("/work/orpheus", undefined)).toBe("orpheus");
   });
 });

@@ -7,12 +7,14 @@ import { type AgentKind, api, type Automation, type AutomationRun, type Schedule
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { baseName, describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { useProjectName } from "../lib/useProjectName";
 
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 
 export function AutomationsView() {
   const t = useT();
+  const pname = useProjectName();
   const { fail, open, toast } = useApp.getState();
   const [list, setList] = useState<Scheduled[]>();
   const [editing, setEditing] = useState<Automation>();
@@ -68,7 +70,7 @@ export function AutomationsView() {
                   <span className="sw" aria-hidden />
                 </button>
                 <strong className="ell" style={{ fontWeight: 600 }}>{a.name}</strong>
-                <span className="meta ell">{baseName(a.project)} · {describeSchedule(a.schedule)}</span>
+                <span className="meta ell">{pname(a.project)} · {describeSchedule(a.schedule)}</span>
                 <span style={{ marginLeft: "auto" }} />
                 <button className="btn sm" onClick={() => run(a.id)}>{t.automations.runNow}</button>
                 <button className="btn sm ghost" onClick={() => setEditing(a)}>{t.common.edit}</button>
@@ -135,6 +137,7 @@ const blank = (): Automation => {
 
 function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: () => void; onSaved: () => void }) {
   const t = useT();
+  const pname = useProjectName();
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots);
   const defaultAgent = useApp((s) => s.settings.default_agent);
@@ -165,7 +168,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
         <textarea aria-label="Prompt" className="field" rows={4} style={{ height: "auto", padding: 10 }} placeholder={t.automations.promptPlaceholder} value={a.prompt} onChange={(e) => set({ prompt: e.target.value })} />
         <div className="row" style={{ gap: 8 }}>
           <select aria-label={t.newTask.project} className="field mono" style={{ flex: 1 }} value={a.project} onChange={(e) => set({ project: e.target.value })}>
-            {projects.map((p) => <option key={p} value={p}>{baseName(p)}</option>)}
+            {projects.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
           </select>
           <button className="btn sm" onClick={async () => set({ project: (await addProject()) ?? a.project })}>{t.sidebar.addProject}</button>
         </div>

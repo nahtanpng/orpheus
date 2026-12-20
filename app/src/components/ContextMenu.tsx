@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { type MenuItem, placeMenu, tidy } from "../lib/menu";
 import { useApp } from "../store/app";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { RenameProject } from "./RenameProject";
 
 /** Opens the context menu at the mouse. Use it as `onContextMenu={(e) => showMenu(e, items)}`. */
 export function showMenu(e: MouseEvent, items: MenuItem[]) {
@@ -18,6 +19,7 @@ export function showMenu(e: MouseEvent, items: MenuItem[]) {
 export function MenuHost() {
   const menu = useApp((s) => s.menu);
   const ask = useApp((s) => s.ask);
+  const renaming = useApp((s) => s.renaming);
   const close = () => useApp.setState({ menu: null });
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
@@ -85,6 +87,7 @@ export function MenuHost() {
           </div>,
           document.body,
         )}
+      {renaming && <RenameProject project={renaming} onClose={() => useApp.setState({ renaming: null })} />}
       {ask && (
         <ConfirmDialog
           title={ask.title}

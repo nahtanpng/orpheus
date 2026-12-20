@@ -119,6 +119,9 @@ pub struct Settings {
     /// Claude's `Explore` subagent, which it hands searches to, runs on Haiku
     /// instead of the model of the task.
     pub cheap_explore: bool,
+    /// The name shown for a project, by its path, when the person renamed it.
+    /// The folder keeps its name; only Orpheus shows another.
+    pub project_names: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -139,6 +142,7 @@ impl Default for Settings {
             workers: Workers::default(),
             editor: Editor::default(),
             cheap_explore: true,
+            project_names: BTreeMap::new(),
         }
     }
 }
@@ -270,6 +274,13 @@ impl Settings {
             agent.model = text(&agent.model);
             agent.effort = text(&agent.effort);
         }
+        // A blank name is the folder's own name again.
+        self.project_names = std::mem::take(&mut self.project_names)
+            .into_iter()
+            .filter_map(|(path, name)| {
+                Some((path, name.trim().to_string())).filter(|(_, n)| !n.is_empty())
+            })
+            .collect();
         self.worktrees_dir = text(&self.worktrees_dir);
         self.editor.open_command = text(&self.editor.open_command);
         self.editor.server_path = text(&self.editor.server_path);
@@ -301,6 +312,26 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blank_project_name_goes_back_to_the_folders_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings
+            .project_names
+            .insert("/a".into(), "  Alpha ".into());
+        settings.project_names.insert("/b".into(), "   ".into());
+        let saved = settings.save(dir.path()).unwrap();
+        assert_eq!(
+            saved.project_names.get("/a").map(String::as_str),
+            Some("Alpha")
+        );
+        assert!(!saved.project_names.contains_key("/b"));
+        assert_eq!(
+            Settings::load(dir.path()).project_names,
+            saved.project_names
+        );
+    }
 
     #[test]
     fn settings_saved_before_the_editor_existed_still_load() {

@@ -17,10 +17,11 @@ import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { loadMode, type Mode, saveMode } from "../store/chat";
-import { baseName, canResume, columnOf, elapsed } from "../store/board";
+import { canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
+import { useProjectName } from "../lib/useProjectName";
 
 const CHIP = {
   turn: { background: "var(--turn-soft)", color: "var(--turn)" },
@@ -32,6 +33,7 @@ const CHIP = {
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
   const [ending, setEnding] = useState(false);
   const t = useT();
+  const pname = useProjectName();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
@@ -186,7 +188,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         <Avatar bot={agent.bot} />
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
           <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
-          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
+          <span className="meta ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
         </div>
         <span style={{ marginLeft: "auto" }} />
         <div className="switch" role="group" aria-label={t.agent.view}>

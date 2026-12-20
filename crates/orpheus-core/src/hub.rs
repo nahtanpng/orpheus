@@ -374,6 +374,11 @@ impl Hub {
         self.store.lock().unwrap().remove_project(path)
     }
 
+    /// Which programs Orpheus needs are installed here, and whether `gh` is signed in.
+    pub fn check_tools(&self) -> Vec<crate::tools::Tool> {
+        crate::tools::check(&self.config.programs)
+    }
+
     pub fn projects(&self) -> Result<Vec<String>> {
         self.store.lock().unwrap().projects()
     }
