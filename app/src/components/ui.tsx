@@ -103,6 +103,18 @@ export function Dialog(props: {
   );
 }
 
+/** Grey bars where a list will be while it loads, so the page does not jump when it arrives. */
+export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: number }) {
+  const t = useT();
+  return (
+    <div role="status" aria-label={t.common.loading} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skeleton" style={{ height }} />
+      ))}
+    </div>
+  );
+}
+
 export function CloseButton({ onClick }: { onClick: () => void }) {
   const t = useT();
   return (
