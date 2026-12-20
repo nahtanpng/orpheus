@@ -30,6 +30,7 @@ const CHIP = {
 };
 
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
+  const [ending, setEnding] = useState(false);
   const t = useT();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
@@ -207,7 +208,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? t.common.exited(agent.exit_code ?? "?") : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
+          {exited ? t.common.exited(agent.exit_code) : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
           <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
@@ -216,7 +217,10 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
         {column === "working" && !shell && !(narrow && chat) && (
           <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
         )}
-        {!exited && <button className="btn sm ghost" onClick={() => void api.kill(id)}>{t.agent.stop}</button>}
+        {!exited && <button className="btn sm ghost" onClick={() => setEnding(true)}>{t.agent.end}</button>}
+        {ending && (
+          <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
+        )}
         <OpenInEditor agent={id} narrow={narrow} />
         <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />

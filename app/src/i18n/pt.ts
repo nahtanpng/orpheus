@@ -6,7 +6,7 @@ export const pt: Copy = {
   common: {
     untitled: "sem título",
     resume: "Retomar",
-    exited: (code) => `Encerrado (código ${code})`,
+    exited: (code) => (code == null ? "Encerrado" : `Encerrado (código ${code})`),
     imageNotAttached: "A imagem não foi anexada",
     cancel: "Cancelar",
     undo: "Desfazer",
@@ -380,6 +380,9 @@ export const pt: Copy = {
     compareRunners: (n) => `Comparar ${n} corredores`,
     pause: "Pausar",
     stop: "Parar",
+    end: "Encerrar",
+    endTitle: "Encerrar este agente?",
+    endHint: "O processo para. A branch e os arquivos continuam no disco, e dá para retomar depois.",
     sidebar: "Barra lateral",
     toggleSidebar: (shown, combo) => `${shown ? "Ocultar" : "Mostrar"} a barra lateral (${combo})`,
     archivedAndRemoved: "Agente arquivado e worktree removida.",

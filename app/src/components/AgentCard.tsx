@@ -16,7 +16,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
   const time = elapsed(agent.state_since, now);
   const message =
     agent.state === "exited"
-      ? `${t.common.exited(agent.exit_code ?? "?")}.`
+      ? `${t.common.exited(agent.exit_code)}.`
       : agent.waiting_on
         ? t.card.waitingFor(agent.waiting_on)
         : agent.last_message;
