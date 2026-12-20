@@ -4,6 +4,8 @@ import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { baseName, canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
 import { AgentRow } from "./AgentRow";
+import { showMenu } from "./ContextMenu";
+import { agentMenu } from "./menus";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
 import { Avatar } from "./Sprite";
@@ -25,7 +27,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
   const reported = workers.filter((w) => w.report).length;
 
   return (
-    <article className={`card ${asking ? "turn" : ""}`}>
+    <article className={`card ${asking ? "turn" : ""}`} onContextMenu={(e) => showMenu(e, agentMenu(agent))}>
       <div className="row">
         <Avatar bot={agent.bot} />
         <span style={{ minWidth: 0 }}>

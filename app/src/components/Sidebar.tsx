@@ -13,6 +13,8 @@ import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
 
 /** Picks a folder and registers it as a project. */
+import { showMenu } from "./ContextMenu";
+import { agentMenu, projectMenu } from "./menus";
 export async function addProject(): Promise<string | null> {
   const path = await pickFolder({ directory: true });
   if (!path) return null;
@@ -87,7 +89,7 @@ export function Sidebar() {
           const expanded = sessions.length > 0 && !collapsed[p];
           return (
             <div key={p}>
-              <div className="project">
+              <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
                 <button
                   title={p}
                   className={`nav ${filter === p ? "on" : ""}`}
@@ -123,6 +125,7 @@ export function Sidebar() {
                         title={`${title} · ${t.columns[column].title}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}
+                        onContextMenu={(e) => showMenu(e, agentMenu(a))}
                       >
                         <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         <span className="ell">{title}</span>

@@ -372,6 +372,18 @@ export const pt: Copy = {
     on: "Ligado",
     off: "Desligado",
   },
+  menu: {
+    open: "Abrir",
+    archiveRunningTitle: "Arquivar um agente em andamento?",
+    archiveRunningHint: "Ele para primeiro. Dá para trazê-lo de volta em Arquivados e retomar.",
+    newTaskIn: (project: string) => `Nova tarefa em ${project}`,
+    showOnBoard: "Mostrar só este projeto no quadro",
+    removeProject: "Remover da lista",
+    removeProjectTitle: (project: string) => `Remover ${project} da lista?`,
+    removeProjectHint: "A pasta, as worktrees e as tarefas não são tocadas. Iniciar uma tarefa na pasta a coloca de volta.",
+    projectRemoved: (project: string) => `${project} removido da lista.`,
+    projectNotRemoved: "Não foi possível remover o projeto",
+  },
   agent: {
     archived: "agente arquivado",
     backToBoard: "Voltar ao quadro",

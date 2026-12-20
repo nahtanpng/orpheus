@@ -379,6 +379,18 @@ export const en = {
     on: "On",
     off: "Off",
   },
+  menu: {
+    open: "Open",
+    archiveRunningTitle: "Archive a running agent?",
+    archiveRunningHint: "It stops first. You can bring it back from Archived and resume it.",
+    newTaskIn: (project: string) => `New task in ${project}`,
+    showOnBoard: "Show only this project on the board",
+    removeProject: "Remove from the list",
+    removeProjectTitle: (project: string) => `Remove ${project} from the list?`,
+    removeProjectHint: "Its folder, its worktrees and its tasks are not touched. Starting a task in the folder adds it back.",
+    projectRemoved: (project: string) => `${project} removed from the list.`,
+    projectNotRemoved: "Could not remove the project",
+  },
   agent: {
     archived: "agent archived",
     backToBoard: "Back to the board",

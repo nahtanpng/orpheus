@@ -209,6 +209,7 @@ button.pick:hover{border-color:var(--line2)}
 .popsearch input{flex:1;min-width:0;background:none;border:0;outline:none;font-size:13px}
 .popsearch input:focus-visible{outline:none}
 .popfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:4px 6px 4px 14px;border-top:1px solid var(--line)}
+.item.danger{color:var(--del)}
 .item{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;flex:none;padding:4px 10px;border-radius:7px;text-align:left;font-size:13px}
 .item:hover:not(:disabled),.item:focus-visible,.item[aria-pressed=true]{background:var(--s3)}
 .item:focus-visible{outline-offset:-2px}
