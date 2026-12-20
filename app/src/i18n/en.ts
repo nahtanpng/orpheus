@@ -258,6 +258,7 @@ export const en = {
       "codex-effort": ["Effort, Codex", "reasoning"],
       "saving-default": ["Save tokens by default", "tokens"],
       "saving-brief": ["Ask for short answers", "brief"],
+      "cheap-explore": ["Searches on a cheaper model", "explore subagent haiku claude search read"],
       "saving-claude-model": ["Model, Claude Code, when saving", ""],
       "saving-claude-effort": ["Effort, Claude Code, when saving", ""],
       "saving-codex-model": ["Model, Codex, when saving", ""],
@@ -281,7 +282,7 @@ export const en = {
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
       | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "codex-effort"
-      | "saving-default" | "saving-brief" | "saving-claude-model" | "saving-claude-effort" | "saving-codex-model" | "saving-codex-effort"
+      | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
       | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom",
@@ -303,6 +304,8 @@ export const en = {
     saveByDefault: "Save tokens by default",
     saveByDefaultDesc: "Save tokens on new tasks and apply the limits to all.",
     shortAnswers: "Ask for short answers",
+    cheapExplore: "Searches on a cheaper model",
+    cheapExploreDesc: "Claude Code hands broad searches to a helper called Explore. It runs on Haiku, so the reading does not use the model of the task. Applies to every Claude task, not only when saving.",
     whenSaving: "when saving",
     forWorkers: "for workers",
     limits: "Limits",

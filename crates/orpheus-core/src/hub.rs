@@ -963,6 +963,7 @@ impl Hub {
             prompt,
             system_prompt,
             brief: agent.saving && self.settings().saving.brief,
+            cheap_explore: self.settings().cheap_explore,
             coordinator: agent.coordinator,
             worker: agent.parent.as_deref().map(|coordinator| Worker {
                 coordinator,

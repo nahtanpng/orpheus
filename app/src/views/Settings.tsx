@@ -50,6 +50,7 @@ function indexOf(t: Copy): Row[] {
     row("codex-effort", "agents"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
+    row("cheap-explore", "saving"),
     row("saving-claude-model", "saving"),
     row("saving-claude-effort", "saving"),
     row("saving-codex-model", "saving"),
@@ -297,6 +298,11 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             </Item>
             <Item id="saving-brief" hit={hit} title={s.shortAnswers}>
               <Toggle label={s.shortAnswers} on={settings.saving.brief} onClick={() => savingSave({ brief: !settings.saving.brief })} />
+            </Item>
+          </Card>
+          <Card>
+            <Item id="cheap-explore" hit={hit} title={s.cheapExplore} desc={s.cheapExploreDesc}>
+              <Toggle label={s.cheapExplore} on={settings.cheap_explore} onClick={() => save({ cheap_explore: !settings.cheap_explore })} />
             </Item>
           </Card>
           {(["claude", "codex"] as const).map((kind) => (

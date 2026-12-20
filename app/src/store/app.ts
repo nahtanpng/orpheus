@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   worktrees_dir: null,
   editor: { open_command: null, server_path: null },
+  cheap_explore: true,
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },

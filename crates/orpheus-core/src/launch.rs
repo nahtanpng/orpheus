@@ -20,6 +20,8 @@ pub struct Launch<'a> {
     pub system_prompt: Option<&'a str>,
     /// Ask for short answers.
     pub brief: bool,
+    /// Claude: the `Explore` subagent runs on a cheap model.
+    pub cheap_explore: bool,
     /// Splits its task between workers.
     pub coordinator: bool,
     /// Set when a coordinator started this agent.
@@ -108,6 +110,11 @@ const BRIEF_GUIDE: &str = "\
 - Answer briefly. No recaps, no preambles.
 - Show only the code that changed.
 - Read only the files and lines you need.";
+
+/// Replaces Claude Code's `Explore` subagent, which otherwise runs on the model of
+/// the task. Searches and reads fill a context with text nobody needs again, so a
+/// small model does them and hands back only the answer.
+const CHEAP_EXPLORE: &str = r#"{"Explore":{"description":"Fast read-only search of the code and files. Use it for any lookup that takes several reads or searches, so they don't fill your context.","prompt":"You search and read code and files and report only what was asked, briefly, with file paths and line numbers.","model":"haiku","tools":["Read","Grep","Glob"]}}"#;
 
 const COORDINATOR_GUIDE: &str = "\
 # You coordinate workers
@@ -321,6 +328,10 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
+            if l.cheap_explore {
+                args.push("--agents".into());
+                args.push(CHEAP_EXPLORE.into());
+            }
             if let Some(s) = system {
                 args.push("--append-system-prompt".into());
                 args.push(s);
@@ -766,6 +777,7 @@ mod tests {
         let args = |kind, brief, system_prompt| {
             let launch = Launch {
                 kind,
+                cheap_explore: false,
                 agent_id: "test",
                 prompt: "",
                 system_prompt,
@@ -797,6 +809,7 @@ mod tests {
         let args = |coordinator, worker| {
             let launch = Launch {
                 kind: AgentKind::Claude,
+                cheap_explore: false,
                 agent_id: "test",
                 prompt: "",
                 system_prompt: None,
@@ -853,10 +866,41 @@ mod new_provider_tests {
     use super::*;
 
     #[test]
+    fn claude_searches_run_on_a_cheap_model_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = |kind, cheap_explore| {
+            let launch = Launch {
+                kind,
+                cheap_explore,
+                agent_id: "test",
+                prompt: "",
+                system_prompt: None,
+                brief: false,
+                coordinator: false,
+                worker: None,
+                model: None,
+                effort: None,
+                resume: None,
+                cli: Path::new("orpheus"),
+                cwd: dir.path(),
+                data_dir: dir.path(),
+            };
+            command(&Programs::default(), launch).unwrap().1
+        };
+        let on = args(AgentKind::Claude, true);
+        let at = on.iter().position(|a| a == "--agents").expect("--agents");
+        let agents: serde_json::Value = serde_json::from_str(&on[at + 1]).unwrap();
+        assert_eq!(agents["Explore"]["model"], "haiku");
+        assert!(!args(AgentKind::Claude, false).contains(&"--agents".to_string()));
+        assert!(!args(AgentKind::Codex, true).contains(&"--agents".to_string()));
+    }
+
+    #[test]
     fn opencode_launch_generates_isolated_plugin_and_config() {
         let dir = tempfile::tempdir().unwrap();
         let launch = Launch {
             kind: AgentKind::OpenCode,
+            cheap_explore: false,
             agent_id: "agent-1",
             prompt: "fix it",
             system_prompt: Some("You are a bot"),
@@ -907,6 +951,7 @@ mod new_provider_tests {
         let dir = tempfile::tempdir().unwrap();
         let launch = Launch {
             kind: AgentKind::Antigravity,
+            cheap_explore: false,
             agent_id: "agent-2",
             prompt: "fix it",
             system_prompt: None,
