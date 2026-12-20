@@ -73,7 +73,8 @@ impl Default for Saving {
         Saving {
             enabled: false,
             claude: low(Some("haiku")),
-            codex: low(None),
+            // The cheapest Codex model in the price table.
+            codex: low(Some("gpt-6-luna")),
             opencode: AgentDefaults::default(),
             antigravity: low(None),
             max_thread_messages: 10,
@@ -308,6 +309,19 @@ mod tests {
         let settings = Settings::load(dir.path());
         assert_eq!(settings.default_agent, AgentKind::Codex);
         assert_eq!(settings.editor, Editor::default());
+    }
+
+    #[test]
+    fn saving_tokens_picks_a_cheap_model_and_low_effort_for_claude_and_codex() {
+        let saving = Saving::default();
+        for (kind, model) in [
+            (AgentKind::Claude, "haiku"),
+            (AgentKind::Codex, "gpt-6-luna"),
+        ] {
+            let choice = saving.choice_for(kind);
+            assert_eq!(choice.model.as_deref(), Some(model), "{kind:?}");
+            assert_eq!(choice.effort.as_deref(), Some("low"), "{kind:?}");
+        }
     }
 
     #[test]
