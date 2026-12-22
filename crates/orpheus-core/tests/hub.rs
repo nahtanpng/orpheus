@@ -477,6 +477,18 @@ fn the_daemon_runs_agents_for_its_clients() {
     assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 1);
     assert!(client.call("nope", json!({})).is_err());
 
+    // A project's terminal keeps the daemon alive like an agent does.
+    client
+        .call("open_terminal", json!({ "project": project }))
+        .unwrap();
+    assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 2);
+    let open = client.call("list_terminals", json!(null)).unwrap();
+    assert_eq!(open[0]["name"], "Terminal 1");
+    client
+        .call("close_terminal", json!({ "id": open[0]["id"] }))
+        .unwrap();
+    assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 1);
+
     client.call("shutdown", json!(null)).unwrap();
     server.join().unwrap();
     assert!(client.call("hello", json!(null)).is_err());
@@ -1336,4 +1348,100 @@ fn a_coordinator_hears_once_about_a_worker_that_waits_too_long() {
     f.hub.check_stuck_workers(later);
     f.hub.check_stuck_workers(later + 60_000);
     assert_eq!(escalations(), 1);
+}
+
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("sh")
+        .args(["-c", &format!("kill -0 {pid} 2>/dev/null")])
+        .status()
+        .unwrap()
+        .success()
+}
+
+/// Runs something long in the terminal and returns its pid.
+fn long_command(hub: &Arc<Hub>, id: &str) -> String {
+    let screen = terminal(hub, id);
+    hub.input(id, "sh -c 'echo pid=$$.; exec sleep 300'\r")
+        .unwrap();
+    let mut pid = None;
+    wait_for("the pid", || {
+        let text = String::from_utf8_lossy(&screen.lock().unwrap()).into_owned();
+        pid = text.split("pid=").find_map(|rest| {
+            let (digits, _) = rest.split_once('.')?;
+            digits.parse::<u32>().ok().map(|n| n.to_string())
+        });
+        pid.is_some()
+    });
+    pid.unwrap()
+}
+
+#[test]
+fn project_terminals_are_shells_apart_from_the_agents() {
+    let f = fixture();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    f.hub.subscribe(move |e| sink.lock().unwrap().push(e));
+    let closed = |id: &str| {
+        let events = events.lock().unwrap();
+        events
+            .iter()
+            .filter(|e| matches!(e, HubEvent::TerminalClosed { id: gone } if gone == id))
+            .count()
+    };
+    let project = f.repo.to_string_lossy().into_owned();
+
+    let one = f.hub.open_terminal(&project).unwrap();
+    let two = f.hub.open_terminal(&project).unwrap();
+    assert_eq!((&*one.name, &*two.name), ("Terminal 1", "Terminal 2"));
+    let elsewhere = f.dir.path().canonicalize().unwrap();
+    let other = f.hub.open_terminal(&elsewhere.to_string_lossy()).unwrap();
+    assert_eq!(other.name, "Terminal 1");
+    assert!(f.hub.open_terminal("/no/such/folder").is_err());
+
+    // Each is a shell at the root of its project, with no identity.
+    let (first, second) = (terminal(&f.hub, &one.id), terminal(&f.hub, &two.id));
+    f.hub
+        .input(
+            &one.id,
+            "echo \"at $(pwd) as [$ORPHEUS_TOKEN$ORPHEUS_AGENT_ID]\"\r",
+        )
+        .unwrap();
+    wait_for("the folder", || {
+        contains(&first, &format!("at {project} as []"))
+    });
+    assert!(!contains(&second, "at "));
+    f.hub.resize(&one.id, 90, 20).unwrap();
+
+    // They are not agents and leave the limit alone.
+    assert!(f.hub.agents().is_empty());
+    assert_eq!((f.hub.running(), f.hub.terminals().len()), (0, 3));
+    let mut settings = f.hub.settings();
+    settings.saving.enabled = true;
+    settings.saving.max_live_agents = 1;
+    f.hub.save_settings(settings).unwrap();
+    new_dev(&f, false);
+
+    // An exit takes it off the list, and its number is free again.
+    f.hub.input(&one.id, "exit\r").unwrap();
+    wait_for("the exit", || closed(&one.id) == 1);
+    assert_eq!(f.hub.terminals().len(), 2);
+    assert!(f.hub.attach(&one.id, Box::new(|_| {})).is_err());
+    let again = f.hub.open_terminal(&project).unwrap();
+    assert_eq!(again.name, "Terminal 1");
+
+    // Closing ends what was running, and says so once.
+    let pid = long_command(&f.hub, &again.id);
+    assert!(alive(&pid));
+    f.hub.close_terminal(&again.id);
+    wait_for("the command to end", || !alive(&pid));
+    f.hub.close_terminal(&again.id);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(closed(&again.id), 1);
+
+    let pid = long_command(&f.hub, &two.id);
+    f.hub.shutdown();
+    wait_for("the terminals to end", || {
+        f.hub.terminals().is_empty() && !alive(&pid)
+    });
+    assert!(f.hub.open_terminal(&project).is_err());
 }

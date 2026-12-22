@@ -94,7 +94,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const { modal, settings } = useApp.getState();
-      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim")) return;
+      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim, .menu")) return;
       const { shown, wide, show } = latest.current;
       if (actionFor(e, settings.shortcuts) === "toggle_panel") show(!shown);
       // In the terminal and in fields, Esc is theirs.

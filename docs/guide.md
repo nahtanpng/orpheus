@@ -6,6 +6,7 @@
 
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
 - **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
+- **Project terminals:** Shells at the root of a project, apart from its tasks.
 - **Review:** A diff with line comments, pull requests, checks and review comments, and merging.
 - **Bots:** Agents you define, with their own instructions and memory, that message each other.
 - **Teams:** Coordinators with workers, and races between 2 to 4 agents.
@@ -32,7 +33,7 @@ There are no built-in bots: create yours on the Bots screen.
 
 Installed from a release, Orpheus looks for a new version when it opens and every 6 hours, downloads it in the background and shows “Restart to update” in the sidebar. Nothing restarts until you click it. A `.deb` or `.rpm` install asks for your password. A build from source doesn't update itself: pull the repository and build again.
 
-Updating doesn't stop agents. If some are still running on the previous version, Orpheus says so: use “Quit and stop agents” in the tray when they finish, then open it again.
+Updating doesn't stop agents or project terminals. If some are still running on the previous version, Orpheus says so: use “Quit and stop agents” in the tray when they finish, then open it again.
 
 ## Usage
 
@@ -55,6 +56,12 @@ Updating doesn't stop agents. If some are still running on the previous version,
 - The agent screen is the terminal: you write at the agent's own prompt (a Claude task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
 - A Claude task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from Claude's transcript and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, plan approval, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while Claude works is queued by Claude, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
+
+### Project terminals
+
+- The terminal icon on a project in the sidebar, “New terminal” in its right-click menu, or “New terminal in <project>” in the search (`Ctrl K`) opens a shell at the root of the project. A project can have several; they are listed under it, after its tasks.
+- They are not tasks: they have no card, don't count towards the limit of agents and never notify you. For a terminal in a worktree or with a card of its own, create a task with the agent Terminal.
+- “Close” on its screen, or the X in the sidebar, ends the shell and what runs in it at once, without asking. A shell that exits leaves the list by itself. Terminals stay open when you close the window, but not when the daemon stops.
 
 ### Review, pull requests and merging
 
@@ -106,7 +113,7 @@ They can be changed in Settings.
 ## Background daemon
 
 - Agents run in a background daemon (`orpheus-app daemon`), started by the app and reached through `orpheus.sock` in the data folder. Its log is `daemon.log`, next to it.
-- "Quit" in the tray, or closing the window, leaves the agents running. "Quit and stop agents" ends them and the daemon. Notifications are only shown while the app is open.
+- "Quit" in the tray, or closing the window, leaves the agents and project terminals running. "Quit and stop agents" ends them and the daemon. Notifications are only shown while the app is open.
 
 ## Configuration
 

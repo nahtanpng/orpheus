@@ -18,7 +18,8 @@ export function Palette() {
   const keys = bindings(useApp((s) => s.settings.shortcuts));
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const { open, jumpOldest } = useApp.getState();
+  const projects = useApp((s) => s.projects);
+  const { open, jumpOldest, openTerminal } = useApp.getState();
   const close = () => useApp.setState({ modal: null });
 
   const actions: Item[] = [
@@ -26,6 +27,12 @@ export function Palette() {
     { label: "Answer the oldest", hint: keys.jump, run: () => (close(), jumpOldest()) },
     { label: "Go to the board", hint: "", run: () => open({ name: "board" }) },
     { label: "Open bots", hint: "", run: () => open({ name: "bots" }) },
+    ...projects.map((p) => ({
+      label: `New terminal in ${baseName(p)}`,
+      // Tells apart two folders with the same name.
+      hint: projects.some((q) => q !== p && baseName(q) === baseName(p)) ? p : "",
+      run: () => (close(), void openTerminal(p)),
+    })),
   ]
     .filter((a) => a.label.toLowerCase().includes(query.trim().toLowerCase()))
     .map((a) => ({ ...a, group: "Actions", dot: "" }));

@@ -128,10 +128,14 @@ fn handle(daemon: &Daemon, stream: UnixStream) -> Result<()> {
     match method {
         "subscribe" => subscribe(daemon, stream, reader),
         "attach" => attach(daemon, stream, reader, params),
-        "hello" => write_line(
-            &mut stream,
-            &json!({ "result": { "build": daemon.build, "running": daemon.hub.running() } }),
-        ),
+        "hello" => {
+            // Terminals count too: an update must not take one down.
+            let running = daemon.hub.running() + daemon.hub.terminals().len();
+            write_line(
+                &mut stream,
+                &json!({ "result": { "build": daemon.build, "running": running } }),
+            )
+        }
         "shutdown" => shutdown(daemon, stream),
         _ => {
             let answer = match rpc::dispatch(&daemon.hub, method, params) {

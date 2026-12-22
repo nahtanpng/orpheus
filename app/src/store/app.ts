@@ -1,10 +1,10 @@
 import { create } from "zustand";
-import { api, type Bot, type Catalog, type HubEvent, type Settings } from "../lib/ipc";
+import { api, type Bot, type Catalog, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
 import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "settings" };
+export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
 
 export interface Toast {
@@ -38,6 +38,9 @@ interface AppState extends Data {
   apply: (event: HubEvent) => void;
   open: (view: View) => void;
   jumpOldest: () => void;
+  /** Starts a shell at the project's root and shows it. */
+  openTerminal: (project: string) => Promise<void>;
+  closeTerminal: (id: string) => Promise<void>;
   refresh: () => Promise<void>;
   reloadBots: () => Promise<void>;
   resume: (id: string) => Promise<void>;
@@ -59,6 +62,10 @@ const DEFAULT_SETTINGS: Settings = {
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 
+/** The screen of a terminal that is gone gives way to the board. */
+const standing = (view: View, terminals: ProjectTerminal[]): View =>
+  view.name === "terminal" && !terminals.some((t) => t.id === view.id) ? { name: "board" } : view;
+
 let nextToast = 1;
 const asking = new Set<Family>();
 
@@ -66,6 +73,7 @@ export const useApp = create<AppState>((set, get) => ({
   agents: {},
   messages: [],
   usage: [],
+  terminals: [],
   loaded: false,
   projects: [],
   bots: [],
@@ -99,7 +107,12 @@ export const useApp = create<AppState>((set, get) => ({
   modal: null,
   filter: null,
   toasts: [],
-  apply: (event) => set((s) => (event.type === "settings" ? { settings: event.settings } : reduce(s, event))),
+  apply: (event) =>
+    set((s) => {
+      if (event.type === "settings") return { settings: event.settings };
+      const data = reduce(s, event);
+      return { ...data, view: standing(s.view, data.terminals) };
+    }),
   open: (view) => {
     const current = get().view;
     // Leaving a finished agent counts as "seen".
@@ -113,17 +126,38 @@ export const useApp = create<AppState>((set, get) => ({
     if (next) get().open({ name: "agent", id: next.id });
     else get().toast({ text: "Nobody is waiting for you right now." });
   },
+  openTerminal: (project) =>
+    api
+      .openTerminal(project)
+      .then((terminal) => {
+        // The answer may come before the event.
+        get().apply({ type: "terminal_opened", terminal });
+        get().open({ name: "terminal", id: terminal.id });
+      })
+      .catch((e) => get().fail(e, "Could not open a terminal")),
+  closeTerminal: (id) => api.closeTerminal(id).catch((e) => get().fail(e, "Could not close the terminal")),
   refresh: async () => {
-    const [agents, messages, projects, bots, settings, usage] = await Promise.all([
+    const [agents, messages, projects, bots, settings, usage, terminals] = await Promise.all([
       api.agents(),
       api.messages(),
       api.projects(),
       api.bots(),
       api.settings(),
-      // A daemon from before the update doesn't know the method.
+      // A daemon from before the update doesn't know these methods.
       api.usage().catch(() => []),
+      api.terminals().catch(() => []),
     ]);
-    set({ agents: Object.fromEntries(agents.map((a) => [a.id, a])), messages, projects, bots, settings, usage, loaded: true });
+    set((s) => ({
+      agents: Object.fromEntries(agents.map((a) => [a.id, a])),
+      messages,
+      projects,
+      bots,
+      settings,
+      usage,
+      terminals,
+      view: standing(s.view, terminals),
+      loaded: true,
+    }));
   },
   reloadBots: async () => set({ bots: await api.bots() }),
   resume: (id) =>

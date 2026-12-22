@@ -41,6 +41,12 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.archive_agent(&id()?, arg(p, "remove_worktree")?, arg(p, "force")?)?)
         }
         "unarchive_agent" => reply(hub.unarchive_agent(&id()?)?),
+        "list_terminals" => reply(hub.terminals()),
+        "open_terminal" => reply(hub.open_terminal(&arg::<String>(p, "project")?)?),
+        "close_terminal" => {
+            hub.close_terminal(&id()?);
+            reply(())
+        }
         "get_settings" => reply(hub.settings()),
         "save_settings" => reply(hub.save_settings(arg(p, "settings")?)?),
         "resume_agent" => reply(hub.resume_agent(&id()?)?),

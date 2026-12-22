@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, parseSchedule, scheduleText, limitNote, limitState, limitWarnings } from "./board";
+import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -37,10 +37,16 @@ describe("board", () => {
   });
 
   it("applies hub events", () => {
-    let data = reduce({ agents: {}, messages: [], usage: [] }, { type: "agent", agent: agent("a", "idle", 1) });
+    let data = reduce({ agents: {}, messages: [], usage: [], terminals: [] }, { type: "agent", agent: agent("a", "idle", 1) });
     expect(Object.keys(data.agents)).toEqual(["a"]);
     data = reduce(data, { type: "removed", id: "a" });
     expect(data.agents).toEqual({});
+  });
+
+  it("lists a project's terminals by number", () => {
+    const shell = (name: string, project = "/p") => ({ id: `${project} ${name}`, project, name });
+    const list = terminalsOf([shell("Terminal 10"), shell("Terminal 2"), shell("Terminal 1", "/q"), shell("Terminal 1")], "/p");
+    expect(list.map((t) => t.name)).toEqual(["Terminal 1", "Terminal 2", "Terminal 10"]);
   });
 
   it("numbers the diff lines per file", () => {

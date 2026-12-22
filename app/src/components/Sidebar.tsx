@@ -1,11 +1,12 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings } from "lucide-react";
+import { Archive, Bot, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings, SquareTerminal, X } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { baseName, columnOf, sessionsOf, STATE_NAMES, nested } from "../store/board";
+import { baseName, columnOf, sessionsOf, STATE_NAMES, nested, terminalsOf } from "../store/board";
+import { ContextMenu } from "./ContextMenu";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
@@ -26,13 +27,15 @@ export async function addProject(): Promise<string | null> {
 
 export function Sidebar() {
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
+  const terminals = useApp((s) => s.terminals);
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
   const keys = useApp(useShallow((s) => bindings(s.settings.shortcuts)));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const { open, jumpOldest } = useApp.getState();
+  const [menu, setMenu] = useState<{ project: string; x: number; y: number } | null>(null);
+  const { open, jumpOldest, openTerminal, closeTerminal } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
   const turns = count("turn");
   const working = count("working");
@@ -77,10 +80,24 @@ export function Sidebar() {
         <span className="grp">Projects</span>
         {projects.map((p) => {
           const sessions = sessionsOf(agents, p);
-          const expanded = sessions.length > 0 && !collapsed[p];
+          const shells = terminalsOf(terminals, p);
+          const filled = sessions.length > 0 || shells.length > 0;
+          const expanded = filled && !collapsed[p];
           return (
             <div key={p}>
-              <div className="project">
+              <div
+                className="project"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ project: p, x: e.clientX, y: e.clientY });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+                  e.preventDefault();
+                  const at = e.currentTarget.getBoundingClientRect();
+                  setMenu({ project: p, x: at.left + 8, y: at.bottom });
+                }}
+              >
                 <button
                   title={p}
                   className={`nav ${filter === p ? "on" : ""}`}
@@ -91,7 +108,10 @@ export function Sidebar() {
                   <span className="ell">{baseName(p)}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
-                {sessions.length > 0 && (
+                <button className="fold" aria-label={`New terminal in ${baseName(p)}`} title="New terminal" onClick={() => void openTerminal(p)}>
+                  <SquareTerminal size={14} />
+                </button>
+                {filled && (
                   <button
                     className="fold"
                     aria-label={`Sessions of ${baseName(p)}`}
@@ -122,6 +142,24 @@ export function Sidebar() {
                       </button>
                     );
                   })}
+                  {shells.map((t) => {
+                    const on = view.name === "terminal" && view.id === t.id;
+                    return (
+                      <div key={t.id} className="project">
+                        <button
+                          className={`nav ${on ? "on" : ""}`}
+                          aria-current={on ? "page" : undefined}
+                          onClick={() => open({ name: "terminal", id: t.id })}
+                        >
+                          <SquareTerminal size={14} />
+                          <span className="ell">{t.name}</span>
+                        </button>
+                        <button className="fold" aria-label={`Close ${t.name} of ${baseName(p)}`} title="Close" onClick={() => void closeTerminal(t.id)}>
+                          <X size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -134,6 +172,16 @@ export function Sidebar() {
       <button className={`nav ${view.name === "settings" ? "on" : ""}`} style={{ marginTop: "auto", flex: "none" }} onClick={() => open({ name: "settings" })}>
         <Settings size={16} />Settings
       </button>
+      {menu && (
+        <ContextMenu
+          key={menu.project}
+          x={menu.x}
+          y={menu.y}
+          label={baseName(menu.project)}
+          items={[{ label: "New terminal", icon: <SquareTerminal size={14} />, run: () => void openTerminal(menu.project) }]}
+          onClose={() => setMenu(null)}
+        />
+      )}
       <UpdateButton />
       <LimitChip />
       <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>

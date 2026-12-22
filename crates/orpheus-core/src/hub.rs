@@ -31,9 +31,12 @@ use crate::{git_diff, now_ms, worktree};
 /// Guards against bots that keep replying to each other forever.
 mod auto_fix;
 mod automations;
+mod terminals;
 mod workers;
 
 pub use automations::Scheduled;
+use terminals::OpenTerminal;
+pub use terminals::ProjectTerminal;
 pub use workers::WorkerRequest;
 
 const MAX_THREAD_MESSAGES: usize = 30;
@@ -65,6 +68,8 @@ pub enum HubEvent {
     Message { message: Box<Message> },
     Settings { settings: Box<Settings> },
     Usage { usage: Vec<Usage> },
+    TerminalOpened { terminal: ProjectTerminal },
+    TerminalClosed { id: String },
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -234,6 +239,8 @@ pub struct Hub {
     config: Config,
     cli: PathBuf,
     inner: Mutex<Inner>,
+    /// Shells opened on a project, apart from the agents.
+    terminals: Mutex<BTreeMap<String, OpenTerminal>>,
     store: Mutex<Store>,
     settings: Mutex<Settings>,
     /// Plan limits, as the providers last reported them.
@@ -284,6 +291,7 @@ impl Hub {
             config,
             cli,
             inner: Mutex::new(inner),
+            terminals: Mutex::default(),
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
@@ -1182,6 +1190,7 @@ impl Hub {
 
     pub fn shutdown(&self) {
         self.closing.store(true, Ordering::Relaxed);
+        self.end_terminals();
         let ptys: Vec<_> = {
             let inner = self.inner.lock().unwrap();
             inner
@@ -1210,6 +1219,7 @@ impl Hub {
             .live
             .get(id)
             .map(|l| l.pty.clone())
+            .or_else(|| self.terminal_pty(id))
             .ok_or_else(|| anyhow!("the agent is not running"))
     }
 
@@ -1229,6 +1239,9 @@ impl Hub {
 
     /// User keystrokes. Covers what the hooks don't report.
     pub fn input(self: &Arc<Self>, id: &str, data: &str) -> Result<()> {
+        if let Some(pty) = self.terminal_pty(id) {
+            return pty.write(data.as_bytes());
+        }
         self.pty(id)?.write(data.as_bytes())?;
         // Enter, Esc or a number in the terminal answers the dialog there.
         let answers = matches!(data, "\r" | "\x1b" | "\x03")
