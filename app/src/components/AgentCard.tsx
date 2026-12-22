@@ -3,12 +3,12 @@ import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
+import { AgentAvatar } from "./AgentAvatar";
 import { AgentRow } from "./AgentRow";
 import { showMenu } from "./ContextMenu";
 import { agentMenu } from "./menus";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
-import { Avatar } from "./Sprite";
 import { useProjectName } from "../lib/useProjectName";
 
 export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: number; workers?: Agent[] }) {
@@ -31,7 +31,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
   return (
     <article className={`card ${asking ? "turn" : ""}`} onContextMenu={(e) => showMenu(e, agentMenu(agent))}>
       <div className="row">
-        <Avatar bot={agent.bot} />
+        <AgentAvatar agent={agent} />
         <span style={{ minWidth: 0 }}>
           <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>
             {agent.bot ?? agent.kind}
