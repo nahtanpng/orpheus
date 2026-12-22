@@ -1470,18 +1470,18 @@ fn project_terminals_are_shells_apart_from_the_agents() {
     assert_eq!(other.name, "Terminal 1");
     assert!(f.hub.open_terminal("/no/such/folder").is_err());
 
-    // Each is a shell at the root of its project, with no identity.
+    // Each is a shell at the root of its project, with no identity. A marker file
+    // tells the folder: Git Bash writes a Windows path its own way.
+    std::fs::write(f.repo.join("at-root"), "").unwrap();
     let (first, second) = (terminal(&f.hub, &one.id), terminal(&f.hub, &two.id));
     f.hub
         .input(
             &one.id,
-            "echo \"at $(pwd) as [$ORPHEUS_TOKEN$ORPHEUS_AGENT_ID]\"\r",
+            "test -f at-root && echo \"root:[$ORPHEUS_TOKEN$ORPHEUS_AGENT_ID]\"\r",
         )
         .unwrap();
-    wait_for("the folder", || {
-        contains(&first, &format!("at {project} as []"))
-    });
-    assert!(!contains(&second, "at "));
+    wait_for("the folder", || contains(&first, "root:[]"));
+    assert!(!contains(&second, "root:"));
     f.hub.resize(&one.id, 90, 20).unwrap();
 
     // They are not agents and leave the limit alone.
