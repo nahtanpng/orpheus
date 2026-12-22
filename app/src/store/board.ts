@@ -1,6 +1,6 @@
 // Board rules without React, so they can be tested.
 import { locale, t } from "../i18n";
-import type { Agent, AgentKind, AgentState, HubEvent, LimitWindow, Message, Sum, Tokens, Usage } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -92,6 +92,11 @@ export function longestWaiting(agents: Agent[]): Agent | undefined {
 /** A project's sessions, newest first. The order ignores state so rows don't jump around. */
 export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);
+}
+
+/** A project's terminals, by number. */
+export function terminalsOf(terminals: ProjectTerminal[], project: string): ProjectTerminal[] {
+  return terminals.filter((t) => t.project === project).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 }
 
 /** Whether an exited agent can be started again. */
@@ -302,6 +307,7 @@ export interface Data {
   agents: Record<string, Agent>;
   messages: Message[];
   usage: Usage[];
+  terminals: ProjectTerminal[];
 }
 
 export function reduce(data: Data, event: HubEvent): Data {
@@ -317,6 +323,10 @@ export function reduce(data: Data, event: HubEvent): Data {
       return data;
     case "usage":
       return { ...data, usage: event.usage };
+    case "terminal_opened":
+      return { ...data, terminals: [...data.terminals.filter((t) => t.id !== event.terminal.id), event.terminal] };
+    case "terminal_closed":
+      return { ...data, terminals: data.terminals.filter((t) => t.id !== event.id) };
     case "message":
       return data.messages.some((m) => m.id === event.message.id)
         ? data

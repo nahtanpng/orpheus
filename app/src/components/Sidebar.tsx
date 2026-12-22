@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings, SquareTerminal, X } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
@@ -7,7 +7,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { columnOf, sessionsOf, nested } from "../store/board";
+import { columnOf, sessionsOf, nested, terminalsOf } from "../store/board";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
@@ -33,13 +33,14 @@ export function Sidebar() {
   const t = useT();
   const pname = useProjectName();
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
+  const terminals = useApp((s) => s.terminals);
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
   const keys = useApp(useShallow((s) => bindings(s.settings.shortcuts)));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const { open, jumpOldest } = useApp.getState();
+  const { open, jumpOldest, openTerminal, closeTerminal } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
   const turns = count("turn");
   const working = count("working");
@@ -88,7 +89,9 @@ export function Sidebar() {
         <span className="grp">{t.sidebar.projects}</span>
         {projects.map((p) => {
           const sessions = sessionsOf(agents, p);
-          const expanded = sessions.length > 0 && !collapsed[p];
+          const shells = terminalsOf(terminals, p);
+          const filled = sessions.length > 0 || shells.length > 0;
+          const expanded = filled && !collapsed[p];
           return (
             <div key={p}>
               <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
@@ -102,7 +105,10 @@ export function Sidebar() {
                   <span className="ell">{pname(p)}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
-                {sessions.length > 0 && (
+                <button className="fold" aria-label={t.menu.newTerminalIn(pname(p))} title={t.menu.newTerminal} onClick={() => void openTerminal(p)}>
+                  <SquareTerminal size={14} />
+                </button>
+                {filled && (
                   <button
                     className="fold"
                     aria-label={t.sidebar.sessionsOf(pname(p))}
@@ -132,6 +138,24 @@ export function Sidebar() {
                         <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         <span className="ell">{title}</span>
                       </button>
+                    );
+                  })}
+                  {shells.map((shell) => {
+                    const on = view.name === "terminal" && view.id === shell.id;
+                    return (
+                      <div key={shell.id} className="project">
+                        <button
+                          className={`nav ${on ? "on" : ""}`}
+                          aria-current={on ? "page" : undefined}
+                          onClick={() => open({ name: "terminal", id: shell.id })}
+                        >
+                          <SquareTerminal size={14} />
+                          <span className="ell">{shell.name}</span>
+                        </button>
+                        <button className="fold" aria-label={t.sidebar.closeTerminal(shell.name, pname(p))} title={t.common.close} onClick={() => void closeTerminal(shell.id)}>
+                          <X size={14} />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>

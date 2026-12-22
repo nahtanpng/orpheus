@@ -8,6 +8,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
 - **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
+- **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
 - **Revisão:** Um diff com comentários por linha, pull requests, checks e comentários de revisão, e merge.
 - **Bots:** Agentes que você define, com instruções e memória próprias, que trocam mensagens.
 - **Equipes:** Coordenadores com workers, e disputas entre 2 a 4 agentes.
@@ -34,7 +35,7 @@ Não há bots prontos: crie os seus na tela Bots.
 
 Instalado a partir de um release, o Orpheus procura uma versão nova quando abre e a cada 6 horas, baixa em segundo plano e mostra “Restart to update” na barra lateral. Nada reinicia até você clicar. Instalado por `.deb` ou `.rpm`, ele pede a sua senha. Uma build do código não se atualiza sozinha: atualize o repositório e compile de novo.
 
-A atualização não para os agentes. Se ainda houver agentes rodando na versão anterior, o Orpheus avisa: quando terminarem, use “Quit and stop agents” na bandeja e abra o app de novo.
+A atualização não para os agentes nem os terminais de projeto. Se ainda houver algum rodando na versão anterior, o Orpheus avisa: quando terminarem, use “Quit and stop agents” na bandeja e abra o app de novo.
 
 ## Uso
 
@@ -58,6 +59,12 @@ A atualização não para os agentes. Se ainda houver agentes rodando na versão
 - Uma tarefa do Claude tem um alternador "Chat | Terminal", lembrado para todas; o padrão é o terminal. O chat é a mesma sessão: é lido da transcrição do Claude e o que você envia é digitado no terminal, então as respostas chegam inteiras, não palavra por palavra. Cada ferramenta ocupa uma linha (clique para ver a saída), as edições levam à aba Diff, os subagentes abrem à parte, e permissões e perguntas são respondidas ali. Login, confiança na pasta, aprovação de plano, perguntas múltiplas e menus continuam no terminal; o chat avisa quando está esperando lá. Uma mensagem enviada enquanto o Claude trabalha fica na fila do próprio Claude, e Stop (`Esc`) interrompe o turno. Uma tarefa encerrada mantém a conversa inteira, mesmo depois de o daemon reiniciar, e enviar uma mensagem a retoma; abrir a tarefa nunca retoma.
 - Para editar na mão, a tarefa tem **Open in editor** (a seta escolhe outro editor; em Settings, Editor você define o comando, como `zed` ou `code -n`) e uma visão **Editor** ao lado de Chat e Terminal. A visão Editor é o VS Code (code-server) rodando no seu computador, na pasta da tarefa; na primeira vez ele é baixado na página Editor das Settings (uns 220 MB, conferido contra um checksum fixo). Ele escuta só em `127.0.0.1`, mantém até 3 tarefas abertas ao mesmo tempo e compartilha configurações e extensões entre elas. O agente e você editam os mesmos arquivos no disco, então o Diff e o pull request veem os dois; enquanto o agente trabalha, a visão Editor avisa e oferece Pause.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
+
+### Terminais de projeto
+
+- O ícone de terminal num projeto da barra lateral, “New terminal” no menu do botão direito dele, ou “New terminal in <projeto>” na busca (`Ctrl K`) abre um shell na raiz do projeto. Um projeto pode ter vários; eles são listados abaixo dele, depois das tarefas.
+- Eles não são tarefas: não têm cartão, não contam no limite de agentes e nunca notificam você. Para um terminal numa worktree ou com cartão próprio, crie uma tarefa com o agente Terminal.
+- “Close” na tela dele, ou o X na barra lateral, encerra na hora o shell e o que roda nele, sem perguntar. Um shell que termina sai da lista sozinho. Os terminais continuam abertos quando você fecha a janela, mas não quando o daemon para.
 
 ### Revisão, pull requests e merge
 
@@ -109,7 +116,7 @@ Eles podem ser mudados em Settings.
 ## Daemon em segundo plano
 
 - Os agentes rodam num daemon em segundo plano (`orpheus-app daemon`), iniciado pelo app e acessado por `orpheus.sock` na pasta de dados. O log dele é o `daemon.log`, ao lado.
-- "Quit" na bandeja, ou fechar a janela, deixa os agentes rodando. "Quit and stop agents" encerra os agentes e o daemon. As notificações só aparecem com o app aberto.
+- "Quit" na bandeja, ou fechar a janela, deixa os agentes e os terminais de projeto rodando. "Quit and stop agents" encerra todos eles e o daemon. As notificações só aparecem com o app aberto.
 
 ## Configuração
 

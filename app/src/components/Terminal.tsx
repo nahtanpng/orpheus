@@ -29,7 +29,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
   const gone = useRef(onGone);
   gone.current = onGone;
 
-  // The paths go where the agent's cursor is; nothing is sent.
+  // The paths go where the cursor is; nothing is sent.
   const insert = (paths: string[]) => {
     handle.current?.paste(insertPaths("", 0, paths));
     handle.current?.focus();
@@ -138,7 +138,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
         <div className="dropzone">
           <div style={{ textAlign: "center" }}>
             <strong className="u-bold">{t.terminal.drop}</strong>
-            <div className="meta">{t.terminal.dropHint}</div>
+            <div className="meta">{agentKeys ? t.terminal.dropHint : t.terminal.shellDropHint}</div>
           </div>
         </div>
       )}
