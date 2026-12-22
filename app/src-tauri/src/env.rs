@@ -31,11 +31,7 @@ fn leave_appimage() {
     let Some(appdir) = std::env::var_os("APPDIR").map(PathBuf::from) else {
         return;
     };
-    for (key, value) in std::env::vars() {
-        let cleaned = without(&value, &appdir);
-        if cleaned.as_deref() == Some(value.as_str()) {
-            continue;
-        }
+    for (key, cleaned) in cleaned_vars(&appdir) {
         // SAFETY: the daemon has a single thread at this point.
         unsafe {
             match cleaned {
@@ -44,9 +40,42 @@ fn leave_appimage() {
             }
         }
     }
-    for key in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
+    for key in APPIMAGE_VARS {
         // SAFETY: as above.
         unsafe { std::env::remove_var(key) };
+    }
+}
+
+const APPIMAGE_VARS: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
+
+/// The variables that mention the mount, each with its value without it
+/// (`None`: nothing is left).
+fn cleaned_vars(appdir: &Path) -> Vec<(String, Option<String>)> {
+    std::env::vars()
+        .filter_map(|(key, value)| {
+            let cleaned = without(&value, appdir);
+            (cleaned.as_deref() != Some(value.as_str())).then_some((key, cleaned))
+        })
+        .collect()
+}
+
+/// For a program the app starts (an editor, a web editor server): the same
+/// clean-up, on the child alone, since the app itself needs its mount.
+pub fn leave_appimage_for(command: &mut std::process::Command) {
+    let Some(appdir) = std::env::var_os("APPDIR").map(PathBuf::from) else {
+        return;
+    };
+    if appimage().is_none() {
+        return;
+    }
+    for (key, cleaned) in cleaned_vars(&appdir) {
+        match cleaned {
+            Some(cleaned) => command.env(&key, cleaned),
+            None => command.env_remove(&key),
+        };
+    }
+    for key in APPIMAGE_VARS {
+        command.env_remove(key);
     }
 }
 

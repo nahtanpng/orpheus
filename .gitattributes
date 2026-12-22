@@ -1,0 +1,2 @@
+# One line ending everywhere, so a Windows checkout builds and tests the same.
+* text=auto eol=lf

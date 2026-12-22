@@ -1,6 +1,7 @@
 // The chat view of a Claude agent: its entries, the messages not seen yet and
 // the choice between chat and terminal.
 
+import { t } from "../i18n";
 import type { ChatEntry } from "../lib/ipc";
 import { insertPaths } from "./board";
 
@@ -80,23 +81,23 @@ export function settle(pending: Pending[], items: Item[]): Pending[] {
   return left.length === pending.length ? pending : left;
 }
 
-const VERBS: Record<string, string> = {
-  Bash: "Ran",
-  Read: "Read",
-  Edit: "Edited",
-  MultiEdit: "Edited",
-  NotebookEdit: "Edited",
-  Write: "Wrote",
-  Grep: "Searched",
-  Glob: "Searched",
-  WebSearch: "Searched",
-  WebFetch: "Fetched",
-  AskUserQuestion: "Asked",
-  ExitPlanMode: "Planned",
+const VERBS: Record<string, keyof ReturnType<typeof t>["verbs"]> = {
+  Bash: "ran",
+  Read: "read",
+  Edit: "edited",
+  MultiEdit: "edited",
+  NotebookEdit: "edited",
+  Write: "wrote",
+  Grep: "searched",
+  Glob: "searched",
+  WebSearch: "searched",
+  WebFetch: "fetched",
+  AskUserQuestion: "asked",
+  ExitPlanMode: "planned",
 };
 
 /** How a call is named in its line; an MCP tool by its server and name. */
-export const verb = (name: string) => VERBS[name] ?? name.replace(/^mcp__/, "").replaceAll("__", " · ");
+export const verb = (name: string) => (VERBS[name] && t().verbs[VERBS[name]]) ?? name.replace(/^mcp__/, "").replaceAll("__", " · ");
 
 /** A path inside the task's folder is shown from there. */
 export const relative = (path: string, cwd: string) => (path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path);

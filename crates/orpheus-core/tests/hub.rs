@@ -1,6 +1,5 @@
 //! End-to-end hub with fake agents (a script in place of claude).
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,9 +12,11 @@ use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
 use orpheus_core::merge::{Blocker, Method};
 use orpheus_core::messages::{MessageKind, SendRequest};
+use orpheus_core::platform::canonical;
 use orpheus_core::question::Answer;
 use orpheus_core::settings::Settings;
 use orpheus_core::status::HookEvent;
+use orpheus_core::test_support::{script, sh_path, shell, true_program};
 use orpheus_core::{
     Agent, AgentState, Config, CreateAgent, Hub, HubEvent, RaceRequest, Runner, WorkerRequest,
     worktree,
@@ -29,8 +30,15 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(|_| {})
+}
+
+/// `seed` writes into the data folder before the hub starts.
+fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = canonical(dir.path()).unwrap();
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    seed(&root.join("data"));
     let repo = root.join("repo");
     std::fs::create_dir(&repo).unwrap();
     for args in [
@@ -38,6 +46,8 @@ fn fixture() -> Fixture {
         &["config", "user.email", "test@example.com"],
         &["config", "user.name", "Test"],
         &["config", "commit.gpgsign", "false"],
+        // A global `core.autocrlf` would rewrite the files these tests compare.
+        &["config", "core.autocrlf", "false"],
     ] {
         worktree::git(&repo, args).unwrap();
     }
@@ -47,8 +57,7 @@ fn fixture() -> Fixture {
 
     // The fake agent echoes whatever it receives.
     let fake = root.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nstty -echo\nexec cat\n").unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script(&fake, "#!/bin/sh\nstty -echo\nexec cat\n");
 
     for name in ["dev", "reviewer"] {
         let bot = root.join("bots").join(name);
@@ -64,9 +73,10 @@ fn fixture() -> Fixture {
         cli_command: vec!["true".into()],
         programs: Programs {
             claude: fake.to_string_lossy().into_owned(),
-            codex: "true".into(),
-            shell: "sh".into(),
+            codex: true_program(),
+            shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     })
     .unwrap();
@@ -124,9 +134,9 @@ fn worktree_and_diff() {
     // A user setting that renames the prefixes the interface relies on.
     worktree::git(&f.repo, &["config", "diff.mnemonicPrefix", "true"]).unwrap();
     let a = new_dev(&f, true);
-    assert_eq!(a.branch.as_deref(), Some("fix-the-login"));
+    assert_eq!(a.branch.as_deref(), Some("fix-login"));
     let tree = Path::new(a.worktree.as_deref().unwrap());
-    assert!(tree.starts_with(f.dir.path().canonicalize().unwrap().join("worktrees")));
+    assert!(tree.starts_with(canonical(f.dir.path()).unwrap().join("worktrees")));
 
     std::fs::write(tree.join("a.txt"), "two\n").unwrap();
     std::fs::write(tree.join("new.txt"), "x\ny\n").unwrap();
@@ -142,7 +152,7 @@ fn worktree_and_diff() {
 
     // A second agent with the same title gets another branch.
     let b = new_dev(&f, true);
-    assert_eq!(b.branch.as_deref(), Some("fix-the-login-2"));
+    assert_eq!(b.branch.as_deref(), Some("fix-login-2"));
     f.hub.shutdown();
 }
 
@@ -409,10 +419,9 @@ fn bots_are_created_edited_and_moved_to_trash() {
 #[test]
 fn the_daemon_runs_agents_for_its_clients() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = canonical(dir.path()).unwrap();
     let fake = root.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nstty -echo\necho ready\nexec cat\n").unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script(&fake, "#!/bin/sh\nstty -echo\necho ready\nexec cat\n");
     let config = Config {
         data_dir: root.join("data"),
         bots_dir: root.join("bots"),
@@ -420,9 +429,10 @@ fn the_daemon_runs_agents_for_its_clients() {
         cli_command: vec!["true".into()],
         programs: Programs {
             claude: fake.to_string_lossy().into_owned(),
-            codex: "true".into(),
-            shell: "sh".into(),
+            codex: true_program(),
+            shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     };
     let server = std::thread::spawn(move || daemon::serve(config).unwrap());
@@ -498,8 +508,8 @@ fn the_daemon_runs_agents_for_its_clients() {
 fn an_exited_agent_resumes_its_conversation() {
     let f = fixture();
     // This fake also shows the arguments it received.
-    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+    let fake = canonical(f.dir.path()).unwrap().join("fake-claude");
+    script(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n");
 
     let a = new_dev(&f, false);
     assert!(f.hub.resume_agent(&a.id).is_err(), "still running");
@@ -528,8 +538,8 @@ fn an_exited_agent_resumes_its_conversation() {
 fn the_chat_is_read_from_the_transcript_and_resumes_the_agent() {
     let f = fixture();
     // This fake also shows the arguments it received.
-    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+    let fake = canonical(f.dir.path()).unwrap().join("fake-claude");
+    script(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n");
     let a = new_dev(&f, false);
     let none = f.hub.chat(&a.id, None, None).unwrap();
     assert!(none.entries.is_empty() && none.cursor.is_none() && !none.reset);
@@ -596,7 +606,7 @@ fn archived_agents_can_be_listed_and_restored() {
 #[test]
 fn settings_are_saved_and_used_by_new_agents() {
     let f = fixture();
-    let root = f.dir.path().canonicalize().unwrap();
+    let root = canonical(f.dir.path()).unwrap();
     assert_eq!(f.hub.settings(), Settings::default());
 
     let mut wanted = Settings {
@@ -621,8 +631,8 @@ fn settings_are_saved_and_used_by_new_agents() {
 #[test]
 fn the_requested_model_wins_and_reaches_the_agent() {
     let f = fixture();
-    let fake = f.dir.path().canonicalize().unwrap().join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n").unwrap();
+    let fake = canonical(f.dir.path()).unwrap().join("fake-claude");
+    script(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n");
     let a = f
         .hub
         .create_agent(CreateAgent {
@@ -696,7 +706,9 @@ fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
 
     let draft = f.hub.pr_draft(&a.id).unwrap();
     assert_eq!(draft.base, "main");
-    assert_eq!(draft.body, "- b.txt");
+    // The agent's last message leads the body, and the startup timer can
+    // replace it on a slow machine, so only the commit list is checked.
+    assert!(draft.body.ends_with("- b.txt"), "{}", draft.body);
     f.hub.shutdown();
 }
 
@@ -764,8 +776,13 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     assert_eq!(report.total.usd, 1.0);
     assert_eq!(report.bots[0].name, "dev");
     assert!(report.tasks[0].archived);
+    // The same spend, day by day: all on the 14th.
+    assert_eq!(report.days.len(), 1);
+    assert_eq!(report.days[0].name, "2026-12-14");
+    assert_eq!(report.days[0].sum.usd, report.total.usd);
     let later = f.hub.spend_report(Some("2026-12-15T00"), None).unwrap();
     assert!(later.tasks.is_empty());
+    assert!(later.days.is_empty());
     f.hub.shutdown();
 }
 
@@ -842,10 +859,7 @@ fn a_race_keeps_only_the_picked_runner() {
     let runners = race(3, false).unwrap();
     assert!(runners.iter().all(|a| a.race == runners[0].race));
     let branches: Vec<_> = runners.iter().map(|a| a.branch.clone().unwrap()).collect();
-    assert_eq!(
-        branches,
-        [1, 2, 3].map(|n| format!("race/fix-the-login-{n}"))
-    );
+    assert_eq!(branches, [1, 2, 3].map(|n| format!("race/fix-login-{n}")));
 
     // A loser with work of its own is discarded all the same.
     let lost = PathBuf::from(runners[0].worktree.as_deref().unwrap());
@@ -914,6 +928,9 @@ fn a_worker_report_wakes_its_coordinator() {
     assert_eq!(worker.title, "Write the tests");
     assert!(worker.worktree.is_some());
     assert_eq!(worker.base_branch.as_deref(), Some("main"));
+    // A worker runs on its own default model, not the coordinator's.
+    assert_eq!(worker.model.as_deref(), Some("sonnet"));
+    assert_eq!(lead.model, None);
     let near = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
 
@@ -936,8 +953,34 @@ fn a_worker_report_wakes_its_coordinator() {
     done(&f, &worker.id).unwrap();
 
     let other = new_dev(&f, false);
-    let diff = WorkerRequest::Diff { id: worker.id };
+    let diff = WorkerRequest::Diff {
+        id: worker.id,
+        full: false,
+        paths: vec![],
+    };
     assert!(f.hub.worker(&other.id, diff).is_err(), "not its worker");
+    f.hub.shutdown();
+}
+
+#[test]
+fn reports_that_piled_up_reach_the_coordinator_in_one_turn() {
+    let f = fixture();
+    let lead = coordinator(&f, false);
+    let screen = terminal(&f.hub, &lead.id);
+    let first = start_worker(&f, &lead.id, false).unwrap();
+    let second = start_worker(&f, &lead.id, false).unwrap();
+    for (worker, body) in [(&first, "First report"), (&second, "Second report")] {
+        let request = WorkerRequest::Done {
+            outcome: "succeeded".parse().unwrap(),
+            body: body.into(),
+        };
+        f.hub.worker(&worker.id, request).unwrap();
+    }
+    // One Stop is one turn ending: both reports must be in what it delivers.
+    f.hub.handle_hook(&lead.id, &event("Stop"));
+    wait_for("both reports", || {
+        contains(&screen, "First report") && contains(&screen, "Second report")
+    });
     f.hub.shutdown();
 }
 
@@ -1024,7 +1067,7 @@ fn a_worktree_is_prepared_once_its_commands_are_trusted() {
         f.repo.join(".orpheus.toml"),
         format!(
             "setup = \"echo preparing; touch .env.done\"\narchive = \"touch {}\"\nshared = [\"deps\"]\ncopy = [\".env\"]\n",
-            marker.display()
+            sh_path(&marker)
         ),
     )
     .unwrap();
@@ -1075,7 +1118,7 @@ fn a_failed_setup_shows_on_the_card_and_stops_with_the_agent() {
         f.repo.join(".orpheus.toml"),
         format!(
             "setup = \"sleep 30 & echo $! > {0}; wait\"\n",
-            child.display()
+            sh_path(&child)
         ),
     )
     .unwrap();
@@ -1098,9 +1141,11 @@ fn a_failed_setup_shows_on_the_card_and_stops_with_the_agent() {
     assert!(card.last_message.contains("exit 3"));
 
     until(|| std::fs::read_to_string(&child).is_ok_and(|s| s.ends_with('\n')));
+    #[cfg_attr(windows, allow(unused_variables))]
     let pid = std::fs::read_to_string(&child).unwrap();
     f.hub.kill_agent(&agent.id);
     // Gone, or a zombie waiting to be reaped. `ps` also works on macOS.
+    #[cfg(unix)]
     until(|| {
         let ps = std::process::Command::new("ps")
             .args(["-o", "stat=", "-p", pid.trim()])
@@ -1110,15 +1155,10 @@ fn a_failed_setup_shows_on_the_card_and_stops_with_the_agent() {
     });
 }
 
-fn script(path: &Path, text: &str) {
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 #[test]
 fn pull_request_feedback_goes_to_the_agent_and_resumes_it() {
     let f = fixture();
-    let root = f.dir.path().canonicalize().unwrap();
+    let root = canonical(f.dir.path()).unwrap();
     // Also prints the arguments, to see what a resume was started with.
     script(
         &root.join("fake-claude"),
@@ -1194,6 +1234,38 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
 }
 
 #[test]
+fn an_automation_waits_while_its_plan_is_nearly_used_up() {
+    let reset = orpheus_core::now_ms() + 3_600_000;
+    let f = fixture_with(|data| {
+        let usage = format!(
+            r#"[{{"provider":"claude","windows":[{{"label":"5-hour","used_percent":97.0,"resets_at":{reset}}}],"updated_at":1}}]"#
+        );
+        std::fs::write(data.join("usage.json"), usage).unwrap();
+    });
+    let saved = f
+        .hub
+        .save_automation(Automation {
+            name: "Nightly".into(),
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "look around".into(),
+            schedule: "cron * * * * *".into(),
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub.run_due_automations(saved.since + 61_000);
+    let runs = f.hub.automation_runs(&saved.id).unwrap();
+    assert_eq!(runs[0].status, RunStatus::SkippedPlan);
+    assert_eq!(runs[0].detail, "5-hour at 97%");
+    assert!(f.hub.agents().is_empty());
+
+    // Asking for it by hand is a choice, and still works.
+    let run = f.hub.run_automation(&saved.id).unwrap();
+    assert_eq!(run.status, RunStatus::Ran);
+    f.hub.shutdown();
+}
+
+#[test]
 fn an_automation_runs_when_due_unless_the_precheck_fails() {
     let f = fixture();
     let draft = Automation {
@@ -1241,7 +1313,7 @@ fn an_automation_runs_when_due_unless_the_precheck_fails() {
 #[test]
 fn auto_fix_sends_each_new_failure_and_gives_up_after_three() {
     let f = fixture();
-    let root = f.dir.path().canonicalize().unwrap();
+    let root = canonical(f.dir.path()).unwrap();
     let head = root.join("head");
     std::fs::write(&head, "a").unwrap();
     script(
@@ -1254,7 +1326,7 @@ case "$1 $2" in
 "api graphql") echo '{{}}' ;;
 esac
 "#,
-            head.display()
+            sh_path(&head)
         ),
     );
     let agent = f
@@ -1444,4 +1516,18 @@ fn project_terminals_are_shells_apart_from_the_agents() {
         f.hub.terminals().is_empty() && !alive(&pid)
     });
     assert!(f.hub.open_terminal(&project).is_err());
+}
+
+#[test]
+fn a_project_can_be_taken_off_the_list_without_touching_its_folder() {
+    let f = fixture();
+    let root = f.hub.add_project(&f.repo.to_string_lossy()).unwrap();
+    assert!(f.hub.projects().unwrap().contains(&root));
+    f.hub.open_terminal(&root).unwrap();
+    f.hub.remove_project(&root).unwrap();
+    assert!(!f.hub.projects().unwrap().contains(&root));
+    assert!(f.hub.terminals().is_empty());
+    assert!(f.repo.is_dir());
+    // Removing what is not there is not an error.
+    f.hub.remove_project(&root).unwrap();
 }

@@ -22,6 +22,9 @@ pub struct Pty {
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    /// Ends the agent together with what it started.
+    #[cfg(windows)]
+    job: Option<crate::platform::Job>,
     output: Arc<Mutex<Output>>,
 }
 
@@ -56,7 +59,9 @@ impl Pty {
             })
             .context("opening the pseudo-terminal")?;
 
-        let mut cmd = CommandBuilder::new(spec.program);
+        let (program, leading) = crate::platform::launch_target(spec.program);
+        let mut cmd = CommandBuilder::new(&program);
+        cmd.args(&leading);
         cmd.args(spec.args);
         cmd.cwd(spec.cwd);
         for (key, _) in std::env::vars() {
@@ -76,11 +81,19 @@ impl Pty {
             .with_context(|| format!("running {}", spec.program))?;
         drop(pair.slave);
 
+        #[cfg(windows)]
+        let job = child.as_raw_handle().and_then(|handle| {
+            let job = crate::platform::Job::new().ok()?;
+            job.assign(handle).ok()?;
+            Some(job)
+        });
         let mut reader = pair.master.try_clone_reader()?;
         let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
         let output = Arc::new(Mutex::new(Output::default()));
         let pty = Arc::new(Pty {
             killer: Mutex::new(child.clone_killer()),
+            #[cfg(windows)]
+            job,
             master: Mutex::new(pair.master),
             writer: writer.clone(),
             output: output.clone(),
@@ -88,12 +101,30 @@ impl Pty {
 
         std::thread::spawn(move || {
             let mut chunk = [0u8; 8192];
+            // ConPTY opens with a cursor position query and waits for the answer.
+            #[cfg(windows)]
+            let mut starting = true;
             loop {
                 let n = match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => n,
                 };
-                let data = &chunk[..n];
+                #[cfg_attr(not(windows), allow(unused_mut))]
+                let mut data = &chunk[..n];
+                // Answered here and kept out of the buffer: a terminal that opens
+                // later would replay it and answer again, into the agent's input.
+                #[cfg(windows)]
+                let without_query: Vec<u8>;
+                #[cfg(windows)]
+                if starting && let Some(at) = data.windows(4).position(|w| w == b"\x1b[6n") {
+                    starting = false;
+                    answer_queries(b"\x1b[6n", &writer);
+                    without_query = [&data[..at], &data[at + 4..]].concat();
+                    data = &without_query;
+                    if data.is_empty() {
+                        continue;
+                    }
+                }
                 {
                     let mut out = output.lock().unwrap();
                     out.buffer.extend(data);
@@ -163,7 +194,9 @@ impl Pty {
     }
 
     /// Hangs up everything in the foreground of the terminal, like closing it.
+    /// Windows has no hang-up: `kill` ends the whole tree there.
     pub fn hang_up(&self) {
+        #[cfg(unix)]
         if let Some(group) = self.master.lock().unwrap().process_group_leader() {
             // SAFETY: plain signal to a group id the terminal just reported.
             unsafe { libc::killpg(group, libc::SIGHUP) };
@@ -172,6 +205,10 @@ impl Pty {
 
     pub fn kill(&self) {
         let _ = self.killer.lock().unwrap().kill();
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            job.kill();
+        }
     }
 }
 

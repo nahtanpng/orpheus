@@ -13,6 +13,7 @@ const files = import.meta.glob<string>("../../../design/sprites/avatars/*.svg", 
 const AVATARS = Object.fromEntries(
   Object.entries(files).map(([path, url]) => [path.split("/").pop()!.replace(".svg", ""), url]),
 );
+export const avatarUrl = (name: string) => AVATARS[name] ?? AVATARS.agent;
 /** Gallery to pick a bot's avatar; "agent" is for agents without a bot. */
 export const GALLERY = Object.keys(AVATARS).filter((n) => n !== "agent").sort();
 
@@ -23,9 +24,12 @@ export function AvatarImage({ name, size = 32 }: { name: string; size?: 16 | 32 
 /** The avatar chosen for the bot; without one, a fixed pick derived from the name. */
 export function useAvatarName(bot: string | null | undefined): string {
   const chosen = useApp((s) => s.bots.find((b) => b.name === bot)?.avatar);
-  if (!bot) return "agent";
-  if (chosen && chosen in AVATARS) return chosen;
-  const hash = [...bot].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return bot ? avatarName({ name: bot, avatar: chosen ?? null }) : "agent";
+}
+
+export function avatarName(bot: { name: string; avatar: string | null }): string {
+  if (bot.avatar && bot.avatar in AVATARS) return bot.avatar;
+  const hash = [...bot.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   return GALLERY[hash % GALLERY.length];
 }
 

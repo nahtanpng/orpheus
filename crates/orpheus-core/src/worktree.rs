@@ -1,12 +1,11 @@
 //! Git worktrees, always through the command line.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new("git")
+    let out = crate::platform::command("git")
         .args(["-c", "core.quotepath=false"])
         .args(args)
         .current_dir(dir)
@@ -23,7 +22,8 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
 }
 
 pub fn repo_root(dir: &Path) -> Result<PathBuf> {
-    Ok(PathBuf::from(
+    // Git prints `C:/Users/x` on Windows; the rest of the system uses `C:\Users\x`.
+    Ok(crate::platform::native_path(
         git(dir, &["rev-parse", "--show-toplevel"])?.trim_end(),
     ))
 }
@@ -192,6 +192,8 @@ pub fn uncommitted(dir: &Path) -> Result<Vec<String>> {
 
 /// Without `force` git refuses if there are changes. The branch always stays.
 pub fn remove(repo: &Path, dir: &Path, force: bool) -> Result<()> {
+    crate::platform::wait_until_free(dir);
+    crate::project_config::unlink_shared(repo, dir);
     let dir = dir.to_str().context("worktree path is not UTF-8")?;
     let mut args = vec!["worktree", "remove"];
     if force {

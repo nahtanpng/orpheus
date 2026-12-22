@@ -1,7 +1,6 @@
 //! `.orpheus.toml`, at the root of a project: how a new worktree is prepared.
 
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -112,7 +111,7 @@ pub fn prepare(project: &Path, tree: &Path, config: &ProjectConfig) -> Result<()
     };
     for path in present(project, &config.shared)? {
         if let Some(to) = target(path)? {
-            std::os::unix::fs::symlink(project.join(path), to)
+            crate::platform::link(&project.join(path), &to)
                 .with_context(|| format!("linking {path}"))?;
             ignore_link(tree, path)?;
         }
@@ -123,6 +122,50 @@ pub fn prepare(project: &Path, tree: &Path, config: &ProjectConfig) -> Result<()
         }
     }
     Ok(())
+}
+
+/// Takes the links of `shared` out of a worktree, leaving what they point to.
+/// On Windows git follows a junction when it removes a worktree and deletes the
+/// files of the main checkout behind it, so this runs first. It needs no `shared`
+/// list that is still right: it also looks at every ignored folder git reports.
+pub fn unlink_shared(project: &Path, tree: &Path) {
+    #[cfg(windows)]
+    {
+        let is_link = |p: &Path| {
+            p.symlink_metadata()
+                .is_ok_and(|m| m.file_type().is_symlink())
+        };
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for place in [project, tree] {
+            if let Ok(config) = load(place) {
+                paths.extend(config.shared.iter().map(|p| tree.join(p)));
+            }
+        }
+        let listed = git(
+            tree,
+            &[
+                "ls-files",
+                "-z",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+            ],
+        )
+        .unwrap_or_default();
+        paths.extend(
+            listed
+                .split('\0')
+                .map(|p| p.trim_end_matches('/'))
+                .filter(|p| !p.is_empty())
+                .map(|p| tree.join(p)),
+        );
+        for link in paths.into_iter().filter(|p| is_link(p)) {
+            let _ = std::fs::remove_dir(&link).or_else(|_| std::fs::remove_file(&link));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (project, tree);
 }
 
 /// A pattern such as `node_modules/` matches folders only, so it misses the link.
@@ -151,22 +194,21 @@ fn ignore_link(tree: &Path, path: &str) -> Result<()> {
 pub fn run(command: &str, dir: &Path, limit: Duration) -> Result<()> {
     // A file rather than a pipe: nothing has to drain it while we wait.
     let mut errors = tempfile::tempfile()?;
-    let mut child = Command::new("sh")
-        .args(["-c", command])
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(errors.try_clone()?)
-        .process_group(0)
-        .spawn()?;
+    let (mut child, tree) = crate::platform::spawn_tree(
+        Command::new(crate::platform::shell_program())
+            .args(["-c", command])
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(errors.try_clone()?),
+    )?;
     let deadline = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
         if Instant::now() >= deadline {
-            // SAFETY: the child leads its own group and has not been reaped.
-            unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+            tree.kill(&mut child);
             child.wait()?;
             bail!("timed out after {} s", limit.as_secs());
         }
@@ -228,6 +270,57 @@ mod tests {
         assert!(checked("copy = [\"node_modules\"]").is_err());
         // What doesn't exist is left out.
         assert!(checked("copy = [\".env\"]\nshared = [\"node_modules\", \"nope\"]").is_ok());
+    }
+
+    #[test]
+    fn removing_a_worktree_leaves_what_its_links_point_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = crate::platform::canonical(dir.path()).unwrap();
+        let project = root.join("project");
+        std::fs::create_dir(&project).unwrap();
+        for args in [
+            &["init", "-q", "-b", "main"][..],
+            &["config", "user.email", "t@t"],
+            &["config", "user.name", "t"],
+            &["config", "core.autocrlf", "false"],
+        ] {
+            git(&project, args).unwrap();
+        }
+        std::fs::write(project.join(".gitignore"), "deps/\n").unwrap();
+        std::fs::create_dir(project.join("deps")).unwrap();
+        std::fs::write(project.join("deps/lib"), "lib").unwrap();
+        git(&project, &["add", "."]).unwrap();
+        git(&project, &["commit", "-q", "-m", "init"]).unwrap();
+
+        let tree = root.join("tree");
+        git(
+            &project,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat",
+                tree.to_str().unwrap(),
+            ],
+        )
+        .unwrap();
+        let config = ProjectConfig {
+            shared: vec!["deps".into()],
+            ..Default::default()
+        };
+        prepare(&project, &tree, &config).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(tree.join("deps/lib")).unwrap(),
+            "lib"
+        );
+
+        crate::worktree::remove(&project, &tree, false).unwrap();
+        assert!(!tree.exists());
+        assert_eq!(
+            std::fs::read_to_string(project.join("deps/lib")).unwrap(),
+            "lib"
+        );
     }
 
     #[test]

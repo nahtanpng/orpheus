@@ -2,6 +2,9 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api, type FileStat } from "../lib/ipc";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { type Comment, formatReview, parsePatch, sameLine } from "../store/board";
 
@@ -10,6 +13,7 @@ const CLASS = { add: "a", del: "d", hunk: "h", context: "" };
 const sum = (files: FileStat[], key: "added" | "removed") => files.reduce((total, f) => total + f[key], 0);
 
 export function DiffView({ id }: { id: string }) {
+  const t = useT();
   const fail = useApp((s) => s.fail);
   const stamp = useApp((s) => `${s.agents[id]?.added}:${s.agents[id]?.removed}`);
   const [diff, setDiff] = useState<{ files: FileStat[]; patch: string }>();
@@ -25,14 +29,14 @@ export function DiffView({ id }: { id: string }) {
     let stale = false;
     Promise.all([api.diffStats(id), api.diffPatch(id)])
       .then(([files, patch]) => !stale && setDiff({ files, patch }))
-      .catch((e) => fail(e, "Could not read the diff"));
+      .catch((e) => fail(e, texts().diff.readFailed));
     return () => {
       stale = true;
     };
   }, [id, stamp, fail]);
 
-  if (!diff) return <p className="meta" style={{ padding: 16, flex: 1 }}>loading…</p>;
-  if (diff.files.length === 0) return <p className="meta" style={{ padding: 16, flex: 1 }}>no changes</p>;
+  if (!diff) return <p className="meta" style={{ padding: 16, flex: 1 }}>{t.common.loading}</p>;
+  if (diff.files.length === 0) return <p className="meta" style={{ padding: 16, flex: 1 }}>{t.diff.noChanges}</p>;
   const file = diff.files.find((f) => f.path === selected) ?? diff.files[0];
 
   return (
@@ -40,9 +44,9 @@ export function DiffView({ id }: { id: string }) {
       <div className="filelist">
         <button className="row" style={{ flex: "none", height: 26, padding: "0 10px", fontSize: 12 }} aria-expanded={listed} onClick={() => setListed(!listed)}>
           {listed ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          {diff.files.length} {diff.files.length === 1 ? "file" : "files"}
+          {t.race.files(diff.files.length)}
           <span className="mono">
-            <span style={{ color: "var(--done)" }}>+{sum(diff.files, "added")}</span> <span style={{ color: "var(--del)" }}>−{sum(diff.files, "removed")}</span>
+            <span className="u-done">+{sum(diff.files, "added")}</span> <span className="u-del">−{sum(diff.files, "removed")}</span>
           </span>
         </button>
         {listed &&
@@ -53,9 +57,9 @@ export function DiffView({ id }: { id: string }) {
                 <span className="ell path">
                   <bdi dir="ltr">{f.path}</bdi>
                 </span>
-                <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                <span className="u-push u-nowrap">
                   {noted > 0 && <span style={{ color: "var(--turn)", marginRight: 8 }}>{noted} ✎</span>}
-                  <span style={{ color: "var(--done)" }}>+{f.added}</span> <span style={{ color: "var(--del)" }}>−{f.removed}</span>
+                  <span className="u-done">+{f.added}</span> <span className="u-del">−{f.removed}</span>
                 </span>
               </button>
             );
@@ -79,7 +83,7 @@ export function DiffView({ id }: { id: string }) {
           return (
             <Fragment key={key}>
               <div className={`dl ${CLASS[line.kind]}`}>
-                <button className="gutter" aria-label={`Comment on line ${at.line}`} title="Comment on this line" onClick={() => setEditing(key)}>
+                <button className="gutter" aria-label={t.diff.commentOnLine(at.line)} title={t.diff.commentOnThisLine} onClick={() => setEditing(key)}>
                   <span>{line.old}</span>
                   <span>{line.new}</span>
                 </button>
@@ -96,8 +100,8 @@ export function DiffView({ id }: { id: string }) {
                   <div className="note">
                     <span>{note.text}</span>
                     <div className="row">
-                      <button className="btn sm ghost" onClick={() => setEditing(key)}>Edit</button>
-                      <button className="btn sm ghost" onClick={() => comment(id, { ...note, text: "" })}>Delete</button>
+                      <button className="btn sm ghost" onClick={() => setEditing(key)}>{t.common.edit}</button>
+                      <button className="btn sm ghost" onClick={() => comment(id, { ...note, text: "" })}>{t.common.delete}</button>
                     </div>
                   </div>
                 )
@@ -112,15 +116,16 @@ export function DiffView({ id }: { id: string }) {
 }
 
 function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const t = useT();
   const [text, setText] = useState(initial);
   return (
     <div className="note">
       <textarea
-        aria-label="Comment"
+        aria-label={t.diff.comment}
         className="field"
         autoFocus
         value={text}
-        placeholder="What should change here?"
+        placeholder={t.diff.placeholder}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") onCancel();
@@ -131,8 +136,8 @@ function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (text:
         }}
       />
       <div className="row">
-        <button className="btn sm white" onClick={() => onSave(text)}>Save<span className="kbd">Ctrl Enter</span></button>
-        <button className="btn sm ghost" onClick={onCancel}>Cancel</button>
+        <button className="btn sm white" onClick={() => onSave(text)}>{t.common.save}<span className="kbd">Ctrl Enter</span></button>
+        <button className="btn sm ghost" onClick={onCancel}>{t.common.cancel}</button>
       </div>
     </div>
   );
@@ -140,11 +145,13 @@ function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (text:
 
 /** Sends the pending comments to the agent as one instruction. */
 function Review({ id, comments }: { id: string; comments: Comment[] }) {
+  const t = useT();
   const state = useApp((s) => s.agents[id]?.state);
   const { fail, toast } = useApp.getState();
   const [busy, setBusy] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   // With a dialog open the text would be taken as its answer.
-  const blocked = state === "exited" ? "Resume the agent to send them." : state === "needs_you" ? "Answer the agent's question first." : "";
+  const blocked = state === "exited" ? t.diff.resumeToSend : state === "needs_you" ? t.diff.answerFirst : "";
 
   const clear = () => useApp.setState((s) => ({ reviews: { ...s.reviews, [id]: [] } }));
 
@@ -154,19 +161,28 @@ function Review({ id, comments }: { id: string; comments: Comment[] }) {
       .instruct(id, formatReview(comments))
       .then(() => {
         clear();
-        toast({ text: "Comments sent to the agent." });
+        toast({ text: texts().diff.sent });
       })
-      .catch((e) => fail(e, "The comments were not sent"))
+      .catch((e) => fail(e, texts().diff.notSent))
       .finally(() => setBusy(false));
   };
 
   return (
     <div className="banner" style={{ borderBottom: 0, borderTop: "1px solid var(--line)" }}>
-      <strong style={{ fontWeight: 600 }}>{comments.length} {comments.length === 1 ? "comment" : "comments"}</strong>
+      <strong className="u-bold">{t.diff.comments(comments.length)}</strong>
       {blocked && <span className="meta">{blocked}</span>}
-      <span style={{ marginLeft: "auto" }} />
-      <button className="btn sm ghost" onClick={clear}>Discard all</button>
-      <button className="btn sm white" disabled={busy || !!blocked} onClick={send}>Send to agent</button>
+      <span className="u-push"/>
+      <button className="btn sm ghost" onClick={() => setDiscarding(true)}>{t.diff.discardAll}</button>
+      {discarding && (
+        <ConfirmDialog
+          title={t.diff.discardTitle(comments.length)}
+          hint={t.diff.discardHint}
+          action={t.diff.discardAll}
+          onClose={() => setDiscarding(false)}
+          onConfirm={() => (setDiscarding(false), clear())}
+        />
+      )}
+      <button className="btn sm white" disabled={busy || !!blocked} onClick={send}>{t.diff.sendToAgent}</button>
     </div>
   );
 }

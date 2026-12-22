@@ -8,7 +8,7 @@ license.workspace = true
 anyhow = "1.0.105"
 chrono = "0.4.46"
 croner = "3"
-libc = "0.2"
+dunce = "1"
 portable-pty = "0.9.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -17,3 +17,11 @@ tempfile = "3.27.0"
 tiny_http = "0.12.0"
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+junction = "1"
+uds_windows = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

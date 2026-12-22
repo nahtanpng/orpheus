@@ -6,8 +6,8 @@ const branches: Branches = { all: ["old", "feat/x", "main", "other"], current: "
 
 describe("new task", () => {
   it("names the branch after the first line, the issue or the terminal", () => {
-    expect(proposedBranch("Show the reset time\nmore", undefined, false)).toBe("show-the-reset-time");
-    expect(proposedBranch("", undefined, false)).toBe("task");
+    expect(proposedBranch("Show the reset time\nmore", undefined, false)).toBe("");
+    expect(proposedBranch("", undefined, false)).toBe("");
     expect(proposedBranch("#12 No reset time\n\nbody", { number: 12, url: "" }, false)).toBe("issue-12-no-reset-time");
     expect(proposedBranch("ignored", undefined, true)).toBe("terminal");
   });

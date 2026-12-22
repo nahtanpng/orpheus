@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 // Marks understood by <Rich>: `code`, **bold**, *your turn* (amber).
 const en = {
   title: "Orpheus: step in when it's your turn",
-  nav: { board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
+  description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code and Codex side by side on Linux, macOS and Windows and see which one is waiting for you.",
+  nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
   hero: {
     alt: "Pixel art: Filo, a small bird, singing beside a giant lyre under the moon, its middle string lit amber",
     badge: "NEW",
@@ -12,8 +13,13 @@ const en = {
     line2: "Step in when it's *your turn.*",
     text: "Orpheus is a desktop workspace for AI coding agents. Run Claude Code and Codex side by side, each on its own branch, and see at a glance which one is waiting for you.",
     download: "Download",
+    downloadFor: "Download for",
+    alsoFor: "Also for:",
+    send: "Copy the link for your computer",
+    copied: "Link copied",
+    mobileNote: "Orpheus runs on Linux, macOS and Windows computers.",
     github: "View on GitHub",
-    meta: "Free and open source · MIT · Linux and macOS · early stage",
+    meta: "Free and open source · MIT · Linux, macOS and Windows · early stage",
   },
   board: {
     mascot: "Filo, the Orpheus mascot",
@@ -91,11 +97,10 @@ const en = {
     title: ["Download it once.", "It updates itself."],
     text: "No account. You only need git, plus Claude Code and/or Codex, already installed.",
     yours: "your system",
-    soon: "Coming soon",
     systems: {
       linux: "64-bit. Make the AppImage executable and run it, or install the package of your distribution.",
       mac: "Not signed by Apple yet: the first time, allow it in **System Settings → Privacy & Security → Open Anyway**.",
-      windows: "Orpheus doesn't run on Windows yet.",
+      windows: "64-bit, with Git for Windows installed. Not signed yet: if SmartScreen blocks it, choose **More info → Run anyway**.",
     },
     latest: "Latest version:",
     pending: "The first release is on its way.",
@@ -108,7 +113,7 @@ const en = {
     items: [
       ["Is Orpheus free?", "Yes. It is open source under the MIT license."],
       ["Which agents are supported?", "Claude Code and Codex, plus a plain terminal."],
-      ["Does it run on macOS or Windows?", "Linux and macOS. Windows is not supported yet."],
+      ["Does it run on macOS or Windows?", "Yes, on Linux, macOS and Windows. On Windows you need Git for Windows installed."],
       ["How do I update?", "You don't have to. Orpheus downloads new versions and installs them when you restart it. A .deb or .rpm install asks for your password."],
       ["What happens when I close the window?", "Agents run in a background daemon and keep working. They do not survive a reboot, but their conversations can be resumed."],
       ["Is there a mobile app?", "Not yet. It is on the roadmap."],
@@ -127,7 +132,8 @@ export type Copy = typeof en;
 // The app's interface is in English, so button names stay as they appear there.
 const pt: Copy = {
   title: "Orpheus: entre em cena quando for a sua vez",
-  nav: { board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
+  description: "Ambiente gratuito e de código aberto para agentes de IA. Rode o Claude Code e o Codex lado a lado no Linux, macOS e Windows e veja qual espera por você.",
+  nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
   hero: {
     alt: "Pixel art: Filo, um passarinho, cantando ao lado de uma lira gigante sob a lua, com a corda do meio acesa em âmbar",
     badge: "NOVO",
@@ -136,8 +142,13 @@ const pt: Copy = {
     line2: "Entre em cena quando for a *sua vez.*",
     text: "O Orpheus é um ambiente de trabalho para agentes de IA que programam. Rode o Claude Code e o Codex lado a lado, cada um no seu branch, e veja num relance qual deles espera por você.",
     download: "Baixar",
+    downloadFor: "Baixar para",
+    alsoFor: "Também para:",
+    send: "Copiar o link para o computador",
+    copied: "Link copiado",
+    mobileNote: "O Orpheus roda em computadores com Linux, macOS e Windows.",
     github: "Ver no GitHub",
-    meta: "Gratuito e de código aberto · MIT · Linux e macOS · estágio inicial",
+    meta: "Gratuito e de código aberto · MIT · Linux, macOS e Windows · estágio inicial",
   },
   board: {
     mascot: "Filo, o mascote do Orpheus",
@@ -215,11 +226,10 @@ const pt: Copy = {
     title: ["Baixe uma vez.", "Ele se atualiza."],
     text: "Sem conta. Você só precisa do git e do Claude Code e/ou do Codex já instalados.",
     yours: "seu sistema",
-    soon: "Em breve",
     systems: {
       linux: "64 bits. Dê permissão de execução ao AppImage e rode, ou instale o pacote da sua distribuição.",
       mac: "Ainda sem assinatura da Apple: na primeira vez, libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.",
-      windows: "O Orpheus ainda não roda no Windows.",
+      windows: "64 bits, com o Git for Windows instalado. Ainda sem assinatura: se o SmartScreen bloquear, escolha **Mais informações → Executar assim mesmo**.",
     },
     latest: "Versão mais recente:",
     pending: "O primeiro release está a caminho.",
@@ -232,7 +242,7 @@ const pt: Copy = {
     items: [
       ["O Orpheus é gratuito?", "Sim. É código aberto, sob a licença MIT."],
       ["Quais agentes são suportados?", "Claude Code e Codex, além de um terminal comum."],
-      ["Roda no macOS ou no Windows?", "No Linux e no macOS. O Windows ainda não é suportado."],
+      ["Roda no macOS ou no Windows?", "Sim, no Linux, no macOS e no Windows. No Windows você precisa do Git for Windows instalado."],
       ["Como atualizo?", "Não precisa. O Orpheus baixa as versões novas e as instala quando você reinicia. Instalado por .deb ou .rpm, ele pede a sua senha."],
       ["O que acontece quando fecho a janela?", "Os agentes rodam num daemon em segundo plano e continuam trabalhando. Eles não sobrevivem a uma reinicialização do computador, mas as conversas podem ser retomadas."],
       ["Existe app para celular?", "Ainda não. Está no roadmap."],
@@ -248,22 +258,30 @@ const pt: Copy = {
 
 export type Lang = "en" | "pt";
 
-const copies: Record<Lang, Copy> = { en, pt };
-const tags: Record<Lang, string> = { en: "en", pt: "pt-BR" };
+export const copies: Record<Lang, Copy> = { en, pt };
+export const tags: Record<Lang, string> = { en: "en", pt: "pt-BR" };
+/** Each language has its own prerendered page, so search engines can list both. */
+export const paths: Record<Lang, string> = { en: "/", pt: "/pt/" };
 const KEY = "orpheus-lang";
 
 function initialLang(): Lang {
+  if (location.pathname.startsWith("/pt")) return "pt";
   const saved = localStorage.getItem(KEY);
   if (saved === "en" || saved === "pt") return saved;
   return navigator.language.toLowerCase().startsWith("pt") ? "pt" : "en";
 }
 
-export function useLang() {
-  const [lang, setLang] = useState<Lang>(initialLang);
+export function useLang(initial?: Lang) {
+  const [lang, setLang] = useState<Lang>(() => initial ?? initialLang());
   useEffect(() => {
-    localStorage.setItem(KEY, lang);
     document.documentElement.lang = tags[lang];
     document.title = copies[lang].title;
   }, [lang]);
-  return { lang, setLang, t: copies[lang] };
+  // Only a choice made here is saved and moves the address, not the visit to a page.
+  const choose = (next: Lang) => {
+    localStorage.setItem(KEY, next);
+    history.replaceState(null, "", paths[next] + location.hash);
+    setLang(next);
+  };
+  return { lang, setLang: choose, t: copies[lang] };
 }

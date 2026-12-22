@@ -1,5 +1,6 @@
 // What the model and effort pickers show, without React so it can be tested.
 import type { Catalog, Model } from "../lib/ipc";
+import { t } from "../i18n";
 import { EFFORTS } from "./board";
 
 export type Family = "claude" | "codex";
@@ -42,8 +43,8 @@ export function modelRows(catalog: Catalog | undefined, query: string, current: 
   const row = ({ value, name, hint }: Model): ModelRow => ({ value, name, hint });
   const models = catalog?.models ?? [];
   // A missing CLI can't run anything, its default included.
-  const fallback: ModelRow[] = catalog?.source === "missing" ? [] : [{ value: "", name: "Default", hint: defaultHint }];
-  const unlisted: ModelRow[] = current && catalog && !findModel(catalog, current) ? [{ value: current, name: current, hint: "custom", custom: true }] : [];
+  const fallback: ModelRow[] = catalog?.source === "missing" ? [] : [{ value: "", name: t().models.default, hint: defaultHint }];
+  const unlisted: ModelRow[] = current && catalog && !findModel(catalog, current) ? [{ value: current, name: current, hint: t().models.custom, custom: true }] : [];
   const top = [...fallback, ...unlisted, ...models.filter((m) => !m.folded).map(row)].filter(matches);
   const folded = models.filter((m) => m.folded).map(row).filter(matches);
   const nothing = q !== "" && !!catalog && !top.length && !folded.length;

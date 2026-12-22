@@ -83,7 +83,8 @@ const variants = {
 };
 
 export function Button({ variant = "primary", className = "", ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: keyof typeof variants }) {
-  const external = props.href?.startsWith("http");
+  // A file downloads without leaving the page: a new tab would open empty.
+  const external = props.href?.startsWith("http") && !props.href.includes("/releases/download/");
   return (
     <a
       {...props}

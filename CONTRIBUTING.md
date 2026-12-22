@@ -35,6 +35,12 @@ To keep a development build away from your own tasks and bots, give it a folder 
 ORPHEUS_HOME=~/.orpheus-dev npm run tauri dev
 ```
 
+In PowerShell:
+
+```powershell
+$env:ORPHEUS_HOME = "$HOME\.orpheus-dev"; npm run tauri dev
+```
+
 Only one Orpheus window runs at a time, so quit the other one first.
 
 ## Tests
@@ -62,6 +68,7 @@ The interface has a dark theme only, and amber means only "your turn". Read [des
 - Title it in the [Conventional Commits](https://www.conventionalcommits.org) style, `type: summary`, for example `feat: …` or `fix: …`.
 - Run the tests and Clippy above before you open the pull request. CI runs them again on Linux and macOS.
 - If the change is visible to users, update `README.md` and `docs/guide.md`, and their Portuguese versions.
+- New interface text goes in `app/src/i18n/en.ts` and `app/src/i18n/pt.ts` (the build fails if one is missing a key); text for the tray and notifications goes in `app/src-tauri/src/i18n.rs`.
 
 ## Releasing
 
@@ -78,7 +85,7 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
 For each release:
 
-1. Set the version in the workspace `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, and merge it into `main`.
+1. Set the version in the workspace `Cargo.toml` (and `app/package.json`), run `cargo check` so `Cargo.lock` follows, write the notes in `docs/release-notes/<version>.md` (what was done, and thanks to everyone who took part), and merge it into `main`. The workflow stops if that file is missing; its text becomes the release body and the `notes` the app shows when it offers the update.
 2. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The workflow leaves a draft release. Check that it has the Linux and macOS files and `latest.json`, then publish it. Apps only see published releases.
 

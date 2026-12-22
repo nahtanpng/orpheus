@@ -116,8 +116,3 @@ details[open] > p { animation: rise 0.3s ease-out; }
   html { scroll-behavior: auto; }
   .hn, .hfilo, .hsing, .hshut, .hstr, .hbend, .hring, .htw { animation: none; }
 }
-
-/* The fixed navbar is taller on phones, where the links take a second row. */
-@media (width < 48rem) {
-  section[id] { scroll-margin-top: 1rem; }
-}

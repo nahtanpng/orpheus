@@ -2,6 +2,8 @@ import { ChevronDown, ChevronRight, RotateCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type Agent, type AgentInfo, api, type Doc } from "../lib/ipc";
+import { locale } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { breakdown, compact, estimate, totalTokens } from "../store/board";
 import { AgentRow } from "./AgentRow";
@@ -9,6 +11,7 @@ import { Thread } from "./ui";
 
 /** The task at a glance, its workers and conversation, and what shapes the agent. */
 export function InfoView({ agent }: { agent: Agent }) {
+  const t = useT();
   const id = agent.id;
   const lead = useApp((s) => s.agents[agent.parent ?? ""]);
   const workers = useApp(useShallow((s) => Object.values(s.agents).filter((a) => a.parent === id).sort((a, b) => a.created_at - b.created_at)));
@@ -19,10 +22,10 @@ export function InfoView({ agent }: { agent: Agent }) {
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
       <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--line)", display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "6px 14px", fontSize: 13 }}>
-        <span className="muted">{agent.worktree ? "Worktree" : "Folder"}</span>
+        <span className="muted">{agent.worktree ? "Worktree" : t.settings.folder}</span>
         <span className="mono ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
-        <span className="muted">Branch</span>
-        <span className="mono ell" style={{ fontSize: 12 }}>{agent.branch ?? "no git"}</span>
+        <span className="muted">{t.info.branch}</span>
+        <span className="mono ell" style={{ fontSize: 12 }}>{agent.branch ?? t.card.noGit}</span>
         {agent.issue && (
           <>
             <span className="muted">Issue</span>
@@ -31,38 +34,38 @@ export function InfoView({ agent }: { agent: Agent }) {
         )}
         {!shell && (
           <>
-            <span className="muted">Subagents</span>
-            <span>{agent.subagents ? `${agent.subagents} running` : "none"}</span>
-            <span className="muted">Spend</span>
+            <span className="muted">{t.info.subagents}</span>
+            <span>{agent.subagents ? t.info.running(agent.subagents) : t.info.none}</span>
+            <span className="muted">{t.info.spend}</span>
             <span title={breakdown(agent.total.tokens)}>
-              {totalTokens(agent.total.tokens) ? `${compact(totalTokens(agent.total.tokens))} tokens · ${estimate(agent.total)} est.` : "—"}
+              {totalTokens(agent.total.tokens) ? `${compact(totalTokens(agent.total.tokens))} tokens · ${estimate(agent.total)} ${t.info.est}` : "—"}
             </span>
           </>
         )}
         {lead && (
           <>
-            <span className="muted">Coordinator</span>
-            <button className="btn sm ghost ell" style={{ justifySelf: "start", maxWidth: "100%" }} title={lead.title} onClick={() => open({ name: "agent", id: lead.id })}>{lead.title || "untitled"}</button>
+            <span className="muted">{t.info.coordinator}</span>
+            <button className="btn sm ghost ell" style={{ justifySelf: "start", maxWidth: "100%" }} title={lead.title} onClick={() => open({ name: "agent", id: lead.id })}>{lead.title || t.common.untitled}</button>
           </>
         )}
         {agent.report && (
           <>
-            <span className="muted">Report</span>
-            <span title={agent.report.summary} className="clamp">{agent.report.outcome}: {agent.report.summary}</span>
+            <span className="muted">{t.info.report}</span>
+            <span title={agent.report.summary} className="clamp">{t.info.outcomes[agent.report.outcome] ?? agent.report.outcome}: {agent.report.summary}</span>
           </>
         )}
-        <span className="muted">Started</span>
-        <span>{agent.created_at ? new Date(agent.created_at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }) : "—"}</span>
+        <span className="muted">{t.info.started}</span>
+        <span>{agent.created_at ? new Date(agent.created_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) : "—"}</span>
       </div>
       {workers.length > 0 && (
-        <Group title="Workers" count={workers.length}>
+        <Group title={t.info.workers} count={workers.length}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || "untitled"} now={Date.now()} />)}
+            {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || t.common.untitled} now={Date.now()} />)}
           </div>
         </Group>
       )}
       {!shell && messages.length > 0 && (
-        <Group title="Bot conversation" count={messages.length}>
+        <Group title={t.info.botConversation} count={messages.length}>
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
             <Thread messages={messages} />
           </div>
@@ -78,7 +81,7 @@ function Group({ title, count, action, children }: { title: string; count?: numb
     <section style={{ padding: "10px 16px", borderBottom: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
       <div className="row">
         <strong style={{ fontWeight: 600, fontSize: 13 }}>{title}</strong>
-        <span style={{ marginLeft: "auto" }} />
+        <span className="u-push"/>
         {count !== undefined && <span className="meta">{count}</span>}
         {action}
       </div>
@@ -92,6 +95,7 @@ type Section = (typeof SECTIONS)[number];
 
 /** What shapes the agent's behaviour. Read-only. */
 function Shaping({ agent }: { agent: Agent }) {
+  const t = useT();
   const { id, state, bot } = agent;
   const [section, setSection] = useState<Section | null>("Context");
   const [info, setInfo] = useState<AgentInfo | null>(null);
@@ -119,15 +123,15 @@ function Shaping({ agent }: { agent: Agent }) {
 
   return (
     <Group
-      title="What shapes this agent"
+      title={t.info.shapes}
       action={
         <button className="btn sm ghost" onClick={() => setRound((r) => r + 1)}>
-          <RotateCw size={14} />Refresh
+          <RotateCw size={14} />{t.info.refresh}
         </button>
       }
     >
       {error && <p className="err">{error}</p>}
-      {!info && !error && <p className="meta">reading…</p>}
+      {!info && !error && <p className="meta">{t.info.reading}</p>}
       {info?.problems.map((p) => (
         <p key={p.path} className="err">{p.path}: {p.error}</p>
       ))}
@@ -136,8 +140,8 @@ function Shaping({ agent }: { agent: Agent }) {
           <div key={s} style={{ borderTop: "1px solid var(--line)" }}>
             <button className="row" style={{ width: "100%", minHeight: 36, fontSize: 13, textAlign: "left" }} aria-expanded={section === s} onClick={() => setSection(section === s ? null : s)}>
               {section === s ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              {s}
-              <span className="meta" style={{ marginLeft: "auto" }}>{count(s)}</span>
+              {t.info.sections[s]}
+              <span className="meta u-push">{count(s)}</span>
             </button>
             {info && section === s && (
               <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 0 10px 21px", fontSize: 13 }}>
@@ -154,6 +158,7 @@ function Shaping({ agent }: { agent: Agent }) {
 const percent = (c: NonNullable<AgentInfo["context"]>) => Math.min(100, (c.used_tokens / c.window_tokens) * 100);
 
 function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: boolean }) {
+  const t = useT();
   const none = (what: string) => <p className="muted">{what}</p>;
   switch (section) {
     case "Memory":
@@ -161,32 +166,32 @@ function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: 
         <>
           {bot && (
             <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => useApp.getState().open({ name: "bots" })}>
-              Edit on the Bots screen
+              {t.info.editOnBots}
             </button>
           )}
-          {info.memory.length ? <Docs docs={info.memory} /> : none("No memory files.")}
+          {info.memory.length ? <Docs docs={info.memory} /> : none(t.info.noMemory)}
         </>
       );
     case "Context": {
       const c = info.context;
-      if (!c) return none("Not known yet. It shows up after the agent's first answer.");
+      if (!c) return none(t.info.noContext);
       return (
         <>
           <p>
-            <strong>{percent(c).toFixed(0)}%</strong> of the context window in use
+            <strong>{percent(c).toFixed(0)}%</strong> {t.info.ofWindow}
           </p>
-          <div role="meter" aria-label="Context in use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent(c))} style={{ height: 6, flex: "none", borderRadius: 99, background: "var(--s3)", overflow: "hidden" }}>
+          <div role="meter" aria-label={t.info.contextInUse} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent(c))} style={{ height: 6, flex: "none", borderRadius: 99, background: "var(--s3)", overflow: "hidden" }}>
             <div style={{ width: `${percent(c)}%`, height: "100%", background: "var(--text)" }} />
           </div>
           <p className="meta">
-            {c.used_tokens.toLocaleString("en-US")} of {c.window_tokens.toLocaleString("en-US")} tokens
+            {t.info.tokensOf(c.used_tokens.toLocaleString(locale()), c.window_tokens.toLocaleString(locale()))}
             {c.model && ` · ${c.model}`}
           </p>
         </>
       );
     }
     case "Rules":
-      return info.rules.length ? <Docs docs={info.rules} /> : none("No rules or permissions.");
+      return info.rules.length ? <Docs docs={info.rules} /> : none(t.info.noRules);
     case "Skills":
       return info.skills.length ? (
         <>
@@ -197,7 +202,7 @@ function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: 
           ))}
         </>
       ) : (
-        none("No skills.")
+        none(t.info.noSkills)
       );
     case "MCP servers":
       return info.mcp.length ? (
@@ -209,24 +214,25 @@ function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: 
           ))}
         </>
       ) : (
-        none("No MCP servers configured.")
+        none(t.info.noMcp)
       );
     case "Hooks":
       return info.hooks.length ? (
         <>
           {info.hooks.map((h, i) => (
-            <Entry key={i} name={h.event} scope={h.orpheus ? "added by Orpheus" : h.scope}>
+            <Entry key={i} name={h.event} scope={h.orpheus ? t.info.addedByOrpheus : h.scope}>
               <span className="mono" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{h.command}</span>
             </Entry>
           ))}
         </>
       ) : (
-        none("No hooks.")
+        none(t.info.noHooks)
       );
   }
 }
 
 function Docs({ docs }: { docs: Doc[] }) {
+  const t = useT();
   return (
     <>
       {docs.map((d, i) => (
@@ -234,7 +240,7 @@ function Docs({ docs }: { docs: Doc[] }) {
           <summary style={{ cursor: "pointer", overflowWrap: "anywhere" }}>
             <span className="muted">{d.scope}</span> {d.path}
           </summary>
-          <pre className="doc" style={{ paddingTop: 8, overflowWrap: "anywhere" }}>{d.content || "(empty)"}</pre>
+          <pre className="doc" style={{ paddingTop: 8, overflowWrap: "anywhere" }}>{d.content || `(${t.bots.emptyFile})`}</pre>
         </details>
       ))}
     </>
@@ -245,8 +251,8 @@ function Entry({ name, scope, title, children }: { name: string; scope: string; 
   return (
     <div title={title} style={{ display: "flex", flexDirection: "column", gap: 4, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
       <div className="row">
-        <strong className="ell" style={{ fontWeight: 600 }}>{name}</strong>
-        <span className="meta" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>{scope}</span>
+        <strong className="ell u-bold">{name}</strong>
+        <span className="meta u-push u-nowrap">{scope}</span>
       </div>
       {children}
     </div>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import cat from "../../../design/sprites/avatars/cat.svg";
-import fox from "../../../design/sprites/avatars/fox.svg";
-import frog from "../../../design/sprites/avatars/frog.svg";
-import owl from "../../../design/sprites/avatars/owl.svg";
+import cat from "../assets/avatars/cat.svg";
+import fox from "../assets/avatars/fox.svg";
+import frog from "../assets/avatars/frog.svg";
+import owl from "../assets/avatars/owl.svg";
 import type { Copy } from "../i18n";
 import { useReducedMotion, useSeen, useTick } from "../motion";
 import { Filo } from "./Filo";

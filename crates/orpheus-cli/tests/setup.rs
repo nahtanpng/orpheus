@@ -1,10 +1,11 @@
 //! The setup script of a new worktree, reporting through the real CLI.
 
-use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 use orpheus_core::agent::Setup;
 use orpheus_core::launch::Programs;
+use orpheus_core::platform::canonical;
+use orpheus_core::test_support::{script, sh_path, shell, true_program};
 use orpheus_core::{Config, CreateAgent, Hub, worktree};
 
 fn until(what: impl Fn() -> bool) {
@@ -18,7 +19,7 @@ fn until(what: impl Fn() -> bool) {
 #[test]
 fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = canonical(dir.path()).unwrap();
     let repo = root.join("repo");
     std::fs::create_dir(&repo).unwrap();
     for args in [
@@ -32,7 +33,7 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
     let tries = root.join("tries");
     std::fs::write(
         repo.join(".orpheus.toml"),
-        format!("setup = \"echo x >> {}; exit 4\"\n", tries.display()),
+        format!("setup = \"echo x >> {}; exit 4\"\n", sh_path(&tries)),
     )
     .unwrap();
     worktree::git(&repo, &["add", "."]).unwrap();
@@ -40,12 +41,14 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
 
     let started = root.join("started");
     let fake = root.join("fake-claude");
-    std::fs::write(
+    script(
         &fake,
-        format!("#!/bin/sh\ntouch {}\nexec cat\n", started.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // `-p` is the call that names the branch, not the agent starting.
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = -p ] && exit 0\ntouch {}\nexec cat\n",
+            sh_path(&started)
+        ),
+    );
 
     let hub = Hub::start(Config {
         data_dir: root.join("data"),
@@ -54,9 +57,10 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
         cli_command: vec![env!("CARGO_BIN_EXE_orpheus").into()],
         programs: Programs {
             claude: fake.to_string_lossy().into_owned(),
-            codex: "true".into(),
-            shell: "sh".into(),
+            codex: true_program(),
+            shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
+            ..Programs::default()
         },
     })
     .unwrap();

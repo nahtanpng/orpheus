@@ -2164,6 +2164,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "junction"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cfc352a66ba903c23239ef51e809508b6fc2b0f90e3476ac7a9ff47e863ae95"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2761,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "orpheus-app"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -2769,18 +2779,21 @@ dependencies = [
  "orpheus-core",
  "serde",
  "serde_json",
+ "sys-locale",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "orpheus-cli"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2792,11 +2805,13 @@ dependencies = [
 
 [[package]]
 name = "orpheus-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chrono",
  "croner",
+ "dunce",
+ "junction",
  "libc",
  "portable-pty",
  "rusqlite",
@@ -2805,7 +2820,9 @@ dependencies = [
  "tempfile",
  "tiny_http",
  "toml",
+ "uds_windows",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3872,6 +3889,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

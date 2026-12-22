@@ -7,7 +7,7 @@ const LATEST = "https://api.github.com/repos/nahtanpng/orpheus/releases/latest";
 export type Os = "linux" | "mac" | "windows";
 
 /** The packages of a release, told apart by how Tauri names their files. */
-export const PACKAGES: Record<Exclude<Os, "windows">, { label: string; suffix: string }[]> = {
+export const PACKAGES: Record<Os, { label: string; suffix: string }[]> = {
   linux: [
     { label: "AppImage", suffix: "_amd64.AppImage" },
     { label: ".deb", suffix: "_amd64.deb" },
@@ -17,13 +17,26 @@ export const PACKAGES: Record<Exclude<Os, "windows">, { label: string; suffix: s
     { label: "Apple silicon", suffix: "_aarch64.dmg" },
     { label: "Intel", suffix: "_x64.dmg" },
   ],
+  windows: [{ label: "Installer (.exe)", suffix: "_x64-setup.exe" }],
 };
 
-export function currentOs(): Os {
-  const agent = navigator.userAgent;
-  if (/Mac/.test(agent)) return "mac";
-  return /Windows/.test(agent) ? "windows" : "linux";
+export const OS_NAMES: Record<Os, string> = { linux: "Linux", mac: "macOS", windows: "Windows" };
+
+export interface Platform {
+  os: Os;
+  /** A phone or tablet: there is nothing to install there. */
+  mobile: boolean;
 }
+
+export function detectPlatform(agent: string, touchPoints = 0): Platform {
+  // Safari on iPadOS calls itself a Mac: only the touch support gives it away.
+  if (/Android|iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1)) return { os: "linux", mobile: true };
+  if (/Mac/.test(agent)) return { os: "mac", mobile: false };
+  return { os: /Windows/.test(agent) ? "windows" : "linux", mobile: false };
+}
+
+// No navigator while the page is prerendered.
+export const platform: Platform = typeof window === "undefined" ? { os: "linux", mobile: false } : detectPlatform(navigator.userAgent, navigator.maxTouchPoints);
 
 export interface Release {
   version: string;

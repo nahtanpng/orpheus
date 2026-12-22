@@ -1,11 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+#[cfg(windows)]
+mod console;
+mod editor;
 mod env;
+mod i18n;
 mod tray;
 mod update;
 
 use std::collections::HashMap;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,7 +21,8 @@ use anyhow::{Context, Result};
 use orpheus_core::client::Client;
 use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
-use orpheus_core::settings::{Notifications, Settings};
+use orpheus_core::platform;
+use orpheus_core::settings::Settings;
 use orpheus_core::{Agent, AgentState, Config, HubEvent};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
@@ -29,6 +35,8 @@ fn main() {
     // the background process that runs them (`orpheus-app daemon`).
     let mut args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_some_and(|a| a == "cli") {
+        #[cfg(windows)]
+        console::attach_to_parent();
         args.remove(1);
         std::process::exit(orpheus_cli::run(args));
     }
@@ -54,11 +62,19 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::rpc,
             commands::daemon_outdated,
+            commands::git_bash_missing,
             commands::open_url,
             commands::pty_attach,
             commands::pty_detach,
             commands::pty_input,
             commands::save_attachment,
+            editor::detect_editors,
+            editor::open_in_editor,
+            editor::editor_status,
+            editor::editor_install,
+            editor::editor_uninstall,
+            editor::editor_start,
+            editor::editor_stop,
             update::update_ready,
             update::install_update,
         ])
@@ -68,21 +84,34 @@ fn main() {
             // Subscribed before the window loads, so no event is lost.
             let events = client.events()?;
             app.manage(Daemon::new(client, outdated, data_dir.clone()));
+            let editors = editor::Editors::new(&data_dir);
+            editors.reap();
+            app.manage(editors);
             let tray = tray::create(app.handle());
             forward_events(app.handle().clone(), data_dir, events, tray);
             update::watch(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to start Orpheus");
+        .build(tauri::generate_context!())
+        .expect("failed to start Orpheus")
+        .run(|app, event| {
+            // The web editors belong to the app, unlike the agents.
+            if let tauri::RunEvent::Exit = event
+                && let Some(editors) = app.try_state::<editor::Editors>()
+            {
+                editors.stop_all();
+            }
+        });
 }
 
 /// `ORPHEUS_HOME` keeps everything inside a single folder, for tests.
 fn config() -> Result<Config> {
-    let home = PathBuf::from(std::env::var("HOME")?);
     let (data_dir, root) = match std::env::var_os("ORPHEUS_HOME") {
         Some(dir) => (PathBuf::from(&dir).join("data"), PathBuf::from(dir)),
-        None => (home.join(".local/share/orpheus"), home.join(".orpheus")),
+        None => {
+            let home = platform::home_dir().context("cannot find the home folder")?;
+            (platform::default_data_dir(&home), home.join(".orpheus"))
+        }
     };
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     Ok(Config {
@@ -146,11 +175,21 @@ fn spawn_daemon(data_dir: &Path) -> Result<()> {
         .stdout(log.try_clone()?)
         .stderr(log);
     // SAFETY: `setsid` is async-signal-safe and touches no memory of the parent.
+    #[cfg(unix)]
     unsafe {
         command.pre_exec(|| {
             libc::setsid();
             Ok(())
         });
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(
+            platform::DETACHED_PROCESS
+                | platform::CREATE_NEW_PROCESS_GROUP
+                | platform::CREATE_NO_WINDOW,
+        );
     }
     let mut child = command.spawn().context("starting the Orpheus daemon")?;
     std::thread::spawn(move || child.wait());
@@ -165,14 +204,17 @@ fn forward_events(
 ) {
     std::thread::spawn(move || {
         let mut states = HashMap::<String, AgentState>::new();
-        let mut notifications = seed(&app, &mut states, tray.as_ref());
+        let mut settings = seed(&app, &mut states, tray.as_ref());
         let mut events: Box<dyn Iterator<Item = HubEvent>> = Box::new(events);
         loop {
             for event in events {
-                if let HubEvent::Settings { settings } = &event {
-                    notifications = settings.notifications.clone();
+                if let HubEvent::Settings { settings: saved } = &event {
+                    settings = (**saved).clone();
+                    if let Some(tray) = &tray {
+                        tray.set_language(&app, settings.language);
+                    }
                 }
-                notify(&app, &mut states, &notifications, &event);
+                notify(&app, &mut states, &settings, &event);
                 if let Some(tray) = &tray {
                     tray.update(&app, &event);
                 }
@@ -190,20 +232,27 @@ fn forward_events(
                 }
             };
             states.clear();
-            notifications = seed(&app, &mut states, tray.as_ref());
+            settings = seed(&app, &mut states, tray.as_ref());
             let _ = app.emit("hub://reset", ());
         }
     });
 }
 
 /// Agents that already existed when the app connected: the tray shows the ones
-/// waiting, without notifying again. Returns the notification preferences.
+/// waiting, without notifying again. Returns the user's settings.
 fn seed(
     app: &AppHandle,
     states: &mut HashMap<String, AgentState>,
     tray: Option<&tray::Tray>,
-) -> Notifications {
+) -> Settings {
     let client = &app.state::<Daemon>().client;
+    let settings = client
+        .call("get_settings", Value::Null)
+        .and_then(|s| Ok(serde_json::from_value::<Settings>(s)?))
+        .unwrap_or_default();
+    if let Some(tray) = tray {
+        tray.set_language(app, settings.language);
+    }
     let agents = client
         .call("list_agents", Value::Null)
         .and_then(|list| Ok(serde_json::from_value::<Vec<Agent>>(list)?));
@@ -216,17 +265,13 @@ fn seed(
             tray.update(app, &event);
         }
     }
-    client
-        .call("get_settings", Value::Null)
-        .and_then(|s| Ok(serde_json::from_value::<Settings>(s)?))
-        .map(|s| s.notifications)
-        .unwrap_or_default()
+    settings
 }
 
 fn notify(
     app: &AppHandle,
     states: &mut HashMap<String, AgentState>,
-    wanted: &Notifications,
+    settings: &Settings,
     event: &HubEvent,
 ) {
     let HubEvent::Agent { agent } = event else {
@@ -236,12 +281,13 @@ fn notify(
     if before == Some(agent.state) {
         return;
     }
+    let texts = i18n::texts(settings.language);
     let what = match agent.state {
-        AgentState::NeedsYou if wanted.needs_you => "needs you",
-        AgentState::Done if wanted.done => "is done",
+        AgentState::NeedsYou if settings.notifications.needs_you => texts.needs_you,
+        AgentState::Done if settings.notifications.done => texts.done,
         _ => return,
     };
-    let who = agent.bot.as_deref().unwrap_or("Agent");
+    let who = agent.bot.as_deref().unwrap_or(texts.agent);
     let _ = app
         .notification()
         .builder()

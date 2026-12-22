@@ -3,14 +3,13 @@
 //! Codex prints its catalog with `codex debug models`.
 
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::agent::AgentKind;
@@ -18,7 +17,7 @@ use crate::launch::Programs;
 
 const LIMIT: Duration = Duration::from_secs(20);
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Model {
     /// What is passed to `--model`.
     pub value: String,
@@ -31,7 +30,7 @@ pub struct Model {
     pub folded: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     Cli,
@@ -41,7 +40,7 @@ pub enum Source {
     Missing,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Catalog {
     pub models: Vec<Model>,
     /// Effort levels of the CLI's own default model, when it says.
@@ -54,6 +53,12 @@ pub fn list(kind: AgentKind, programs: &Programs, dir: &Path) -> Catalog {
     let (program, name, listed) = match kind {
         AgentKind::Claude => (&programs.claude, "Claude Code", claude(programs, dir)),
         AgentKind::Codex => (&programs.codex, "Codex", codex(programs, dir)),
+        AgentKind::OpenCode => (&programs.opencode, "OpenCode", opencode(programs, dir)),
+        AgentKind::Antigravity => (
+            &programs.antigravity,
+            "Antigravity CLI",
+            antigravity(programs, dir),
+        ),
         AgentKind::Shell => return catalog(Vec::new(), Vec::new(), Source::Cli),
     };
     listed.unwrap_or_else(|e| {
@@ -97,6 +102,19 @@ fn built_in(kind: AgentKind) -> Catalog {
             ("gpt-6.1-terra", "GPT-6.1 Terra"),
             ("gpt-6-luna", "GPT-6-Luna"),
         ],
+        AgentKind::OpenCode => &[
+            ("opencode/big-pickle", "OpenCode Big Pickle"),
+            (
+                "anthropic/claude-sonnet-4-5",
+                "Claude Sonnet 4.5 (OpenCode)",
+            ),
+            ("openai/gpt-5", "GPT-5 (OpenCode)"),
+        ],
+        AgentKind::Antigravity => &[
+            ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+            ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
+            ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
+        ],
         AgentKind::Shell => &[],
     };
     let models = names
@@ -134,12 +152,87 @@ fn claude(programs: &Programs, dir: &Path) -> Result<Catalog> {
         ],
         request,
         dir,
+        LIMIT,
     )?;
     parse_claude(&out)
 }
 
 fn codex(programs: &Programs, dir: &Path) -> Result<Catalog> {
-    parse_codex(&capture(&programs.codex, &["debug", "models"], "", dir)?)
+    parse_codex(&capture(
+        &programs.codex,
+        &["debug", "models"],
+        "",
+        dir,
+        LIMIT,
+    )?)
+}
+
+fn opencode(programs: &Programs, dir: &Path) -> Result<Catalog> {
+    parse_opencode(&capture(&programs.opencode, &["models"], "", dir, LIMIT)?)
+}
+
+const ANTIGRAVITY_EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
+
+fn antigravity(programs: &Programs, dir: &Path) -> Result<Catalog> {
+    parse_antigravity(&capture(
+        &programs.antigravity,
+        &["models"],
+        "",
+        dir,
+        LIMIT,
+    )?)
+}
+
+fn parse_opencode(out: &str) -> Result<Catalog> {
+    let models: Vec<Model> = out
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.contains(' '))
+        .map(|line| Model {
+            value: line.to_string(),
+            name: line.rsplit('/').next().unwrap_or(line).to_string(),
+            hint: line.split('/').next().unwrap_or("").to_string(),
+            efforts: None,
+            folded: false,
+        })
+        .collect();
+    if models.is_empty() {
+        bail!("OpenCode listed no models");
+    }
+    Ok(catalog(models, Vec::new(), Source::Cli))
+}
+
+fn parse_antigravity(out: &str) -> Result<Catalog> {
+    let models: Vec<Model> = out
+        .lines()
+        .filter_map(|line| {
+            let (value, name) = line.split_once('\t')?;
+            let value = value.trim();
+            (!value.is_empty()).then(|| Model {
+                value: value.to_string(),
+                name: name.trim().to_string(),
+                hint: "Antigravity CLI".into(),
+                efforts: Some(
+                    ANTIGRAVITY_EFFORTS
+                        .iter()
+                        .map(|e| (*e).to_string())
+                        .collect(),
+                ),
+                folded: false,
+            })
+        })
+        .collect();
+    if models.is_empty() {
+        bail!("Antigravity listed no models");
+    }
+    Ok(catalog(
+        models,
+        ANTIGRAVITY_EFFORTS
+            .iter()
+            .map(|e| (*e).to_string())
+            .collect(),
+        Source::Cli,
+    ))
 }
 
 fn text(value: &Value) -> String {
@@ -276,15 +369,23 @@ fn parse_codex(out: &str) -> Result<Catalog> {
 
 /// Runs a program with `input` and returns what it printed, killing it and what
 /// it started if it takes too long.
-fn capture(program: &str, args: &[&str], input: &str, dir: &Path) -> Result<String> {
-    let mut child = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()?;
+pub(crate) fn capture(
+    program: &str,
+    args: &[&str],
+    input: &str,
+    dir: &Path,
+    limit: Duration,
+) -> Result<String> {
+    let (target, leading) = crate::platform::launch_target(program);
+    let (mut child, tree) = crate::platform::spawn_tree(
+        Command::new(target)
+            .args(leading)
+            .args(args)
+            .current_dir(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()),
+    )?;
     // Small enough for the pipe's buffer; a program that exits early is judged
     // by what it printed.
     if let Some(mut stdin) = child.stdin.take() {
@@ -297,10 +398,9 @@ fn capture(program: &str, args: &[&str], input: &str, dir: &Path) -> Result<Stri
         let read = stdout.read_to_string(&mut out);
         let _ = send.send(read.map(|_| out));
     });
-    let out = done.recv_timeout(LIMIT);
+    let out = done.recv_timeout(limit);
     if out.is_err() {
-        // SAFETY: the child leads its own group and has not been reaped.
-        unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+        tree.kill(&mut child);
     }
     let status = child.wait()?;
     let out = out.context("timed out")??;
@@ -408,5 +508,35 @@ mod tests {
         assert_eq!(failed.source, Source::BuiltIn);
         let values: Vec<_> = failed.models.iter().map(|m| m.value.as_str()).collect();
         assert_eq!(values, ["fable", "opus", "sonnet", "haiku"]);
+    }
+}
+
+#[cfg(test)]
+mod new_provider_tests {
+    use super::*;
+
+    #[test]
+    fn parses_opencode_models() {
+        let listed =
+            parse_opencode("opencode-go/deepseek-v4.1-flash\nanthropic/claude-sonnet-4-5\n")
+                .unwrap();
+        assert_eq!(listed.models.len(), 2);
+        assert_eq!(listed.models[0].value, "opencode-go/deepseek-v4.1-flash");
+        assert_eq!(listed.models[0].name, "deepseek-v4.1-flash");
+    }
+
+    #[test]
+    fn parses_antigravity_models_and_efforts() {
+        let listed = parse_antigravity(
+            "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\nFetching available models...\n",
+        )
+        .unwrap();
+        assert_eq!(listed.models.len(), 1);
+        assert_eq!(listed.models[0].value, "gemini-4-hydrogen-high");
+        assert_eq!(listed.models[0].name, "Gemini 4 Hydrogen (High)");
+        assert_eq!(
+            listed.default_efforts,
+            ["none", "low", "medium", "high", "xhigh", "max"]
+        );
     }
 }

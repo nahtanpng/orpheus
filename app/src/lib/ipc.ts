@@ -1,7 +1,16 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type AgentKind = "claude" | "codex" | "shell";
+export type AgentKind = "claude" | "codex" | "opencode" | "shell";
+/** One program Orpheus needs and whether this machine has it. */
+export interface Tool {
+  name: string;
+  found: boolean;
+  version: string | null;
+  /** Only for `gh`. */
+  signed_in: boolean | null;
+}
+
 export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" | "exited";
 
 export interface Commands {
@@ -91,7 +100,7 @@ export interface Automation {
 
 export interface AutomationRun {
   at: number;
-  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "failed";
+  status: "ran" | "skipped_precheck" | "skipped_running" | "skipped_limit" | "skipped_plan" | "failed";
   agent: string | null;
   detail: string;
 }
@@ -114,6 +123,8 @@ export interface Agent {
   state: AgentState;
   title: string;
   last_message: string;
+  /** How much of the model's context window the conversation fills; Claude only. */
+  context_percent?: number | null;
   state_since: number;
   subagents: number;
   added: number;
@@ -163,6 +174,8 @@ export interface SpendReport {
   total: Sum;
   projects: (Sum & { name: string })[];
   bots: (Sum & { name: string })[];
+  /** By UTC day (`2026-12-14`), oldest first; days with no spend are left out. */
+  days: (Sum & { name: string })[];
   tasks: (Sum & { id: string; title: string; who: string; project: string; archived: boolean; saving: boolean; team: Sum | null })[];
 }
 
@@ -344,7 +357,8 @@ export interface AgentDefaults {
 }
 
 export interface Settings {
-  workers: { waiting_minutes: number; quiet_minutes: number };
+  language?: "auto" | "en" | "pt-BR";
+  workers: { waiting_minutes: number; quiet_minutes: number; claude: AgentDefaults; codex: AgentDefaults };
   auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
   claude: AgentDefaults;
@@ -352,8 +366,38 @@ export interface Settings {
   notifications: { needs_you: boolean; done: boolean };
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
+  editor: { open_command: string | null; server_path: string | null };
+  cheap_explore: boolean;
+  /** The name Orpheus shows for a project, by its path. */
+  project_names: Record<string, string>;
   prices: Record<string, Price>;
   saving: Saving;
+}
+
+/** An editor of the user's that was found on this computer. */
+export interface FoundEditor {
+  id: string;
+  label: string;
+  command: string;
+}
+
+export interface EditorStatus {
+  installed: boolean;
+  /** The server is the one chosen in the settings. */
+  custom: boolean;
+  version: string;
+  supported: boolean;
+  /** Bytes to download. */
+  size: number;
+  installing: boolean;
+  /** Tasks with a server running. */
+  running: string[];
+}
+
+export interface EditorProgress {
+  phase: "download" | "verify" | "extract";
+  done: number;
+  total: number;
 }
 
 export interface Saving {
@@ -380,6 +424,8 @@ const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<
 export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
+  removeProject: (path: string) => rpc<void>("remove_project", { path }),
+  checkTools: () => rpc<Tool[]>("check_tools"),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
   agents: () => rpc<Agent[]>("list_agents"),
@@ -423,6 +469,17 @@ export const api = {
   saveAttachment: (bytes: Uint8Array, extension: string) =>
     invoke<string>("save_attachment", { bytes: Array.from(bytes), extension }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  detectEditors: () => invoke<FoundEditor[]>("detect_editors"),
+  /** In the editor of the settings, or the one given (one of those found). */
+  openInEditor: (agent: string, command?: string) => invoke<void>("open_in_editor", { agent, command: command ?? null }),
+  editorStatus: () => invoke<EditorStatus>("editor_status"),
+  editorInstall: () => invoke<void>("editor_install"),
+  editorUninstall: () => invoke<void>("editor_uninstall"),
+  /** The address of the web editor for a task, started if needed. */
+  editorStart: (agent: string) => invoke<string>("editor_start", { agent }),
+  editorStop: (agent: string) => invoke<void>("editor_stop", { agent }),
+  onEditorProgress: (handler: (progress: EditorProgress) => void) =>
+    listen<EditorProgress>("editor://progress", (e) => handler(e.payload)),
   saveBot: (spec: BotSpec, create: boolean) => rpc<void>("save_bot", { spec, create }),
   saveBotDoc: (name: string, file: "SOUL.md" | "MEMORY.md", content: string) =>
     rpc<void>("save_bot_doc", { name, file, content }),
@@ -453,6 +510,8 @@ export const api = {
   /** The daemon was restarted: everything has to be loaded again. */
   onReset: (handler: () => void) => listen("hub://reset", () => handler()),
   daemonOutdated: () => invoke<boolean>("daemon_outdated"),
+  /** Windows only: Git Bash is where project commands and shell agents run. */
+  gitBashMissing: () => invoke<boolean>("git_bash_missing"),
   /** The version downloaded and waiting for a restart, if any. */
   updateReady: () => invoke<string | null>("update_ready"),
   installUpdate: () => invoke<void>("install_update"),

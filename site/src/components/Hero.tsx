@@ -12,7 +12,10 @@ import stars2 from "../assets/hero/stars2.svg";
 import stringA from "../assets/hero/stringA.svg";
 import stringB from "../assets/hero/stringB.svg";
 import type { Copy } from "../i18n";
+import { OS_NAMES, type Os, platform } from "../release";
+import type { Download } from "../useDownload";
 import { REPO } from "../links";
+import { DownloadButton } from "./DownloadButton";
 import { Button, Rich, WRAP } from "./ui";
 
 const RINGS = [ring0, ring1, ring2, ring3, ring4];
@@ -59,7 +62,8 @@ function Scene({ label }: { label: string }) {
   );
 }
 
-export function Hero({ t }: { t: Copy }) {
+export function Hero({ t, download }: { t: Copy; download: Download }) {
+  const others = (Object.keys(OS_NAMES) as Os[]).filter((os) => os !== download.os);
   return (
     <div id="top" className="flex flex-col items-center">
       <Scene label={t.hero.alt} />
@@ -76,14 +80,24 @@ export function Hero({ t }: { t: Copy }) {
         </h1>
         <p className="rise [animation-delay:360ms] max-w-[34em] text-[19px] leading-relaxed text-muted">{t.hero.text}</p>
         <div className="rise flex flex-wrap justify-center gap-3 [animation-delay:460ms]">
-          <Button href="#install" className="min-h-12">
-            {t.hero.download}
-          </Button>
+          <DownloadButton t={t} download={download} />
           <Button href={REPO} variant="secondary" className="min-h-12">
             {t.hero.github}
           </Button>
         </div>
-        <p className="rise font-mono text-xs text-faint [animation-delay:560ms]">{t.hero.meta}</p>
+        <div className="rise flex flex-col gap-2 font-mono text-xs text-faint [animation-delay:560ms]">
+          <p>{platform.mobile ? t.hero.mobileNote : t.hero.meta}</p>
+          {!platform.mobile && (
+            <p className="flex flex-wrap items-center justify-center gap-x-3">
+              {t.hero.alsoFor}
+              {others.map((os) => (
+                <button key={os} type="button" onClick={() => download.setOs(os)} className="min-h-9 text-text underline underline-offset-4">
+                  {OS_NAMES[os]}
+                </button>
+              ))}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

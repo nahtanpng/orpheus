@@ -21,7 +21,7 @@ struct BotFile {
     role: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Bot {
     pub name: String,
     pub agent: AgentKind,
@@ -54,6 +54,8 @@ pub fn load(root: &Path, name: &str) -> Result<Bot> {
     let file: BotFile = serde_json::from_str(&json)?;
     let agent = match file.agent.as_deref() {
         Some("codex") => AgentKind::Codex,
+        Some("opencode") => AgentKind::OpenCode,
+        Some("antigravity") => AgentKind::Antigravity,
         _ => AgentKind::Claude,
     };
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap_or_default();
@@ -82,7 +84,7 @@ pub fn list(root: &Path) -> Vec<Bot> {
     bots
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BotSpec {
     pub name: String,
     #[serde(default)]
@@ -102,7 +104,7 @@ pub fn save(root: &Path, spec: &BotSpec, create: bool) -> Result<()> {
         bail!("invalid name: use unaccented letters, numbers, - and _");
     }
     if spec.agent == AgentKind::Shell {
-        bail!("a bot uses Claude or Codex");
+        bail!("a bot needs an agent");
     }
     let dir = root.join(&spec.name);
     if create && dir.exists() {
@@ -167,13 +169,90 @@ pub fn remove(root: &Path, trash: &Path, name: &str) -> Result<()> {
     .with_context(|| format!("deleting bot {name}"))
 }
 
+/// How much of `MEMORY.md` goes into the system prompt, which is read again on
+/// every turn. The interface warns about a file over this.
+pub const MEMORY_LIMIT: usize = 8 * 1024;
+
+/// The end of `memory` if it is over `limit` bytes: the newest notes are at the end.
+fn recent(memory: &str, limit: usize) -> (&str, bool) {
+    let memory = memory.trim();
+    if memory.len() <= limit {
+        return (memory, false);
+    }
+    let mut from = memory.len() - limit;
+    while !memory.is_char_boundary(from) {
+        from += 1;
+    }
+    // Starts on a line of its own, not in the middle of one.
+    if let Some(newline) = memory[from..].find('\n') {
+        from += newline + 1;
+    }
+    (memory[from..].trim_start(), true)
+}
+
 impl Bot {
     pub fn system_prompt(&self) -> String {
+        let (memory, cut) = recent(&self.memory, MEMORY_LIMIT);
+        let note = if cut {
+            format!(
+                "(The start of MEMORY.md is left out because the file is too big. \
+                 Read {}/MEMORY.md for all of it, and tidy it when you can.)\n",
+                self.dir
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "{}\n\n# Memory\n{}\n\nYour memory folder is {}/memory.\n",
+            "{}\n\n# Memory\n{note}{memory}\n\nYour memory folder is {}/memory.\n",
             self.soul.trim(),
-            self.memory.trim(),
             self.dir
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bot(memory: &str) -> Bot {
+        Bot {
+            name: "dev".into(),
+            agent: AgentKind::Claude,
+            avatar: None,
+            role: String::new(),
+            model: None,
+            effort: None,
+            dir: "/bots/dev".into(),
+            soul: "# dev".into(),
+            memory: memory.into(),
+        }
+    }
+
+    #[test]
+    fn a_small_memory_goes_in_whole() {
+        let prompt = bot("- one\n- two").system_prompt();
+        assert!(prompt.contains("# Memory\n- one\n- two\n"));
+        assert!(!prompt.contains("left out"));
+    }
+
+    #[test]
+    fn a_big_memory_keeps_its_end_from_a_whole_line() {
+        let notes: Vec<String> = (0..2000).map(|i| format!("- note {i}")).collect();
+        let prompt = bot(&notes.join("\n")).system_prompt();
+        assert!(prompt.contains("left out"));
+        assert!(prompt.contains("/bots/dev/MEMORY.md"));
+        assert!(prompt.contains("- note 1999"));
+        assert!(!prompt.contains("- note 0\n"));
+        assert!(prompt.len() < MEMORY_LIMIT + 1024);
+        // The first line kept is a whole one.
+        let first = prompt.split("tidy it when you can.)\n").nth(1).unwrap();
+        assert!(first.starts_with("- note "), "{}", &first[..30]);
+    }
+
+    #[test]
+    fn the_cut_never_splits_a_character() {
+        let memory = "é".repeat(MEMORY_LIMIT);
+        let (kept, cut) = recent(&memory, MEMORY_LIMIT);
+        assert!(cut && kept.len() <= MEMORY_LIMIT);
     }
 }

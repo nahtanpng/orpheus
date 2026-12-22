@@ -91,6 +91,75 @@ pub fn codex(line: &Value) -> Option<Usage> {
     })
 }
 
+/// Parses `agy usage --json` into plan windows.
+pub fn antigravity(out: &str, now: u64) -> Option<Usage> {
+    let v: Value = serde_json::from_str(out).ok()?;
+    let mut windows = Vec::new();
+    for group in v["command"]["data"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        for bucket in group["buckets"].as_array().into_iter().flatten() {
+            let Some(remaining) = bucket["remaining_fraction"].as_f64() else {
+                continue;
+            };
+            let label = match bucket["window"].as_str().unwrap_or_default() {
+                "weekly" => "Weekly".to_string(),
+                "5h" => "5-hour".to_string(),
+                _ => bucket["name"]
+                    .as_str()
+                    .unwrap_or("Limit")
+                    .replace(" Limit Remaining", ""),
+            };
+            let resets_at = bucket["reset_time"]
+                .as_str()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|t| u64::try_from(t.timestamp_millis()).unwrap_or(0));
+            windows.push(Window {
+                label,
+                used_percent: ((1.0 - remaining) * 100.0).clamp(0.0, 100.0),
+                resets_at,
+            });
+        }
+    }
+    (!windows.is_empty()).then_some(Usage {
+        provider: AgentKind::Antigravity,
+        windows,
+        updated_at: now,
+    })
+}
+
+/// Parses the OpenCode usage limits endpoint JSON.
+pub fn opencode(out: &str, now: u64) -> Option<Usage> {
+    let v: Value = serde_json::from_str(out).ok()?;
+    let go = &v["data"]["go"];
+    let mut windows = Vec::new();
+    for (key, label) in [
+        ("rolling", "5-hour"),
+        ("weekly", "Weekly"),
+        ("monthly", "Monthly"),
+    ] {
+        let bucket = &go[key];
+        let Some(percent) = bucket["percent"].as_f64() else {
+            continue;
+        };
+        windows.push(Window {
+            label: label.into(),
+            used_percent: percent.clamp(0.0, 100.0),
+            resets_at: bucket["resetsAt"].as_u64(),
+        });
+    }
+    (!windows.is_empty()).then_some(Usage {
+        provider: AgentKind::OpenCode,
+        windows,
+        updated_at: now,
+    })
+}
+
+/// From this much of a plan window, scheduled runs wait for it to reset.
+pub const PAUSE_AT: f64 = 95.0;
+
 /// The latest reading of each provider.
 #[derive(Debug, Default)]
 pub struct Limits {
@@ -119,6 +188,19 @@ impl Limits {
 
     pub fn all(&self) -> Vec<Usage> {
         self.all.clone()
+    }
+
+    /// A window of `provider` that is almost used up and has not reset yet. A reading
+    /// whose reset has passed says nothing about now, so it never blocks.
+    pub fn nearly_out(&self, provider: AgentKind, now: u64) -> Option<Window> {
+        self.all
+            .iter()
+            .find(|u| u.provider == provider)?
+            .windows
+            .iter()
+            .filter(|w| w.used_percent >= PAUSE_AT && w.resets_at.is_some_and(|r| r > now))
+            .max_by_key(|w| w.resets_at)
+            .cloned()
     }
 
     /// A dated reading, which replaces an older one. Says whether it did.
@@ -190,6 +272,27 @@ mod tests {
             used_percent: used,
             resets_at: Some(1000),
         }
+    }
+
+    #[test]
+    fn a_window_that_is_nearly_out_blocks_only_until_it_resets() {
+        let mut limits = Limits::default();
+        limits.read(Usage {
+            provider: AgentKind::Claude,
+            windows: vec![win("5-hour", 96.0), win("Weekly", 40.0)],
+            updated_at: 1,
+        });
+        let blocked = limits.nearly_out(AgentKind::Claude, 999).unwrap();
+        assert_eq!(blocked.label, "5-hour");
+        // Past its reset the number is void, and another provider is not affected.
+        assert!(limits.nearly_out(AgentKind::Claude, 1000).is_none());
+        assert!(limits.nearly_out(AgentKind::Codex, 999).is_none());
+        limits.read(Usage {
+            provider: AgentKind::Claude,
+            windows: vec![win("5-hour", 94.9)],
+            updated_at: 2,
+        });
+        assert!(limits.nearly_out(AgentKind::Claude, 999).is_none());
     }
 
     #[test]
@@ -282,5 +385,62 @@ mod tests {
         assert!(!limits.read(usage(1.0, 10)));
         limits.save(dir.path()).unwrap();
         assert_eq!(Limits::load(dir.path()).all(), [usage(5.0, 20)]);
+    }
+}
+
+#[cfg(test)]
+mod antigravity_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reads_antigravity_usage_buckets() {
+        let value = json!({
+            "status": "SUCCESS",
+            "command": { "data": { "groups": [{
+                "name": "Gemini Models",
+                "buckets": [{
+                    "name": "Weekly Limit Remaining",
+                    "window": "weekly",
+                    "remaining_fraction": 0.65,
+                    "reset_time": "2026-12-19T22:04:45Z"
+                }, {
+                    "name": "Five Hour Limit Remaining",
+                    "window": "5h",
+                    "remaining_fraction": 0.86,
+                    "reset_time": "2026-12-17T12:36:09Z"
+                }]
+            }] } }
+        });
+        let usage = antigravity(&value.to_string(), 42).unwrap();
+        assert_eq!(usage.provider, AgentKind::Antigravity);
+        assert_eq!(usage.windows.len(), 2);
+        assert_eq!(usage.windows[0].label, "Weekly");
+        assert!((usage.windows[0].used_percent - 35.0).abs() < 0.01);
+        assert!(usage.windows[0].resets_at.is_some());
+    }
+}
+
+#[cfg(test)]
+mod opencode_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reads_opencode_usage_limits() {
+        let value = json!({
+            "data": { "go": {
+                "rolling": { "percent": 11, "resetsAt": 1797509926000u64 },
+                "weekly": { "percent": 39, "resetsAt": 1797811200000u64 },
+                "monthly": { "percent": 68, "resetsAt": 1798668506000u64 }
+            } }
+        });
+        let usage = opencode(&value.to_string(), 42).unwrap();
+        assert_eq!(usage.provider, AgentKind::OpenCode);
+        assert_eq!(usage.windows.len(), 3);
+        assert_eq!(usage.windows[0].label, "5-hour");
+        assert_eq!(usage.windows[0].used_percent, 11.0);
+        assert_eq!(usage.windows[1].label, "Weekly");
+        assert_eq!(usage.windows[2].label, "Monthly");
     }
 }

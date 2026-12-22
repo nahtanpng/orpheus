@@ -39,7 +39,7 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### New tasks
 
-- On a new task, the agent, model, effort, mode and base branch are dropdowns under the prompt. A worktree starts from the repository's main branch (what `origin/HEAD` points at, else `main` or `master`), whatever is checked out; branches that are merged, deleted on the remote or untouched for 30 days are behind “older branches”. The proposed name of the new branch can be edited.
+- On a new task, the agent, model, effort, mode and base branch are dropdowns under the prompt. A worktree starts from the repository's main branch (what `origin/HEAD` points at, else `main` or `master`), whatever is checked out; branches that are merged, deleted on the remote or untouched for 30 days are behind “older branches”. You can type the name of the new branch; left empty, the task’s own CLI names it from the prompt (like `fix/login-redirect`, using Haiku on Claude Code), and if that fails it is made of the keywords of the first line.
 - The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. A name can be typed when the search matches nothing.
 - "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
 - Files dropped on the new task prompt or on an agent's terminal are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. In an agent's terminal `Ctrl V` pastes; a plain terminal keeps that key for the program in it, so paste with `Ctrl Shift V` there. Claude may ask before reading a file outside the task folder.
@@ -55,6 +55,7 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 - The agent screen is the terminal: you write at the agent's own prompt (a Claude task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
 - A Claude task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from Claude's transcript and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, plan approval, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while Claude works is queued by Claude, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
 
 ### Project terminals
@@ -119,7 +120,8 @@ They can be changed in Settings.
 
 ### Where things are kept
 
-- Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), bots in `~/.orpheus/bots/`, and the database and settings in `~/.local/share/orpheus/`.
+- Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), bots in `~/.orpheus/bots/`, and the database and settings in `~/.local/share/orpheus/`. On Windows, `~` is your user folder and the database and settings are in `%LOCALAPPDATA%\orpheus\`.
+- The app is in English or Brazilian Portuguese. It follows the system's language until you pick one in Settings, Language; the tray and the notifications follow the same choice.
 - `ORPHEUS_HOME=<folder>` keeps everything inside a single folder.
 
 ### Project setup: `.orpheus.toml`
@@ -149,7 +151,9 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 
 ## Limitations
 
-- Linux (x86-64) and macOS only: no Windows build.
+- Linux (x86-64) and macOS have installers. Windows runs from a build from source, with no installer or automatic updates yet.
+- On Windows, [Git for Windows](https://gitforwindows.org/) is required: project commands run in its Git Bash (set `ORPHEUS_SHELL` to use another `bash.exe`). Turn on `git config --global core.longpaths true` if worktree paths get long. A shared folder (`shared` in `.orpheus.toml`) becomes a symlink, or a junction when Windows doesn't allow symlinks, and a shared file a symlink or, failing that, a copy.
+- Archiving a task that has a worktree stops its agent first on Windows, because Windows can't delete a folder a process is working in.
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
 - Agents don't survive a reboot (their conversations can be resumed).
 - Claude Code and Codex are the only supported agents.

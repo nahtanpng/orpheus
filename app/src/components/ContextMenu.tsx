@@ -1,75 +1,102 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { type MenuItem, placeMenu, tidy } from "../lib/menu";
+import { useApp } from "../store/app";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { RenameProject } from "./RenameProject";
 
-/** Distance kept from the edges of the window. */
-const MARGIN = 8;
-
-export interface MenuItem {
-  label: string;
-  icon?: ReactNode;
-  run: () => void;
+/** Opens the context menu at the mouse. Use it as `onContextMenu={(e) => showMenu(e, items)}`. */
+export function showMenu(e: Pick<MouseEvent, "preventDefault" | "stopPropagation" | "clientX" | "clientY">, items: MenuItem[]) {
+  const shown = tidy(items);
+  // Without items the native menu (copy, inspect) is better than an empty box.
+  if (!shown.length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  useApp.setState({ menu: { x: e.clientX, y: e.clientY, items: shown } });
 }
 
-/**
- * A menu at a point of the window, with the keyboard on its first item. ↑↓ move,
- * Esc and Tab go back to where the focus was, and a click elsewhere closes it.
- * `[data-esc]` tells the views under it that Esc is not theirs.
- */
-export function ContextMenu({ x, y, label, items, onClose }: { x: number; y: number; label: string; items: MenuItem[]; onClose: () => void }) {
+/** The menu and the confirmation it may ask for, one of each for the whole window. */
+export function MenuHost() {
+  const menu = useApp((s) => s.menu);
+  const ask = useApp((s) => s.ask);
+  const renaming = useApp((s) => s.renaming);
+  const close = () => useApp.setState({ menu: null });
   const box = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: x, top: y });
-  const latest = useRef(onClose);
-  latest.current = onClose;
+  const [place, setPlace] = useState({ left: 0, top: 0 });
 
   useLayoutEffect(() => {
-    const { width, height } = box.current!.getBoundingClientRect();
-    setPlace({
-      left: Math.max(MARGIN, Math.min(x, window.innerWidth - width - MARGIN)),
-      top: Math.max(MARGIN, Math.min(y, window.innerHeight - height - MARGIN)),
-    });
-  }, [x, y]);
-
-  const before = useRef(document.activeElement as HTMLElement | null);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-    const close = () => latest.current();
+    if (!menu || !box.current) return;
+    const { width, height } = box.current.getBoundingClientRect();
+    setPlace(placeMenu(menu.x, menu.y, width, height, window.innerWidth, window.innerHeight));
+    box.current.querySelector<HTMLElement>("[data-item]:not(:disabled)")?.focus();
     const outside = (e: PointerEvent) => !box.current?.contains(e.target as Node) && close();
+    const leave = () => close();
     document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("wheel", close);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
+    window.addEventListener("blur", leave);
+    window.addEventListener("resize", leave);
+    window.addEventListener("scroll", leave, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("wheel", close);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("resize", leave);
+      window.removeEventListener("scroll", leave, true);
     };
-  }, []);
+  }, [menu]);
 
-  const keys = (e: KeyboardEvent) => {
-    const all = [...box.current!.querySelectorAll<HTMLElement>("[role=menuitem]")];
-    const at = all.indexOf(e.target as HTMLElement);
-    if (e.key === "Escape" || e.key === "Tab") {
-      onClose();
-      before.current?.focus();
-    } else if (e.key === "ArrowDown") all[(at + 1) % all.length].focus();
-    else if (e.key === "ArrowUp") all[(at - 1 + all.length) % all.length].focus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  return createPortal(
-    <div ref={box} className="pop menu" role="menu" aria-label={label} data-esc style={place} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
-      <div className="popbody">
-        {items.map((item) => (
-          <button key={item.label} type="button" role="menuitem" className="item" onClick={() => (onClose(), item.run())}>
-            {item.icon}
-            <span className="name">{item.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <>
+      {menu &&
+        createPortal(
+          <div
+            ref={box}
+            className="pop ctxmenu"
+            role="menu"
+            style={{ ...place, minWidth: 200 }}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              const items = [...(box.current?.querySelectorAll<HTMLElement>("[data-item]:not(:disabled)") ?? [])];
+              const at = items.indexOf(document.activeElement as HTMLElement);
+              if (e.key === "Escape") close();
+              else if (e.key === "ArrowDown") items[(at + 1) % items.length]?.focus();
+              else if (e.key === "ArrowUp") items[(at - 1 + items.length) % items.length]?.focus();
+              else if (e.key === "Tab") close();
+              else return;
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
+            <div className="popbody">
+              {menu.items.map((item, i) =>
+                "separator" in item ? (
+                  <hr key={i} />
+                ) : (
+                  <button
+                    key={i}
+                    type="button"
+                    role="menuitem"
+                    data-item
+                    className={`item ${item.danger ? "danger" : ""}`}
+                    disabled={item.disabled}
+                    onClick={() => (close(), item.run())}
+                  >
+                    {item.label}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+      {renaming && <RenameProject project={renaming} onClose={() => useApp.setState({ renaming: null })} />}
+      {ask && (
+        <ConfirmDialog
+          title={ask.title}
+          hint={ask.hint}
+          action={ask.action}
+          onClose={() => useApp.setState({ ask: null })}
+          onConfirm={() => (useApp.setState({ ask: null }), ask.run())}
+        />
+      )}
+    </>
   );
 }

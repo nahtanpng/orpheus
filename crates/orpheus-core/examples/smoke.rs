@@ -12,7 +12,7 @@ use orpheus_core::{AgentState, Config, CreateAgent, Hub};
 fn main() -> anyhow::Result<()> {
     let home = PathBuf::from(std::env::args().nth(1).expect("pass a folder"));
     std::fs::create_dir_all(home.join("repo"))?;
-    let home = home.canonicalize()?;
+    let home = orpheus_core::platform::canonical(&home)?;
     let repo = home.join("repo");
     for (name, soul) in [
         (
@@ -32,8 +32,12 @@ fn main() -> anyhow::Result<()> {
     let cli = std::env::current_exe()?
         .parent()
         .unwrap()
-        .join("../orpheus")
-        .canonicalize()?;
+        .join(if cfg!(windows) {
+            "../orpheus.exe"
+        } else {
+            "../orpheus"
+        });
+    let cli = orpheus_core::platform::canonical(&cli)?;
     let hub = Hub::start(Config {
         data_dir: home.join("data"),
         bots_dir: home.join("bots"),

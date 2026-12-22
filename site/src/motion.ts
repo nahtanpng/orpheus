@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 const QUERY = "(prefers-reduced-motion: reduce)";
 
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => matchMedia(QUERY).matches);
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && matchMedia(QUERY).matches);
   useEffect(() => {
     const media = matchMedia(QUERY);
     const change = () => setReduced(media.matches);

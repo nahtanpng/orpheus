@@ -1,7 +1,6 @@
 //! Manual test with the real Claude Code: Orpheus answers a question and a
 //! permission request. Usage: cargo run --example smoke_question -- <empty folder>
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -12,18 +11,21 @@ use orpheus_core::{AgentState, Config, CreateAgent, Hub};
 fn main() -> anyhow::Result<()> {
     let home = PathBuf::from(std::env::args().nth(1).expect("pass a folder"));
     std::fs::create_dir_all(home.join("repo"))?;
-    let home = home.canonicalize()?;
+    let home = orpheus_core::platform::canonical(&home)?;
     let claude = home.join("claude-manual");
-    std::fs::write(
+    orpheus_core::test_support::script(
         &claude,
         "#!/bin/sh\nexec claude --permission-mode default --model=claude-haiku-5-5 \"$@\"\n",
-    )?;
-    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755))?;
+    );
     let cli = std::env::current_exe()?
         .parent()
         .unwrap()
-        .join("../orpheus")
-        .canonicalize()?;
+        .join(if cfg!(windows) {
+            "../orpheus.exe"
+        } else {
+            "../orpheus"
+        });
+    let cli = orpheus_core::platform::canonical(&cli)?;
     let hub = Hub::start(Config {
         data_dir: home.join("data"),
         bots_dir: home.join("bots"),

@@ -17,7 +17,7 @@ const OUTPUT_LINES: usize = 40;
 const OUTPUT_CHARS: usize = 4000;
 const SUMMARY_CHARS: usize = 160;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Entry {
     User {
@@ -62,7 +62,7 @@ pub struct Cursor {
     pub offset: u64,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Chat {
     /// Absent while there is no transcript.
     pub cursor: Option<Cursor>,
@@ -73,7 +73,7 @@ pub struct Chat {
 }
 
 /// What Claude files about a subagent, apart from the conversation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Subagent {
     /// Of the call that started it, as in [`Entry::Subagent`].
     pub id: String,
@@ -442,6 +442,206 @@ pub fn activity(transcript: &Path) -> (u32, u64) {
     (tools, first.map_or(0, |f| (last - f).max(0) as u64))
 }
 
+fn antigravity_user(text: &str) -> String {
+    if let Some(start) = text.find("<USER_REQUEST>") {
+        let rest = &text[start + "<USER_REQUEST>".len()..];
+        if let Some(end) = rest.find("</USER_REQUEST>") {
+            return rest[..end].trim().to_string();
+        }
+    }
+    text.trim().to_string()
+}
+
+pub fn read_antigravity(transcript: &Path, offset: u64) -> Result<(Vec<Entry>, u64)> {
+    let mut file = File::open(transcript).context("opening the Antigravity transcript")?;
+    file.seek(SeekFrom::Start(offset))?;
+    let mut reader = BufReader::new(file);
+    let (mut entries, mut offset) = (Vec::new(), offset);
+    let mut pending: Vec<String> = Vec::new();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        if read == 0 || line.last() != Some(&b'\n') {
+            return Ok((entries, offset));
+        }
+        offset += read as u64;
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        let step = v["step_index"].as_u64().unwrap_or(0);
+        match v["type"].as_str().unwrap_or_default() {
+            "USER_INPUT" => {
+                let text = antigravity_user(v["content"].as_str().unwrap_or_default());
+                if !text.is_empty() {
+                    entries.push(Entry::User {
+                        id: format!("ag-user-{step}"),
+                        text,
+                    });
+                }
+            }
+            "PLANNER_RESPONSE" => {
+                if let Some(text) = v["content"].as_str().filter(|t| !t.trim().is_empty()) {
+                    entries.push(Entry::Agent {
+                        id: format!("ag-agent-{step}"),
+                        text: text.trim().to_string(),
+                    });
+                }
+                for (i, call) in v["tool_calls"].as_array().into_iter().flatten().enumerate() {
+                    let name = call["name"].as_str().unwrap_or("tool").to_string();
+                    let summary = call["args"]["toolSummary"]
+                        .as_str()
+                        .or_else(|| call["args"]["CommandLine"].as_str())
+                        .or_else(|| call["args"]["AbsolutePath"].as_str())
+                        .map(String::from)
+                        .unwrap_or_else(|| call["args"].to_string());
+                    let id = format!("ag-tool-{step}-{i}");
+                    entries.push(Entry::Tool {
+                        id: id.clone(),
+                        name,
+                        summary: first_line(&summary, SUMMARY_CHARS),
+                        file: None,
+                    });
+                    pending.push(id);
+                }
+            }
+            "GENERIC" if !pending.is_empty() => {
+                let id = pending.remove(0);
+                let output = v["content"].as_str().unwrap_or_default();
+                let exit = v["exit_code"].as_i64();
+                entries.push(Entry::Result {
+                    id,
+                    ok: exit.is_none_or(|c| c == 0),
+                    output: cut(output, true),
+                    note: exit.map(|c| format!("exit {c}")),
+                    added: 0,
+                    removed: 0,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+fn truncate_chat(text: &str) -> String {
+    cut(text, true)
+}
+
+fn opencode_db_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("OPENCODE_DB") {
+        return PathBuf::from(path);
+    }
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            crate::platform::home_dir()
+                .unwrap_or_default()
+                .join(".local/share")
+        });
+    base.join("opencode/opencode.db")
+}
+
+/// Reads messages of an OpenCode session from its local SQLite database.
+pub fn read_opencode(session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
+    let path = opencode_db_path();
+    if !path.is_file() {
+        bail!("OpenCode database not found at {}", path.display());
+    }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+    )
+    .with_context(|| format!("opening {}", path.display()))?;
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
+    let mut messages = conn
+        .prepare("SELECT id, type, data FROM session_message WHERE session_id = ?1 ORDER BY seq")?;
+    let mut parts = conn.prepare(
+        "SELECT type, call_id, data FROM session_part WHERE message_id = ?1 ORDER BY ordinal",
+    )?;
+    let mut entries = Vec::new();
+    let mut seen = 0u64;
+    let mut rows = messages.query([session])?;
+    while let Some(row) = rows.next()? {
+        if seen < offset {
+            seen += 1;
+            continue;
+        }
+        let id: String = row.get(0)?;
+        let kind: String = row.get(1)?;
+        let data: String = row.get(2)?;
+        let v: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+        if kind == "user" {
+            if let Some(text) = v["text"].as_str().filter(|t| !t.trim().is_empty()) {
+                entries.push(Entry::User {
+                    id: id.clone(),
+                    text: text.trim().to_string(),
+                });
+            }
+        } else if kind == "assistant" {
+            let mut agent_text = String::new();
+            let mut part_rows = parts.query([id.as_str()])?;
+            while let Some(part) = part_rows.next()? {
+                let ptype: String = part.get(0)?;
+                let call_id: Option<String> = part.get(1)?;
+                let pdata: String = part.get(2)?;
+                let pv: Value = serde_json::from_str(&pdata).unwrap_or(Value::Null);
+                match ptype.as_str() {
+                    "text" => {
+                        if let Some(text) = pv["text"].as_str() {
+                            agent_text.push_str(text);
+                        }
+                    }
+                    "tool" => {
+                        let tool_id = call_id
+                            .or_else(|| pv["id"].as_str().map(String::from))
+                            .unwrap_or_else(|| format!("{id}-tool"));
+                        let name = pv["name"].as_str().unwrap_or("tool").to_string();
+                        let state = &pv["state"];
+                        let summary = state["input"]
+                            .get("command")
+                            .and_then(Value::as_str)
+                            .or_else(|| state["input"].get("filePath").and_then(Value::as_str))
+                            .map(String::from)
+                            .unwrap_or_else(|| state["input"].to_string());
+                        entries.push(Entry::Tool {
+                            id: tool_id.clone(),
+                            name,
+                            summary: first_line(&summary, SUMMARY_CHARS),
+                            file: None,
+                        });
+                        let output = state["content"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|c| c["text"].as_str())
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        let status = state["status"].as_str().unwrap_or("completed");
+                        let exit = state["metadata"]["exit"].as_i64();
+                        entries.push(Entry::Result {
+                            id: tool_id,
+                            ok: status != "error" && exit.is_none_or(|c| c == 0),
+                            output: truncate_chat(&output),
+                            note: exit.map(|c| format!("exit {c}")),
+                            added: 0,
+                            removed: 0,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            if !agent_text.trim().is_empty() {
+                entries.push(Entry::Agent {
+                    id: id.clone(),
+                    text: agent_text.trim().to_string(),
+                });
+            }
+        }
+        seen += 1;
+    }
+    Ok((entries, seen))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -673,5 +873,30 @@ mod tests {
             subs.join("agent-ab12.jsonl")
         );
         assert!(subagent_transcript(&main, "../../x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod antigravity_tests {
+    use super::*;
+
+    #[test]
+    fn reads_antigravity_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.jsonl");
+        let text = [
+            r#"{"step_index":0,"type":"USER_INPUT","content":"<USER_REQUEST>\nHi\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"}"#,
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","content":"","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}}]}"#,
+            r#"{"step_index":2,"type":"GENERIC","exit_code":0,"content":"files"}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","content":"Done"}"#,
+        ]
+        .join("\n")
+            + "\n";
+        std::fs::write(&path, text).unwrap();
+        let (entries, _) = read_antigravity(&path, 0).unwrap();
+        assert!(matches!(&entries[0], Entry::User { text, .. } if text == "Hi"));
+        assert!(matches!(&entries[1], Entry::Tool { name, .. } if name == "run_command"));
+        assert!(matches!(&entries[2], Entry::Result { ok: true, .. }));
+        assert!(matches!(&entries[3], Entry::Agent { text, .. } if text == "Done"));
     }
 }

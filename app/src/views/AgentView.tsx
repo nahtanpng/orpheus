@@ -1,22 +1,27 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { ArrowLeft, MessageSquare, PanelRight, Pause, SquareTerminal } from "lucide-react";
+import { ArrowLeft, Code, MessageSquare, PanelRight, Pause, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AgentPanel, Changes } from "../components/AgentPanel";
+import { EditorView } from "../components/EditorView";
+import { OpenInEditor } from "../components/OpenInEditor";
 import { MergeDialog } from "../components/MergeDialog";
 import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
 import { Avatar } from "../components/Sprite";
 import { Terminal } from "../components/Terminal";
-import { CloseButton, Dialog } from "../components/ui";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type Agent, api } from "../lib/ipc";
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { loadMode, type Mode, saveMode } from "../store/chat";
-import { baseName, canResume, columnOf, elapsed, STATE_NAMES } from "../store/board";
+import { canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
+import { useProjectName } from "../lib/useProjectName";
 
 const CHIP = {
   turn: { background: "var(--turn-soft)", color: "var(--turn)" },
@@ -26,6 +31,9 @@ const CHIP = {
 };
 
 export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
+  const [ending, setEnding] = useState(false);
+  const t = useT();
+  const pname = useProjectName();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
@@ -60,8 +68,17 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
   const claude = agent?.kind === "claude";
   const stranded = gone && agent?.state === "exited" && !!agent.transcript_path;
   const mode: Mode = claude && (stranded || forced) ? "chat" : claude ? preferred : "terminal";
+  // The web editor covers the chat and the terminal, which keep running under it.
+  // Once opened it stays, so that coming back does not reload it.
+  const [editing, setEditing] = useState(false);
+  const [editorOpened, setEditorOpened] = useState(false);
+  const showEditor = (next: boolean) => {
+    setEditing(next);
+    if (next) setEditorOpened(true);
+  };
   const chat = mode === "chat";
   const choose = (next: Mode) => {
+    setEditing(false);
     setForced(false);
     setPreferred(next);
     saveMode(next);
@@ -94,7 +111,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const { modal, settings } = useApp.getState();
-      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim, .menu")) return;
+      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim")) return;
       const { shown, wide, show } = latest.current;
       if (actionFor(e, settings.shortcuts) === "toggle_panel") show(!shown);
       // In the terminal and in fields, Esc is theirs.
@@ -141,7 +158,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
     setFloated(true);
   }, [initialTab]);
 
-  if (!agent) return <main className="shell"><p className="meta" style={{ padding: 20 }}>agent archived</p></main>;
+  if (!agent) return <main className="shell"><p className="meta" style={{ padding: 20 }}>{t.agent.archived}</p></main>;
   const column = columnOf(agent.state);
   const exited = agent.state === "exited";
   const shell = agent.kind === "shell";
@@ -149,6 +166,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
   const who = agent.bot ?? agent.kind;
 
   const requestChanges = () => {
+    setEditing(false);
     if (narrow) show(false);
     else setExpanded(false);
     // Once the panel is out of the way.
@@ -164,41 +182,49 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
   return (
     <main className="shell">
       <header className="top">
-        <button className="btn" aria-label="Back to the board" style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
+        <button className="btn" aria-label={t.agent.backToBoard} style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
           <ArrowLeft size={16} />
         </button>
         <Avatar bot={agent.bot} />
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || "untitled"}</h1>
-          <span className="meta ell">{who} · {baseName(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && " · saving tokens"}</span>
+          <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
+          <span className="meta ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
         </div>
-        <span style={{ marginLeft: "auto" }} />
-        {claude && (
-          <div className="switch" role="group" aria-label="View">
-            <button aria-pressed={chat} aria-label="Chat" onClick={() => choose("chat")}>
+        <span className="u-push"/>
+        <div className="switch" role="group" aria-label={t.agent.view}>
+          {claude && (
+            <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
               <MessageSquare size={13} />
-              {!narrow && "Chat"}
+              {!narrow && t.agent.chat}
             </button>
-            <button aria-pressed={!chat} aria-label="Terminal" disabled={stranded} title={stranded ? "Nothing is left of the terminal" : undefined} onClick={toTerminal}>
-              <SquareTerminal size={13} />
-              {!narrow && "Terminal"}
-            </button>
-          </div>
-        )}
+          )}
+          <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
+            <SquareTerminal size={13} />
+            {!narrow && "Terminal"}
+          </button>
+          <button aria-pressed={editing} aria-label={t.agent.editor} onClick={() => showEditor(true)}>
+            <Code size={13} />
+            {!narrow && t.agent.editor}
+          </button>
+        </div>
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? `Exited (code ${agent.exit_code ?? "?"})` : narrow && claude ? time : `${STATE_NAMES[column]} · ${column === "turn" && time !== "now" ? `${time} ago` : time}`}
+          {exited ? t.common.exited(agent.exit_code) : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
-          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>Compare {rivals + 1} runners</button>
+          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
         )}
         {/* A narrow chat has its own Stop, by the composer. */}
         {column === "working" && !shell && !(narrow && chat) && (
-          <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />Pause</button>
+          <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
         )}
-        {!exited && <button className="btn sm ghost" onClick={() => void api.kill(id)}>Stop</button>}
-        <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label="Sidebar" aria-pressed={shown} title={`${shown ? "Hide" : "Show"} the sidebar (${combo})`} onClick={() => show(!shown)}>
+        {!exited && <button className="btn sm ghost" onClick={() => setEnding(true)}>{t.agent.end}</button>}
+        {ending && (
+          <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
+        )}
+        <OpenInEditor agent={id} narrow={narrow} />
+        <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
           {!shown && <Changes agent={agent} />}
           {!shown && !narrow && <span className="kbd">{combo}</span>}
@@ -207,16 +233,16 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
       <div style={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", position: "relative" }} inert={wide}>
           {/* It stays under the chat: the same session, at the same size. */}
-          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} inert={chat}>
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} inert={chat || editing}>
             {/* A resumed agent has a new terminal: the key attaches again. */}
-            <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat} drops={!chat && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />
+            <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />
             {exited ? (
               // The chat shows its own: never two of them.
               !chat && <Ended agent={agent} />
             ) : (
               !shell && !chat && agent.question && (
                 <div className="composer">
-                  <AgentQuestion key={agent.question.id} agent={agent} keys={!covered} />
+                  <AgentQuestion key={agent.question.id} agent={agent} keys={!covered && !editing} />
                 </div>
               )
             )}
@@ -226,9 +252,9 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
               key={id}
               agent={agent}
               now={now}
-              covered={covered}
-              drops={!modal && !merging && !proposing && !covered}
-              keys={!covered}
+              covered={covered || editing}
+              drops={!modal && !merging && !proposing && !covered && !editing}
+              keys={!covered && !editing}
               field={composer}
               footer={exited && <Ended agent={agent} />}
               screen={screen}
@@ -236,6 +262,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
               onDiff={showDiff}
             />
           )}
+          {editorOpened && <EditorView agent={agent} active={editing} />}
         </div>
         {shown && (
           <AgentPanel
@@ -276,6 +303,7 @@ function lastLines(term: XTerm, count: number): string {
 
 /** Footer of an exited agent: archive, with or without the worktree. */
 function Ended({ agent }: { agent: Agent }) {
+  const t = useT();
   const { open, fail, toast } = useApp.getState();
   const [dirty, setDirty] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -288,64 +316,41 @@ function Ended({ agent }: { agent: Agent }) {
     api
       .archive(agent.id, removeWorktree, force)
       .then(() => {
+        void api.editorStop(agent.id).catch(() => {});
         open({ name: "board" });
         toast({
-          text: removeWorktree ? "Agent archived and worktree removed." : "Agent archived.",
+          text: removeWorktree ? texts().agent.archivedAndRemoved : texts().agent.archivedToast,
           undo: removeWorktree ? undefined : () => void api.unarchive(agent.id).catch((e) => fail(e)),
         });
       })
-      .catch((e) => (String(e).includes("the archive command") ? setRefused(String(e)) : fail(e, "Could not archive")));
+      .catch((e) => (String(e).includes("the archive command") ? setRefused(String(e)) : fail(e, texts().agent.archiveFailed)));
 
   return (
     <div className="composer" style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
       <div style={{ marginRight: "auto", fontSize: 13, flex: "1 1 220px" }}>
-        <span className="muted">The process has ended. The branch and files stay on disk.</span>{" "}
-        {dirty.length > 0 && <span className="err">{dirty.length} uncommitted files.</span>}
+        <span className="muted">{t.agent.ended}</span>{" "}
+        {dirty.length > 0 && <span className="err">{t.agent.uncommitted(dirty.length)}</span>}
       </div>
       {canResume(agent) && (
-        <button className="btn white" onClick={() => void useApp.getState().resume(agent.id)}>Resume</button>
+        <button className="btn white" onClick={() => void useApp.getState().resume(agent.id)}>{t.common.resume}</button>
       )}
-      <button className="btn" onClick={() => archive(false)}>Archive</button>
+      <button className="btn" onClick={() => archive(false)}>{t.agent.archive}</button>
       {agent.worktree && (
         <button className="btn danger" onClick={() => (dirty.length ? setConfirming(true) : archive(true))}>
-          Archive and remove worktree
+          {t.agent.archiveAndRemove}
         </button>
       )}
       {refused && (
-        <Dialog label="Remove worktree" width={480} top={160} onClose={() => setRefused("")}>
-          <div className="dhead">
-            <div style={{ flex: 1 }}>
-              <h2>Remove it anyway?</h2>
-              <span className="muted" style={{ fontSize: 13 }}>Uncommitted changes would be lost. The branch stays.</span>
-            </div>
-            <CloseButton onClick={() => setRefused("")} />
-          </div>
-          <div className="dbody"><span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span></div>
-          <div className="dfoot">
-            <button className="btn ghost" onClick={() => setRefused("")}>Cancel</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>Remove anyway</button>
-          </div>
-        </Dialog>
+        <ConfirmDialog title={t.agent.removeAnywayTitle} hint={t.agent.changesLost} action={t.agent.removeAnyway} onClose={() => setRefused("")} onConfirm={() => archive(true, true)}>
+          <span className="err" style={{ whiteSpace: "pre-wrap" }}>{refused}</span>
+        </ConfirmDialog>
       )}
       {confirming && (
-        <Dialog label="Remove worktree" width={480} top={160} onClose={() => setConfirming(false)}>
-          <div className="dhead">
-            <div style={{ flex: 1 }}>
-              <h2>Discard the uncommitted changes?</h2>
-              <span className="muted" style={{ fontSize: 13 }}>This can't be undone. The branch stays.</span>
-            </div>
-            <CloseButton onClick={() => setConfirming(false)} />
+        <ConfirmDialog title={t.agent.discardTitle} hint={t.agent.cantUndo} action={t.agent.discardAndRemove} onClose={() => setConfirming(false)} onConfirm={() => archive(true, true)}>
+          <div className="files" style={{ maxHeight: 200, overflow: "auto" }}>
+            {dirty.map((f) => <div key={f}>{f}</div>)}
           </div>
-          <div className="dbody">
-            <div className="files" style={{ maxHeight: 200, overflow: "auto" }}>
-              {dirty.map((f) => <div key={f}>{f}</div>)}
-            </div>
-          </div>
-          <div className="dfoot">
-            <button className="btn ghost" onClick={() => setConfirming(false)}>Cancel</button>
-            <button className="btn danger solid" onClick={() => archive(true, true)}>Discard and remove</button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
     </div>
   );

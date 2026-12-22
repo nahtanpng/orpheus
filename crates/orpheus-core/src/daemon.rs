@@ -5,10 +5,8 @@
 //! `subscribe` then streams `HubEvent`s, one per line, and `attach` streams the
 //! raw output of a terminal.
 
-use std::fs::{File, Permissions};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -18,6 +16,9 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::hub::{Config, Hub};
+use crate::platform::{
+    LocalListener as UnixListener, LocalStream as UnixStream, restrict_permissions,
+};
 use crate::rpc;
 
 /// A client that stops reading is dropped after this long.
@@ -57,7 +58,7 @@ struct Daemon {
 /// already owns the data folder.
 pub fn serve(config: Config) -> Result<()> {
     std::fs::create_dir_all(&config.data_dir)?;
-    std::fs::set_permissions(&config.data_dir, Permissions::from_mode(0o700))?;
+    restrict_permissions(&config.data_dir, 0o700)?;
     let lock = File::create(config.data_dir.join("daemon.lock"))?;
     if lock.try_lock().is_err() {
         return Ok(());
@@ -81,7 +82,7 @@ pub fn serve(config: Config) -> Result<()> {
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)
         .with_context(|| format!("listening on {}", socket.display()))?;
-    std::fs::set_permissions(&socket, Permissions::from_mode(0o600))?;
+    restrict_permissions(&socket, 0o600)?;
 
     let daemon = Arc::new(Daemon {
         hub,
@@ -102,6 +103,8 @@ pub fn serve(config: Config) -> Result<()> {
             }
         });
     }
+    // Windows keeps the file while the listener is open.
+    drop(listener);
     let _ = std::fs::remove_file(&daemon.socket);
     Ok(())
 }

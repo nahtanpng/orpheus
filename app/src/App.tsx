@@ -1,4 +1,7 @@
+import { MenuHost } from "./components/ContextMenu";
 import { useEffect } from "react";
+import { locale, t as texts } from "./i18n";
+import { useT } from "./i18n/useT";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
@@ -10,6 +13,7 @@ import { AutomationsView } from "./views/Automations";
 import { Board } from "./views/Board";
 import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
+import { Office } from "./views/Office";
 import { Palette } from "./views/Palette";
 import { RaceView } from "./views/Race";
 import { SettingsView } from "./views/Settings";
@@ -19,6 +23,10 @@ import { Welcome } from "./views/Welcome";
 
 export default function App() {
   const view = useApp((s) => s.view);
+  const t = useT();
+  useEffect(() => {
+    document.documentElement.lang = locale();
+  }, [t]);
   const modal = useApp((s) => s.modal);
   const fresh = useApp((s) => s.loaded && s.projects.length === 0 && Object.keys(s.agents).length === 0);
 
@@ -30,12 +38,21 @@ export default function App() {
       api.onReset(() => void refresh().catch(fail)),
       api.onTrayOpen((id) => open({ name: "agent", id })),
     ]);
-    void listening.then(refresh).catch((e) => fail(e, "Orpheus did not load"));
+    void listening.then(refresh).catch((e) => fail(e, texts().app.loadFailed));
     void api.daemonOutdated().then((outdated) => {
       if (outdated) {
         useApp.getState().toast({
-          text: "Orpheus was updated, but agents or terminals are still running on the previous version.",
-          detail: "Use “Quit and stop agents” in the tray when they finish, then open Orpheus again.",
+          text: texts().app.outdated,
+          detail: texts().app.outdatedDetail,
+          error: true,
+        });
+      }
+    });
+    void api.gitBashMissing().then((missing) => {
+      if (missing) {
+        useApp.getState().toast({
+          text: texts().app.noGitBash,
+          detail: texts().app.noGitBashDetail,
           error: true,
         });
       }
@@ -81,6 +98,7 @@ export default function App() {
           {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
+          {view.name === "office" && <Office />}
           {view.name === "archive" && <ArchiveView />}
           {view.name === "spend" && <SpendView />}
           {view.name === "automations" && <AutomationsView />}
@@ -89,6 +107,7 @@ export default function App() {
       )}
       {modal === "new" && <NewTask />}
       {modal === "palette" && <Palette />}
+      <MenuHost />
       <Toasts />
     </div>
   );

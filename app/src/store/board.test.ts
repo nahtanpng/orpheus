@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName, fillDays } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -130,6 +130,16 @@ describe("insertPaths", () => {
     expect(insertPaths("", 0, ["/a.png"])).toBe("/a.png ");
     expect(insertPaths("see now", 3, ["/a.png", "/b c"])).toBe('see /a.png "/b c" now');
     expect(insertPaths("x", 1, ['/q"t'])).toBe('x "/q\\"t" ');
+    // Backslashes of a Windows path stay as they are.
+    expect(insertPaths("", 0, ["C:\\Users\\a b\\x.png"])).toBe('"C:\\Users\\a b\\x.png" ');
+  });
+});
+
+describe("baseName", () => {
+  it("reads both kinds of separator", () => {
+    expect(baseName("/home/me/orpheus")).toBe("orpheus");
+    expect(baseName("C:\\Users\\me\\orpheus\\")).toBe("orpheus");
+    expect(baseName("C:/Users/me/orpheus")).toBe("orpheus");
   });
 });
 
@@ -179,5 +189,75 @@ describe("plan limits", () => {
     expect(
       picked(of("claude", named("5-hour", 100, now + hour), named("Weekly", 99, now + hour)), of("codex", named("Weekly", 100, now + 9 * hour))),
     ).toEqual(["codex Weekly reached", "claude 5-hour reached", "claude Weekly near"]);
+  });
+});
+
+describe("context", () => {
+  it("is full from 70% and not before, or when unknown", () => {
+    const a = agent("a", "done", 0);
+    expect(contextIsFull(a)).toBe(false);
+    expect(contextIsFull({ ...a, context_percent: 69 })).toBe(false);
+    expect(contextIsFull({ ...a, context_percent: 70 })).toBe(true);
+    expect(contextIsFull({ ...a, context_percent: null })).toBe(false);
+  });
+});
+
+describe("nearlyOut", () => {
+  const usage = [{ provider: "claude" as const, updated_at: 1, windows: [
+    { label: "5-hour", used_percent: 96, resets_at: 2000 },
+    { label: "Weekly", used_percent: 97, resets_at: 9000 },
+    { label: "Opus", used_percent: 50, resets_at: 9000 },
+  ] }];
+  it("is the nearly used window that resets last, and nothing once it has reset", () => {
+    expect(nearlyOut(usage, "claude", 1000)?.label).toBe("Weekly");
+    expect(nearlyOut(usage, "claude", 5000)?.label).toBe("Weekly");
+    expect(nearlyOut(usage, "claude", 9000)).toBeUndefined();
+    expect(nearlyOut(usage, "codex", 1000)).toBeUndefined();
+  });
+});
+
+describe("share", () => {
+  it("is the part of the total, kept between 0 and 1", () => {
+    expect(share(25, 100)).toBe(0.25);
+    expect(share(5, 0)).toBe(0);
+    expect(share(150, 100)).toBe(1);
+    expect(share(-1, 100)).toBe(0);
+  });
+});
+
+describe("projectName", () => {
+  it("prefers the name the person gave, and falls back to the folder", () => {
+    expect(projectName("/work/orpheus", { "/work/orpheus": "Orfeu" })).toBe("Orfeu");
+    expect(projectName("/work/orpheus", {})).toBe("orpheus");
+    expect(projectName("/work/orpheus", { "/work/orpheus": "  " })).toBe("orpheus");
+    expect(projectName("/work/orpheus", undefined)).toBe("orpheus");
+  });
+});
+
+describe("fillDays", () => {
+  const now = new Date("2026-12-20T15:00:00Z");
+
+  it("draws a bar for each day, 0 where nothing was spent", () => {
+    const out = fillDays([{ name: "2026-12-18", usd: 2 }, { name: "2026-12-20", usd: 1 }], "7d", now);
+    expect(out).toHaveLength(7);
+    expect(out[0].day).toBe("2026-12-14");
+    expect(out[6]).toEqual({ day: "2026-12-20", usd: 1 });
+    expect(out.find((d) => d.day === "2026-12-19")?.usd).toBe(0);
+  });
+
+  it("has nothing to draw for today", () => {
+    expect(fillDays([{ name: "2026-12-20", usd: 5 }], "today", now)).toEqual([]);
+  });
+
+  it("starts at the first day with spend when there is no period", () => {
+    const out = fillDays([{ name: "2026-12-17", usd: 3 }], "all", now);
+    expect(out.map((d) => d.day)).toEqual(["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(fillDays([], "all", now)).toEqual([]);
+  });
+
+  it("keeps only the latest days of a long history", () => {
+    const out = fillDays([{ name: "2025-01-01", usd: 1 }], "all", now);
+    expect(out).toHaveLength(90);
+    expect(out[89].day).toBe("2026-12-20");
   });
 });

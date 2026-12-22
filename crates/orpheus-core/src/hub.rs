@@ -26,7 +26,7 @@ use crate::spend::{self, Spend, Sum};
 use crate::status::{self, HookEvent};
 use crate::store::Store;
 use crate::usage::{self, Limits, Usage};
-use crate::{git_diff, now_ms, worktree};
+use crate::{git_diff, naming, now_ms, worktree};
 
 /// Guards against bots that keep replying to each other forever.
 mod auto_fix;
@@ -72,7 +72,7 @@ pub enum HubEvent {
     TerminalClosed { id: String },
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateAgent {
     pub project: String,
     #[serde(default)]
@@ -121,7 +121,7 @@ pub struct CreateAgent {
 }
 
 /// What `.orpheus.toml` asks to run.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectSetup {
     #[serde(flatten)]
     pub commands: Commands,
@@ -129,7 +129,7 @@ pub struct ProjectSetup {
 }
 
 /// The same task given to several agents, each on its own worktree.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RaceRequest {
     pub project: String,
     pub prompt: String,
@@ -142,7 +142,7 @@ pub struct RaceRequest {
     pub issue: Option<IssueRef>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Runner {
     #[serde(default)]
     pub kind: Option<AgentKind>,
@@ -154,22 +154,24 @@ pub struct Runner {
     pub effort: Option<String>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SpendReport {
     pub total: Sum,
     pub projects: Vec<SpendRow>,
     pub bots: Vec<SpendRow>,
     pub tasks: Vec<TaskSpend>,
+    /// What was spent each UTC day, oldest first. Days with no spend are left out.
+    pub days: Vec<SpendRow>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpendRow {
     pub name: String,
     #[serde(flatten)]
     pub sum: Sum,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskSpend {
     pub id: String,
     pub title: String,
@@ -193,7 +195,7 @@ fn ranked(sums: BTreeMap<String, Sum>) -> Vec<SpendRow> {
     rows
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Branches {
     pub all: Vec<String>,
     pub current: Option<String>,
@@ -203,7 +205,7 @@ pub struct Branches {
     pub older: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Archived {
     #[serde(flatten)]
     pub agent: Agent,
@@ -237,7 +239,10 @@ struct Pending {
 
 pub struct Hub {
     config: Config,
+    /// What the agents' hooks run.
     cli: PathBuf,
+    /// The same for scripts run by sh, which is what `ORPHEUS_CLI` holds.
+    cli_sh: PathBuf,
     inner: Mutex<Inner>,
     /// Shells opened on a project, apart from the agents.
     terminals: Mutex<BTreeMap<String, OpenTerminal>>,
@@ -266,7 +271,7 @@ impl Hub {
     pub fn start(config: Config) -> Result<Arc<Hub>> {
         std::fs::create_dir_all(config.data_dir.join("bin"))?;
         std::fs::create_dir_all(&config.bots_dir)?;
-        let cli = write_cli_script(&config.data_dir.join("bin"), &config.cli_command)?;
+        let (cli, cli_sh) = write_cli_script(&config.data_dir.join("bin"), &config.cli_command)?;
         let store = Store::open(&config.data_dir.join("orpheus.db"))?;
 
         let mut inner = Inner::default();
@@ -290,6 +295,7 @@ impl Hub {
             models: Mutex::default(),
             config,
             cli,
+            cli_sh,
             inner: Mutex::new(inner),
             terminals: Mutex::default(),
             store: Mutex::new(store),
@@ -303,6 +309,24 @@ impl Hub {
         });
         let url = crate::hooks_server::serve(&hub)?;
         hub.server_url.set(url).expect("server started once");
+
+        let weak_usage = Arc::downgrade(&hub);
+        std::thread::spawn(move || {
+            loop {
+                if let Some(hub) = weak_usage.upgrade() {
+                    let agents = hub.agents();
+                    if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
+                        hub.refresh_antigravity_usage();
+                    }
+                    if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
+                        hub.refresh_opencode_usage();
+                    }
+                } else {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(60));
+            }
+        });
 
         let weak = Arc::downgrade(&hub);
         std::thread::spawn(move || {
@@ -345,12 +369,30 @@ impl Hub {
         let root = worktree::repo_root(Path::new(path))
             .map(|p| p.to_string_lossy().into_owned())
             .or_else(|_| {
-                let p = std::fs::canonicalize(path)?;
+                let p = crate::platform::canonical(Path::new(path))?;
                 anyhow::ensure!(p.is_dir(), "{path} is not a folder");
                 Ok::<_, anyhow::Error>(p.to_string_lossy().into_owned())
             })?;
         self.store.lock().unwrap().add_project(&root)?;
         Ok(root)
+    }
+
+    /// Takes a project off the list of projects. The folder, its worktrees and
+    /// the tasks already made in it stay as they are; a task made in it later
+    /// puts it back. Its terminals are closed: the list is the way to them.
+    pub fn remove_project(&self, path: &str) -> Result<()> {
+        self.store.lock().unwrap().remove_project(path)?;
+        for terminal in self.terminals() {
+            if terminal.project == path {
+                self.close_terminal(&terminal.id);
+            }
+        }
+        Ok(())
+    }
+
+    /// Which programs Orpheus needs are installed here, and whether `gh` is signed in.
+    pub fn check_tools(&self) -> Vec<crate::tools::Tool> {
+        crate::tools::check(&self.config.programs)
     }
 
     pub fn projects(&self) -> Result<Vec<String>> {
@@ -445,6 +487,8 @@ impl Hub {
         let a = self.agent(id)?;
         let orpheus = match a.kind {
             AgentKind::Codex => launch::codex_hook_settings(&self.cli),
+            AgentKind::OpenCode => launch::opencode_hook_settings(&self.cli),
+            AgentKind::Antigravity => launch::antigravity_hook_settings(&self.cli),
             _ => launch::claude_settings(
                 &self.cli,
                 a.bot.is_some() || a.coordinator || a.parent.is_some(),
@@ -464,13 +508,63 @@ impl Hub {
     /// the transcript.
     pub fn chat(&self, id: &str, after: Option<Cursor>, subagent: Option<&str>) -> Result<Chat> {
         let a = self.agent(id)?;
-        if a.kind != AgentKind::Claude {
-            bail!("only Claude has a chat view");
-        }
         let nothing = Chat {
             reset: after.is_some(),
             ..Chat::default()
         };
+        if a.kind == AgentKind::OpenCode {
+            let Some(session) = a.session_id.clone().filter(|s| !s.is_empty()) else {
+                return Ok(nothing);
+            };
+            let file = format!("opencode:{session}");
+            let (offset, reset) = match &after {
+                Some(c) if c.file == file => (c.offset, false),
+                Some(_) => (0, true),
+                None => (0, false),
+            };
+            let (entries, offset) = chat::read_opencode(&session, offset).unwrap_or_default();
+            return Ok(Chat {
+                cursor: Some(Cursor { file, offset }),
+                reset,
+                entries,
+                subagents: Vec::new(),
+            });
+        }
+        if a.kind == AgentKind::Antigravity {
+            let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
+                a.session_id.as_ref().map(|sid| {
+                    crate::platform::home_dir()
+                        .unwrap_or_default()
+                        .join(".gemini/antigravity-cli/brain")
+                        .join(sid)
+                        .join(".system_generated/logs/transcript.jsonl")
+                })
+            });
+            let Some(path) = path else {
+                return Ok(nothing);
+            };
+            let length = match std::fs::metadata(&path) {
+                Ok(meta) => meta.len(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(nothing),
+                Err(e) => return Err(e).context("opening the transcript"),
+            };
+            let file = path.to_string_lossy().into_owned();
+            let (offset, reset) = match after {
+                Some(c) if c.file == file && c.offset <= length => (c.offset, false),
+                Some(_) => (0, true),
+                None => (0, false),
+            };
+            let (entries, offset) = chat::read_antigravity(&path, offset)?;
+            return Ok(Chat {
+                cursor: Some(Cursor { file, offset }),
+                reset,
+                entries,
+                subagents: Vec::new(),
+            });
+        }
+        if a.kind != AgentKind::Claude {
+            bail!("this agent has no chat view");
+        }
         let Some(main) = a.transcript_path.map(PathBuf::from) else {
             return Ok(nothing);
         };
@@ -573,7 +667,11 @@ impl Hub {
             .map(|b| b.agent)
             .or(req.kind)
             .unwrap_or(settings.default_agent);
-        let defaults = settings.defaults_for(kind);
+        let defaults = if req.parent.is_some() {
+            settings.worker_defaults_for(kind)
+        } else {
+            settings.defaults_for(kind)
+        };
         let saving = kind != AgentKind::Shell && req.saving.unwrap_or(settings.saving.enabled);
         let cheap = if saving {
             settings.saving.choice_for(kind)
@@ -614,7 +712,7 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
-                _ => worktree::slug(&title),
+                _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
             if let Err(e) = project_config::prepare(Path::new(&project), &dir, &config) {
@@ -641,7 +739,9 @@ impl Hub {
             cwd,
             state: match kind {
                 AgentKind::Claude => AgentState::Starting,
-                AgentKind::Codex if has_prompt => AgentState::Working,
+                AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if has_prompt => {
+                    AgentState::Working
+                }
                 _ => AgentState::Idle,
             },
             title,
@@ -673,6 +773,7 @@ impl Hub {
             coordinator: req.coordinator && kind != AgentKind::Shell,
             report: None,
             silent_stops: 0,
+            context_percent: None,
             setup: None,
             pr_sent: Vec::new(),
             issue: req.issue,
@@ -734,7 +835,20 @@ impl Hub {
         if worktree::head(Path::new(&project)).is_none() {
             bail!("a race needs a git repository with a commit");
         }
-        let slug = worktree::slug(&status::first_line(&req.prompt, 80));
+        // One name for the whole race, asked of the first runner's CLI.
+        let first = &req.runners[0];
+        let kind = match &first.bot {
+            Some(name) => bots::load(&self.config.bots_dir, name)?.agent,
+            None => first.kind.unwrap_or(self.settings().default_agent),
+        };
+        let name = naming::branch(
+            &self.config.programs,
+            kind,
+            &req.prompt,
+            &status::first_line(&req.prompt, 80),
+        );
+        // `race/` already says what kind of branch it is.
+        let slug = name.rsplit('/').next().unwrap_or(&name).to_string();
         let race = uuid::Uuid::new_v4().to_string();
         let mut started = Vec::new();
         for (i, runner) in req.runners.into_iter().enumerate() {
@@ -844,7 +958,11 @@ impl Hub {
             .map(|b| b.system_prompt());
         agent.state = match agent.kind {
             AgentKind::Claude => AgentState::Starting,
-            AgentKind::Codex if !prompt.is_empty() => AgentState::Working,
+            AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                if !prompt.is_empty() =>
+            {
+                AgentState::Working
+            }
             _ => AgentState::Idle,
         };
         agent.state_since = now_ms();
@@ -868,28 +986,29 @@ impl Hub {
     ) -> Result<()> {
         let id = agent.id.clone();
         let kind = agent.kind;
-        let (program, args) = launch::command(
-            &self.config.programs,
-            Launch {
-                kind,
-                prompt,
-                system_prompt,
-                brief: agent.saving && self.settings().saving.brief,
-                coordinator: agent.coordinator,
-                worker: agent.parent.as_deref().map(|coordinator| Worker {
-                    coordinator,
-                    own_branch: agent.worktree.is_some(),
-                }),
-                model: agent.model.as_deref(),
-                effort: agent.effort.as_deref(),
-                resume,
-                cli: &self.cli,
-                cwd: Path::new(&agent.cwd),
-                data_dir: &self.config.data_dir,
-            },
-        )?;
+        let launch = Launch {
+            kind,
+            agent_id: &id,
+            prompt,
+            system_prompt,
+            brief: agent.saving && self.settings().saving.brief,
+            cheap_explore: self.settings().cheap_explore,
+            coordinator: agent.coordinator,
+            worker: agent.parent.as_deref().map(|coordinator| Worker {
+                coordinator,
+                own_branch: agent.worktree.is_some(),
+            }),
+            model: agent.model.as_deref(),
+            effort: agent.effort.as_deref(),
+            resume,
+            cli: &self.cli,
+            cwd: Path::new(&agent.cwd),
+            data_dir: &self.config.data_dir,
+        };
+        let (program, args) = launch::command(&self.config.programs, launch)?;
+        let provider_env = launch::environment(&launch)?;
         let token = uuid::Uuid::new_v4().to_string();
-        let path = std::env::var("PATH").unwrap_or_default();
+        let path = agent_path(&self.config.data_dir.join("bin"));
         let (program, args) = match setup {
             Some(_) => launch::after_setup(program, args),
             None => (program, args),
@@ -898,16 +1017,18 @@ impl Hub {
             ("ORPHEUS_HOOK_URL".to_string(), self.url().to_string()),
             ("ORPHEUS_TOKEN".to_string(), token.clone()),
             ("ORPHEUS_AGENT_ID".to_string(), id.clone()),
-            (
-                "PATH".to_string(),
-                format!("{}:{path}", self.config.data_dir.join("bin").display()),
-            ),
+            ("PATH".to_string(), path),
         ];
+        env.extend(provider_env);
         if let Some(command) = setup {
             env.push(("ORPHEUS_SETUP".into(), command.to_string()));
             env.push((
                 "ORPHEUS_CLI".into(),
-                self.cli.to_string_lossy().into_owned(),
+                if cfg!(windows) {
+                    self.cli_sh.to_string_lossy().replace('\\', "/")
+                } else {
+                    self.cli_sh.to_string_lossy().into_owned()
+                },
             ));
         }
 
@@ -956,7 +1077,11 @@ impl Hub {
         // Codex runs its first hook with the first prompt, so only then is the
         // silence meaningful.
         if setup.is_none()
-            && (kind == AgentKind::Claude || (kind == AgentKind::Codex && !prompt.is_empty()))
+            && (kind == AgentKind::Claude
+                || (matches!(
+                    kind,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                ) && !prompt.is_empty()))
         {
             self.expect_hooks(id);
         }
@@ -1024,7 +1149,9 @@ impl Hub {
                 a.setup = None;
                 a.state = match a.kind {
                     AgentKind::Claude => AgentState::Starting,
-                    AgentKind::Codex if prompted => AgentState::Working,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if prompted => {
+                        AgentState::Working
+                    }
                     _ => AgentState::Idle,
                 };
                 a.last_message.clear();
@@ -1036,7 +1163,11 @@ impl Hub {
             }
         });
         if code == Some(0)
-            && (agent.kind == AgentKind::Claude || (agent.kind == AgentKind::Codex && prompted))
+            && (agent.kind == AgentKind::Claude
+                || (matches!(
+                    agent.kind,
+                    AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity
+                ) && prompted))
         {
             self.expect_hooks(id.to_string());
         }
@@ -1101,15 +1232,27 @@ impl Hub {
         force: bool,
     ) -> Result<()> {
         let agent = self.agent(id)?;
+        let stop = || {
+            if agent.state != AgentState::Exited {
+                self.escalate(id, "was archived");
+            }
+            self.kill_agent(id);
+        };
+        let mut stopped = false;
         // Kill only after git agrees to remove: if it refuses, the agent keeps running.
+        // Windows cannot delete the folder a process works in, so there the agent
+        // stops first; `run_archive` has already refused a tree with changes.
         if remove_worktree && let Some(dir) = &agent.worktree {
             self.run_archive(&agent.project, Path::new(dir), force)?;
+            if cfg!(windows) {
+                stop();
+                stopped = true;
+            }
             worktree::remove(Path::new(&agent.project), Path::new(dir), force)?;
         }
-        if agent.state != AgentState::Exited {
-            self.escalate(id, "was archived");
+        if !stopped {
+            stop();
         }
-        self.kill_agent(id);
         {
             let mut inner = self.inner.lock().unwrap();
             inner.agents.remove(id);
@@ -1388,6 +1531,18 @@ impl Hub {
     fn read_spend(self: &Arc<Self>, id: &str) -> Result<()> {
         let _one = self.scanning.lock().unwrap();
         let agent = self.agent(id)?;
+        if agent.kind == AgentKind::OpenCode {
+            let Some(session) = agent.session_id.clone().filter(|s| !s.is_empty()) else {
+                return Ok(());
+            };
+            let used = spend::opencode_spend(&session);
+            let total = spend::sum(&used, None, &self.settings().prices);
+            self.update(id, |a| {
+                a.spend = used;
+                a.total = total;
+            });
+            return Ok(());
+        }
         let Some(transcript) = &agent.transcript_path else {
             return Ok(());
         };
@@ -1422,12 +1577,16 @@ impl Hub {
             .filter_map(|(a, _)| Some((a.id.as_str(), a.parent.as_deref()?)))
             .collect();
         let mut teams = HashMap::<String, Sum>::new();
+        let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
             let sum = spend::sum(&agent.spend, since, &prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
+            for (day, part) in spend::sum_by_day(&agent.spend, since, &prices) {
+                days.entry(day).or_default().add(&part);
+            }
             // A worker counts for every coordinator above it.
             let mut id = agent.id.as_str();
             while let Some(lead) = parents.get(id) {
@@ -1458,6 +1617,10 @@ impl Hub {
                 team
             });
         }
+        report.days = days
+            .into_iter()
+            .map(|(name, sum)| SpendRow { name, sum })
+            .collect();
         report.projects = ranked(projects);
         report.bots = ranked(bots);
         report.tasks.sort_by(|a, b| b.sum.usd.total_cmp(&a.sum.usd));
@@ -1470,10 +1633,65 @@ impl Hub {
         self.limits.lock().unwrap().all()
     }
 
+    fn refresh_opencode_usage(&self) {
+        let program = &self.config.programs.opencode;
+        let (target, leading) = crate::platform::launch_target(program);
+        let Ok(output) = std::process::Command::new(target)
+            .args(leading)
+            .args([
+                "api",
+                "--standalone",
+                "GET",
+                "/api/experimental/usage/limits",
+            ])
+            .current_dir(&self.config.data_dir)
+            .output()
+        else {
+            return;
+        };
+        if !output.status.success() {
+            return;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(usage) = usage::opencode(&text, now_ms()) {
+            self.keep_limits(|limits| limits.read(usage));
+        }
+    }
+
+    fn refresh_antigravity_usage(&self) {
+        let program = &self.config.programs.antigravity;
+        let (target, leading) = crate::platform::launch_target(program);
+        let Ok(output) = std::process::Command::new(target)
+            .args(leading)
+            .args(["usage", "--json"])
+            .current_dir(&self.config.data_dir)
+            .output()
+        else {
+            return;
+        };
+        if !output.status.success() {
+            return;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(usage) = usage::antigravity(&text, now_ms()) {
+            self.keep_limits(|limits| limits.read(usage));
+        }
+    }
+
     /// The `rate_limits` an agent's status line was given.
     pub(crate) fn report_limits(&self, id: &str, rate_limits: &serde_json::Value) {
         let windows = usage::claude_windows(rate_limits);
         self.keep_limits(|limits| limits.report(id, windows, now_ms()));
+    }
+
+    /// The `context_window` an agent's status line was given.
+    pub(crate) fn report_context(self: &Arc<Self>, id: &str, context_window: &serde_json::Value) {
+        let percent = context_window["used_percentage"]
+            .as_f64()
+            .map(|p| p.round().clamp(0.0, 100.0) as u8);
+        if percent.is_some() {
+            self.update(id, |a| a.context_percent = percent);
+        }
     }
 
     fn keep_limits(&self, change: impl FnOnce(&mut Limits) -> bool) {
@@ -1647,7 +1865,12 @@ impl Hub {
             bail!("write the instruction");
         }
         let agent = self.agent(id)?;
-        if agent.state == AgentState::Exited && agent.kind == AgentKind::Claude {
+        if agent.state == AgentState::Exited
+            && matches!(
+                agent.kind,
+                AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
+            )
+        {
             self.resume_with(id, &text)?;
             return Ok(());
         }
@@ -1862,7 +2085,7 @@ impl Hub {
     }
 
     fn deliver_next(self: &Arc<Self>, id: &str) {
-        let (message, pty) = {
+        let (text, pty) = {
             let mut inner = self.inner.lock().unwrap();
             if !inner.agents.get(id).is_some_and(|a| is_free(a.state)) {
                 return;
@@ -1870,9 +2093,23 @@ impl Hub {
             let Some(pty) = inner.live.get(id).map(|l| l.pty.clone()) else {
                 return;
             };
-            let Some(message) = inner.queues.get_mut(id).and_then(VecDeque::pop_front) else {
+            let Some(queue) = inner.queues.get_mut(id) else {
                 return;
             };
+            let Some(message) = queue.pop_front() else {
+                return;
+            };
+            // Every turn re-reads the whole conversation, so the reports of several
+            // workers that piled up go in together and cost one turn, not one each.
+            let mut texts = vec![message.delivery_text()];
+            if message.kind.is_report() {
+                let (reports, rest): (VecDeque<Message>, VecDeque<Message>) = std::mem::take(queue)
+                    .into_iter()
+                    .partition(|m| m.kind.is_report());
+                *queue = rest;
+                texts.extend(reports.iter().map(Message::delivery_text));
+            }
+            let text = texts.join("\n\n");
             // Mark it busy right away, so a second message doesn't get in too.
             if let Some(a) = inner.agents.get_mut(id) {
                 a.state = AgentState::Working;
@@ -1881,12 +2118,12 @@ impl Hub {
                     a.waiting_on = None;
                 }
             }
-            (message, pty)
+            (text, pty)
         };
         if let Ok(a) = self.agent(id) {
             self.persist(&a);
         }
-        paste(pty, message.delivery_text(), true);
+        paste(pty, text, true);
     }
 
     /// Sends a message from one agent to another, creating the recipient if needed.
@@ -2077,18 +2314,48 @@ fn display_name(a: &Agent) -> String {
     }
 }
 
-/// A fixed script avoids depending on a second installed binary.
-fn write_cli_script(bin: &Path, command: &[String]) -> Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let quoted: Vec<String> = command
-        .iter()
-        .map(|a| format!("'{}'", a.replace('\'', r"'\''")))
-        .collect();
-    let path = bin.join("orpheus");
+/// The `PATH` of the agents: our `bin` folder first, so they find `orpheus`.
+fn agent_path(bin: &Path) -> String {
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let all = std::iter::once(bin.to_path_buf()).chain(std::env::split_paths(&rest));
+    std::env::join_paths(all)
+        .map(|joined| joined.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| {
+            let separator = if cfg!(windows) { ';' } else { ':' };
+            format!("{}{separator}{}", bin.display(), rest.to_string_lossy())
+        })
+}
+
+/// A fixed script avoids depending on a second installed binary. Returns the
+/// one hooks run and the one `sh` runs, which are the same file on Unix. On
+/// Windows hooks get `orpheus.cmd`, which every shell can start, and the agent's
+/// Git Bash gets the `orpheus` script.
+fn write_cli_script(bin: &Path, command: &[String]) -> Result<(PathBuf, PathBuf)> {
+    // Git Bash reads `C:/x` and `C:\x` alike, but a backslash in single quotes
+    // is not an escape: forward slashes keep the script plain.
+    let sh_arg = |a: &String| {
+        let a = if cfg!(windows) {
+            a.replace('\\', "/")
+        } else {
+            a.clone()
+        };
+        format!("'{}'", a.replace('\'', r"'\''"))
+    };
+    let quoted: Vec<String> = command.iter().map(sh_arg).collect();
+    let sh = bin.join("orpheus");
     std::fs::write(
-        &path,
+        &sh,
         format!("#!/bin/sh\nexec {} \"$@\"\n", quoted.join(" ")),
     )?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
-    Ok(path)
+    crate::platform::make_executable(&sh)?;
+    if !cfg!(windows) {
+        return Ok((sh.clone(), sh));
+    }
+    let cmd = bin.join("orpheus.cmd");
+    let line: Vec<String> = command
+        .iter()
+        .map(|a| format!("\"{}\"", a.replace('%', "%%")))
+        .collect();
+    std::fs::write(&cmd, format!("@{} %*\r\n", line.join(" ")))?;
+    Ok((cmd, sh))
 }

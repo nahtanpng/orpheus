@@ -1,9 +1,11 @@
 import sleeping from "../../../design/sprites/filo-sleeping.svg";
 import type { Copy } from "../i18n";
 import { REPO } from "../links";
-import { Button, Title } from "./ui";
+import type { Download } from "../useDownload";
+import { DownloadButton } from "./DownloadButton";
+import { Title } from "./ui";
 
-export function Footer({ t }: { t: Copy }) {
+export function Footer({ t, download }: { t: Copy; download: Download }) {
   return (
     <footer className="mt-32 flex flex-col items-center gap-5 border-t border-line px-6 pt-16 pb-10 text-center">
       <div className="relative">
@@ -15,9 +17,7 @@ export function Footer({ t }: { t: Copy }) {
         ))}
       </div>
       <Title lines={t.footer.title} />
-      <Button href="#install" className="min-h-12">
-        {t.hero.download}
-      </Button>
+      <DownloadButton t={t} download={download} />
       <p className="mt-6 text-[13px] text-faint">
         © 2026 Nathan Ferreira · {t.footer.license} ·{" "}
         <a href={REPO} target="_blank" rel="noreferrer" className="text-muted hover:text-text">

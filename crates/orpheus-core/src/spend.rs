@@ -90,6 +90,28 @@ pub fn sum(spend: &Spend, since: Option<&str>, user: &BTreeMap<String, Price>) -
     sum
 }
 
+/// The same hours, added up by UTC day (`2026-12-14`). The first day of a period
+/// that starts in the middle of a UTC day only has the part after `since`.
+pub fn sum_by_day(
+    spend: &Spend,
+    since: Option<&str>,
+    user: &BTreeMap<String, Price>,
+) -> BTreeMap<String, Sum> {
+    let mut days = BTreeMap::<String, Sum>::new();
+    for (hour, models) in spend
+        .iter()
+        .filter(|(hour, _)| since.is_none_or(|s| hour.as_str() >= s))
+    {
+        // An hour without a time stamp has no day to be drawn on.
+        let Some(day) = hour.get(..10) else { continue };
+        let one: Spend = BTreeMap::from([(hour.clone(), models.clone())]);
+        days.entry(day.to_string())
+            .or_default()
+            .add(&sum(&one, None, user));
+    }
+    days
+}
+
 /// Reads what the transcript, and those of its subagents, gained since the last
 /// time. Returns the plan limits a Codex transcript reported last in that part.
 pub fn scan(state: &mut Scan, spend: &mut Spend, transcript: &Path) -> Option<Usage> {
@@ -146,14 +168,19 @@ fn scan_file(state: &mut Scan, spend: &mut Spend, path: &Path) -> Option<Usage> 
             continue;
         };
         limits = usage::codex(&value).or(limits);
-        let found = claude(&value, &mut state.seen).or_else(|| codex(&value, progress));
+        let found = claude(&value, &mut state.seen)
+            .or_else(|| codex(&value, progress))
+            .or_else(|| antigravity(&value));
         let Some((mut model, prompt, tokens)) = found else {
             continue;
         };
         if prices::long_over(&model).is_some_and(|limit| prompt > limit) {
             model.push_str(prices::LONG);
         }
-        let hour = value["timestamp"].as_str().and_then(|t| t.get(..13));
+        let hour = value["timestamp"]
+            .as_str()
+            .or_else(|| value["created_at"].as_str())
+            .and_then(|t| t.get(..13));
         spend
             .entry(hour.unwrap_or_default().to_string())
             .or_default()
@@ -231,11 +258,118 @@ fn codex(line: &Value, progress: &mut Progress) -> Option<Found> {
     Some((model, prompt, tokens))
 }
 
+fn antigravity(line: &Value) -> Option<Found> {
+    if line["type"] != "PLANNER_RESPONSE" {
+        return None;
+    }
+    let count = |key: &str| line[key].as_u64().unwrap_or(0);
+    let input = count("input_tokens");
+    let output = count("output_tokens");
+    let cache_read = count("cache_read_tokens");
+    let tokens = Tokens {
+        input,
+        output,
+        cache_read,
+        ..Tokens::default()
+    };
+    if tokens == Tokens::default() {
+        return None;
+    }
+    let model = line["model"].as_str().unwrap_or("unknown").to_string();
+    Some((model, input + cache_read, tokens))
+}
+
+/// Reads an OpenCode session's assistant tokens from its local database.
+pub fn opencode_spend(session: &str) -> Spend {
+    let mut out = Spend::new();
+    let path = std::env::var_os("OPENCODE_DB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    crate::platform::home_dir()
+                        .unwrap_or_default()
+                        .join(".local/share")
+                })
+                .join("opencode/opencode.db")
+        });
+    let Ok(conn) = rusqlite::Connection::open_with_flags(
+        &path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+    ) else {
+        return out;
+    };
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
+    let Ok(mut stmt) = conn
+        .prepare("SELECT data FROM session_message WHERE session_id = ?1 AND type = 'assistant'")
+    else {
+        return out;
+    };
+    let Ok(rows) = stmt.query_map([session], |row| row.get::<_, String>(0)) else {
+        return out;
+    };
+    for data in rows.flatten() {
+        let Ok(v) = serde_json::from_str::<Value>(&data) else {
+            continue;
+        };
+        let count = |key: &str| v["tokens"][key].as_u64().unwrap_or(0);
+        let tokens = Tokens {
+            input: count("input"),
+            output: count("output") + count("reasoning"),
+            cache_read: v["tokens"]["cache"]["read"].as_u64().unwrap_or(0),
+            cache_write: v["tokens"]["cache"]["write"].as_u64().unwrap_or(0),
+            ..Tokens::default()
+        };
+        if tokens == Tokens::default() {
+            continue;
+        }
+        let model = v["model"]["id"].as_str().unwrap_or("unknown").to_string();
+        let created = v["time"]["created"].as_i64().unwrap_or(0);
+        let hour = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(created)
+            .map(|t| t.format("%Y-%m-%dT%H").to_string())
+            .unwrap_or_default();
+        out.entry(hour)
+            .or_default()
+            .entry(model)
+            .or_default()
+            .add(&tokens);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
     use std::io::Write;
+
+    #[test]
+    fn hours_are_added_up_by_utc_day_from_the_start_of_the_period() {
+        let tokens = |input| Tokens {
+            input,
+            ..Tokens::default()
+        };
+        let mut spend = Spend::new();
+        for (hour, input) in [
+            ("2026-12-14T23", 100),
+            ("2026-12-15T00", 200),
+            ("2026-12-15T09", 300),
+        ] {
+            spend.insert(
+                hour.into(),
+                BTreeMap::from([("some-model".into(), tokens(input))]),
+            );
+        }
+        let user = BTreeMap::new();
+        let days = sum_by_day(&spend, None, &user);
+        assert_eq!(days["2026-12-14"].tokens.input, 100);
+        assert_eq!(days["2026-12-15"].tokens.input, 500);
+        // A period that starts at 09:00 only has the part after it on the first day.
+        let later = sum_by_day(&spend, Some("2026-12-15T09"), &user);
+        assert_eq!(later.len(), 1);
+        assert_eq!(later["2026-12-15"].tokens.input, 300);
+    }
 
     fn answer(id: &str, model: &str, input: u64) -> String {
         let line = json!({"type": "assistant", "timestamp": "2026-12-14T10:11:12Z", "message": {
@@ -349,5 +483,34 @@ mod tests {
             (4.0, true, 2_000_000)
         );
         assert_eq!(sum(&spend, Some("2026-12-14T00"), &none).usd, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod antigravity_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn counts_antigravity_planner_tokens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.jsonl");
+        let mut file = std::fs::File::create(&path).unwrap();
+        writeln!(
+            file,
+            "{}",
+            serde_json::json!({
+                "type": "PLANNER_RESPONSE", "model": "gemini-4-hydrogen-high",
+                "created_at": "2026-12-13T12:22:28Z", "step_index": 1,
+                "input_tokens": 1000, "cache_read_tokens": 500, "output_tokens": 120
+            })
+        )
+        .unwrap();
+        let (mut state, mut spend) = (Scan::default(), Spend::new());
+        assert!(scan(&mut state, &mut spend, &path).is_none());
+        let tokens = spend["2026-12-13T12"]["gemini-4-hydrogen-high"];
+        assert_eq!(tokens.input, 1000);
+        assert_eq!(tokens.cache_read, 500);
+        assert_eq!(tokens.output, 120);
     }
 }

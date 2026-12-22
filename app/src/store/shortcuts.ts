@@ -2,13 +2,13 @@
 
 export type Action = "new_task" | "search" | "jump" | "board" | "automations" | "toggle_panel";
 
-export const ACTIONS: { id: Action; label: string; combo: string }[] = [
-  { id: "new_task", label: "New task", combo: "Ctrl N" },
-  { id: "search", label: "Search", combo: "Ctrl K" },
-  { id: "jump", label: "Jump to the agent waiting the longest", combo: "Alt N" },
-  { id: "board", label: "Board", combo: "Alt B" },
-  { id: "automations", label: "Automations", combo: "Alt A" },
-  { id: "toggle_panel", label: "Show or hide the agent's sidebar", combo: "Ctrl Shift B" },
+export const ACTIONS: { id: Action; combo: string }[] = [
+  { id: "new_task", combo: "Ctrl N" },
+  { id: "search", combo: "Ctrl K" },
+  { id: "jump", combo: "Alt N" },
+  { id: "board", combo: "Alt B" },
+  { id: "automations", combo: "Alt A" },
+  { id: "toggle_panel", combo: "Ctrl Shift B" },
 ];
 
 /** Keys the terminal and the dialogs need. */

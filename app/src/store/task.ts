@@ -2,11 +2,11 @@
 import type { Branches, IssueRef } from "../lib/ipc";
 import { slugify } from "./board";
 
-/** The branch a new task gets unless another name is typed, as the core derives it. */
+/** The branch a new task gets unless another name is typed; empty when the core names it from the task. */
 export function proposedBranch(prompt: string, issue: IssueRef | undefined, shell: boolean): string {
   const title = prompt.trim().split("\n")[0];
   if (shell) return "terminal";
-  return issue ? `issue-${issue.number}-${slugify(title.replace(`#${issue.number} `, ""))}` : slugify(title);
+  return issue ? `issue-${issue.number}-${slugify(title.replace(`#${issue.number} `, ""))}` : "";
 }
 
 export interface BaseRow {

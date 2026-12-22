@@ -26,7 +26,7 @@ pub struct Question {
     pub complete: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Answer {
     pub question_id: String,
     #[serde(default)]

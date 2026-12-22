@@ -2,7 +2,6 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -10,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::daemon::socket_path;
 use crate::hub::HubEvent;
+use crate::platform::LocalStream as UnixStream;
 
 #[derive(Debug, Clone)]
 pub struct Client {

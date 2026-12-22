@@ -17,7 +17,7 @@ pub struct Daemon {
     pub client: Client,
     /// The running daemon comes from another build and could not be restarted.
     pub outdated: bool,
-    data_dir: PathBuf,
+    pub data_dir: PathBuf,
     /// Set before stopping the daemon on purpose, so it isn't started again.
     pub quitting: AtomicBool,
     terminals: Mutex<HashMap<u64, Terminal>>,
@@ -71,15 +71,18 @@ pub fn open_url(url: String) -> Reply<()> {
     if !url.starts_with("https://") {
         return Err("only https links can be opened".into());
     }
-    const OPENER: &str = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    let mut child = std::process::Command::new(OPENER)
+    // `start` would read the `&` of a query as a second command.
+    #[cfg(windows)]
+    let (opener, leading) = ("rundll32", Some("url.dll,FileProtocolHandler"));
+    #[cfg(target_os = "macos")]
+    let (opener, leading) = ("open", None::<&str>);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let (opener, leading) = ("xdg-open", None::<&str>);
+    let mut child = orpheus_core::platform::command(opener)
+        .args(leading)
         .arg(url)
         .spawn()
-        .map_err(|e| format!("running {OPENER}: {e}"))?;
+        .map_err(|e| format!("running {opener}: {e}"))?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -87,6 +90,12 @@ pub fn open_url(url: String) -> Reply<()> {
 #[tauri::command]
 pub fn daemon_outdated(daemon: State<Daemon>) -> bool {
     daemon.outdated
+}
+
+/// Windows without Git Bash, which project commands and shell agents need.
+#[tauri::command]
+pub fn git_bash_missing() -> bool {
+    orpheus_core::platform::shell_missing()
 }
 
 #[tauri::command(async)]

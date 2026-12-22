@@ -16,15 +16,22 @@ pub struct Homes {
     pub user: PathBuf,
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub opencode: PathBuf,
+    pub antigravity: PathBuf,
 }
 
 impl Homes {
     pub fn from_env() -> Homes {
         let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
-        let user = PathBuf::from(var("HOME").unwrap_or_default());
+        let user = crate::platform::home_dir().unwrap_or_default();
         Homes {
             claude: var("CLAUDE_CONFIG_DIR").map_or_else(|| user.join(".claude"), PathBuf::from),
             codex: var("CODEX_HOME").map_or_else(|| user.join(".codex"), PathBuf::from),
+            opencode: var("XDG_CONFIG_HOME").map_or_else(
+                || user.join(".config/opencode"),
+                |d| PathBuf::from(d).join("opencode"),
+            ),
+            antigravity: user.join(".gemini/antigravity-cli"),
             user,
         }
     }
@@ -114,6 +121,8 @@ pub fn collect(agent: &Agent, bots_dir: &Path, homes: &Homes, orpheus: &Value) -
     match agent.kind {
         AgentKind::Claude => claude(&mut info, agent, cwd, root, homes),
         AgentKind::Codex => codex(&mut info, agent, cwd, root, homes),
+        AgentKind::OpenCode => opencode(&mut info, cwd, root, homes),
+        AgentKind::Antigravity => antigravity(&mut info, cwd, root, homes),
         AgentKind::Shell => {}
     }
     permissions(&mut info, "orpheus", "added by Orpheus".into(), orpheus);
@@ -167,10 +176,20 @@ fn claude(info: &mut AgentInfo, agent: &Agent, cwd: &Path, root: &Path, homes: &
     if let Some(state) = json(info, &state) {
         servers(info, "user", &state["mcpServers"]);
         // A worktree is filed under the repository it came from.
-        let mut keys = vec![agent.project.as_str(), agent.cwd.as_str()];
+        // Claude Code files Windows folders with forward slashes.
+        let mut keys = vec![agent.project.clone(), agent.cwd.clone()];
+        keys.extend(
+            keys.iter()
+                .map(|k| k.replace('\\', "/"))
+                .collect::<Vec<_>>(),
+        );
         keys.dedup();
         for key in keys {
-            servers(info, "local", &state["projects"][key]["mcpServers"]);
+            servers(
+                info,
+                "local",
+                &state["projects"][key.as_str()]["mcpServers"],
+            );
         }
     }
     if let Some(file) = json(info, &root.join(".mcp.json")) {
@@ -297,6 +316,92 @@ fn problem(info: &mut AgentInfo, path: &Path, error: impl ToString) {
         path: path.to_string_lossy().into_owned(),
         error: error.to_string(),
     });
+}
+
+fn opencode(info: &mut AgentInfo, cwd: &Path, root: &Path, homes: &Homes) {
+    let global = &homes.opencode;
+    let config = global.join("opencode.jsonc");
+    let config = if config.exists() {
+        config
+    } else {
+        global.join("opencode.json")
+    };
+    if let Some(v) = json(info, &config)
+        && let Some(servers_value) = v["mcp"]["servers"]
+            .as_object()
+            .map(|_| &v["mcp"]["servers"])
+            .or_else(|| v["mcp"].as_object().map(|_| &v["mcp"]))
+    {
+        servers(info, "user", servers_value);
+    }
+    doc(info, "user", &global.join("AGENTS.md"));
+    let mut dirs: Vec<&Path> = cwd
+        .ancestors()
+        .take_while(|d| d.starts_with(root))
+        .collect();
+    dirs.reverse();
+    for dir in dirs {
+        doc(info, "project", &dir.join("AGENTS.md"));
+        doc(info, "project", &dir.join("opencode.json"));
+        let nested = dir.join(".opencode/opencode.json");
+        doc(info, "project", &nested);
+    }
+    skills(info, "user", &global.join("skills"));
+    skills(info, "project", &root.join(".opencode/skills"));
+}
+
+fn antigravity(info: &mut AgentInfo, cwd: &Path, root: &Path, homes: &Homes) {
+    let home = &homes.user;
+    doc(info, "user", &home.join(".gemini/GEMINI.md"));
+    let settings = homes.antigravity.join("settings.json");
+    if let Some(v) = json(info, &settings)
+        && let Some(servers_value) = v.get("mcpServers")
+    {
+        servers(info, "user", servers_value);
+    }
+    let mcp = home.join(".gemini/config/mcp_config.json");
+    if let Some(v) = json(info, &mcp)
+        && let Some(servers_value) = v.get("mcpServers").or_else(|| v.get("servers"))
+    {
+        servers(info, "user", servers_value);
+    }
+    let hooks_path = home.join(".gemini/config/hooks.json");
+    if let Some(v) = json(info, &hooks_path) {
+        for (name, entry) in v.as_object().into_iter().flatten() {
+            for (event, groups) in entry.as_object().into_iter().flatten() {
+                for group in groups.as_array().into_iter().flatten() {
+                    let handlers = group["hooks"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                    let direct = handlers.is_empty() && group["command"].is_string();
+                    for hook in handlers.iter().chain(direct.then_some(group)) {
+                        if let Some(command) = hook["command"].as_str() {
+                            info.hooks.push(HookEntry {
+                                scope: "user",
+                                event: format!("{event} ({name})"),
+                                command: command.to_string(),
+                                orpheus: name == "orpheus",
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut dirs: Vec<&Path> = cwd
+        .ancestors()
+        .take_while(|d| d.starts_with(root))
+        .collect();
+    dirs.reverse();
+    for dir in dirs {
+        doc(info, "project", &dir.join("GEMINI.md"));
+        doc(info, "project", &dir.join("AGENTS.md"));
+        doc(info, "project", &dir.join(".agents/hooks.json"));
+    }
+    skills(
+        info,
+        "user",
+        &home.join(".gemini/antigravity-cli/builtin/skills"),
+    );
+    skills(info, "project", &root.join(".agents/skills"));
 }
 
 /// `None` when there is no such file.
@@ -608,9 +713,17 @@ mod tests {
                 user: self.path("home"),
                 claude: self.path("home/.claude"),
                 codex: self.path("home/.codex"),
+                opencode: self.path("home/.config/opencode"),
+                antigravity: self.path("home/.gemini/antigravity-cli"),
             };
             let orpheus = launch::claude_settings(Path::new("/x/orpheus"), true);
-            collect(&agent, &self.path("bots"), &homes, &orpheus)
+            let mut info = collect(&agent, &self.path("bots"), &homes, &orpheus);
+            // The agent looks in every folder above its own, and the system's
+            // temp folder may sit inside the home of whoever runs the tests.
+            let ours = |d: &Doc| Path::new(&d.path).starts_with(self.dir.path());
+            info.memory.retain(ours);
+            info.rules.retain(ours);
+            info
         }
     }
 
