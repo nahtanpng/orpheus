@@ -1,12 +1,13 @@
 import { Maximize2, Minimize2 } from "lucide-react";
-import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 import type { Agent } from "../lib/ipc";
 import { api } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
-import { DEFAULT_PREFS, loadPrefs, type PanelTab, resized, savePrefs, widthKey } from "../store/panel";
+import { DEFAULT_PREFS, loadPrefs, type PanelTab, savePrefs, widthKey } from "../store/panel";
 import { DiffView } from "./DiffView";
+import { Divider } from "./Divider";
 import { InfoView } from "./InfoView";
 import { PrView } from "./PrView";
 
@@ -36,30 +37,11 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
   const t = useT();
   const fail = useApp((s) => s.fail);
   const [widths, setWidths] = useState(loadPrefs);
-  const drag = useRef<{ x: number; width: number; room: number; moved: boolean } | null>(null);
   const key = widthKey(tab);
   const changed = !!(agent.added || agent.removed);
   const column = columnOf(agent.state);
 
   const resize = (width: number) => setWidths((w) => ({ ...w, [key]: width }));
-  const start = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !box.current) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, width: box.current.offsetWidth, room: box.current.parentElement!.clientWidth, moved: false };
-  };
-  const move = (e: PointerEvent) => {
-    const d = drag.current;
-    if (!d || (!d.moved && e.clientX === d.x)) return;
-    d.moved = true;
-    resize(resized(d.width, d.x, e.clientX, d.room));
-  };
-  const end = () => {
-    // A click alone must not replace the width with what a small window allows.
-    const moved = drag.current?.moved;
-    drag.current = null;
-    if (moved) savePrefs({ [key]: box.current?.offsetWidth });
-  };
   const reset = () => {
     const width = DEFAULT_PREFS[key];
     resize(width);
@@ -69,17 +51,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
   return (
     <>
       {!floating && !expanded && (
-        <div
-          className="divider"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t.panel.resize}
-          title={t.panel.resizeHint}
-          onPointerDown={start}
-          onPointerMove={move}
-          onLostPointerCapture={end}
-          onDoubleClick={reset}
-        />
+        <Divider box={box} onResize={resize} onSave={(width) => savePrefs({ [key]: width })} onReset={reset} />
       )}
       {/* Keeps the terminal's size behind the expanded diff, so the agent does not redraw. */}
       {!floating && expanded && <div className="agent-panel" aria-hidden style={{ width: widths[key], visibility: "hidden" }} />}

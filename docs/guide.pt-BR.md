@@ -7,6 +7,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 ## Recursos
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
+- **Orquestração:** Um canvas com cada agente principal ligado aos que ele iniciou, e o chat deles ao lado.
 - **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
 - **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
 - **Revisão:** Um diff com comentários por linha, pull requests, checks e comentários de revisão, e merge.
@@ -77,6 +78,12 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 - Um coordenador (“Coordinate” numa tarefa nova) divide a tarefa entre agentes workers com `orpheus worker` e encerra o turno. Cada worker reporta uma vez com `orpheus worker done`, o que acorda o coordenador; um worker que sai, fica calado, espera 10 minutos por uma resposta ou passa 30 minutos sem imprimir nada no meio do turno também o acorda (os dois tempos podem ser mudados em Settings). Os workers usam a pasta dele ou ganham um branch próprio, no máximo 4 ao mesmo tempo (2 economizando tokens).
 - Uma disputa dá a mesma tarefa a 2 a 4 agentes (2 economizando tokens), cada um no seu branch `race/`. Escolher um para e arquiva os outros e remove as worktrees deles; os branches ficam.
+
+### A tela Orchestration
+
+- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, da esquerda para a direita. Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
+- Arraste o fundo para se mover e use a roda do mouse para o zoom. Os cartões também podem ser arrastados e ficam onde você os deixar; os botões no canto controlam o zoom, mostram tudo ou devolvem ao lugar os cartões movidos.
+- Clique num cartão para abrir o agente numa barra lateral, sem sair do canvas: o chat do Claude, com um botão para o terminal dele, ou o terminal dos outros agentes. Enquanto o terminal aparece ali, ele fica com a largura da barra lateral. `Esc` fecha a barra, menos enquanto você digita.
 
 ### Automações
 

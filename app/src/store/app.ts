@@ -5,9 +5,10 @@ import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./boa
 import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
+import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
+export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
@@ -121,11 +122,9 @@ export const useApp = create<AppState>((set, get) => ({
       return { ...data, view: standing(s.view, data.terminals) };
     }),
   open: (view) => {
-    const current = get().view;
     // Leaving a finished agent counts as "seen".
-    if (current.name === "agent" && !(view.name === "agent" && view.id === current.id)) {
-      void api.markSeen(current.id);
-    }
+    const left = agentLeft(get().view, view);
+    if (left) void api.markSeen(left);
     set({ view, modal: null, menu: null });
   },
   jumpOldest: () => {

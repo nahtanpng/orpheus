@@ -8,7 +8,7 @@ import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { insertPaths } from "../store/board";
 
-export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
+export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = true, onGone }: {
   id: string;
   /** Filled with the terminal while it is on screen. */
   handle: RefObject<XTerm | null>;
@@ -18,6 +18,8 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
   agentKeys: boolean;
   /** Covered by the panel or the chat: it must not take the focus. */
   hidden: boolean;
+  /** Takes the focus once it is attached. */
+  autoFocus?: boolean;
   /** There is no terminal to show: the process ended with a previous daemon. */
   onGone?: () => void;
 }) {
@@ -25,7 +27,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, onGone }: {
   const box = useRef<HTMLDivElement>(null);
   const fail = useApp((s) => s.fail);
   const covered = useRef(hidden);
-  covered.current = hidden;
+  covered.current = hidden || !autoFocus;
   const gone = useRef(onGone);
   gone.current = onGone;
 

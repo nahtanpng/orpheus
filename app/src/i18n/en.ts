@@ -61,6 +61,7 @@ export const en = {
     newTask: "New task",
     search: "Search",
     board: "Board",
+    orchestration: "Orchestration",
     yourTurn: "Your turn",
     bots: "Bots",
     office: "Office",
@@ -557,6 +558,7 @@ export const en = {
   },
   palette: {
     goToBoard: "Go to the board",
+    openOrchestration: "Open orchestration",
     openBots: "Open bots",
     openOffice: "Open the office",
     openArchive: "Open the archive",
@@ -623,6 +625,16 @@ export const en = {
     summary: (bots: number, working: number, waiting: number) => `${bots} ${plural(bots, "bot", "bots")} · ${working} working · ${waiting} waiting for you`,
     empty: "The office is empty",
     emptyHint: "Create a bot and it gets a desk here.",
+  },
+  orchestration: {
+    summary: (trees: number, agents: number, waiting: number) =>
+      `${trees} ${plural(trees, "orchestration", "orchestrations")} · ${agents} ${plural(agents, "agent", "agents")} · ${waiting} waiting for you`,
+    main: "main",
+    fitAll: "Fit all",
+    tidy: "Tidy up: put the cards you moved back in place",
+    fullScreen: "Open full screen",
+    empty: "No orchestrations yet",
+    emptyHint: "Agents show up here, linked to the one that started them, when a coordinator starts workers or a bot hands work to another.",
   },
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR" },

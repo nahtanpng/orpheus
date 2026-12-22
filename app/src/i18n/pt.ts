@@ -62,6 +62,7 @@ export const pt: Copy = {
     newTask: "Nova tarefa",
     search: "Buscar",
     board: "Quadro",
+    orchestration: "Orquestração",
     yourTurn: "Sua vez",
     bots: "Bots",
     office: "Escritório",
@@ -550,6 +551,7 @@ export const pt: Copy = {
   },
   palette: {
     goToBoard: "Ir para o quadro",
+    openOrchestration: "Abrir orquestração",
     openBots: "Abrir bots",
     openOffice: "Abrir o escritório",
     openArchive: "Abrir os arquivados",
@@ -616,6 +618,16 @@ export const pt: Copy = {
     summary: (bots, working, waiting) => `${bots} ${plural(bots, "bot", "bots")} · ${working} trabalhando · ${waiting} esperando por você`,
     empty: "O escritório está vazio",
     emptyHint: "Crie um bot e ele ganha uma mesa aqui.",
+  },
+  orchestration: {
+    summary: (trees, agents, waiting) =>
+      `${trees} ${plural(trees, "orquestração", "orquestrações")} · ${agents} ${plural(agents, "agente", "agentes")} · ${waiting} esperando por você`,
+    main: "principal",
+    fitAll: "Ver tudo",
+    tidy: "Arrumar: devolver ao lugar os cartões que você moveu",
+    fullScreen: "Abrir em tela cheia",
+    empty: "Nenhuma orquestração ainda",
+    emptyHint: "Os agentes aparecem aqui, ligados a quem os iniciou, quando um coordenador inicia workers ou um bot passa trabalho para outro.",
   },
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR" },
