@@ -124,7 +124,7 @@ fn config() -> Result<Config> {
 }
 
 /// Returns a client for the daemon, starting one if needed. The flag says the
-/// daemon is from another build but has agents running, so it was left alone.
+/// daemon is from another build but has agents or terminals running, so it was left alone.
 fn connect(data_dir: &Path) -> Result<(Client, bool)> {
     let client = Client::new(data_dir);
     if let Ok(hello) = client.call("hello", Value::Null) {

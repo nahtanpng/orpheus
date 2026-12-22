@@ -49,6 +49,7 @@ export function projectMenu(project: string): MenuItem[] {
         useApp.setState({ filter: project, modal: "new" });
       },
     },
+    { label: t.menu.newTerminal, run: () => void useApp.getState().openTerminal(project) },
     { label: t.menu.rename, run: () => useApp.setState({ renaming: project }) },
     { label: t.menu.showOnBoard, run: () => (open({ name: "board" }), useApp.setState({ filter: project })) },
     { separator: true },

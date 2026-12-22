@@ -47,6 +47,7 @@ h1,h2,p,pre{margin:0}
 .fold:hover{background:var(--s2);color:var(--text)}
 .sessions{display:flex;flex-direction:column;gap:2px;padding-left:18px;margin-top:2px}
 .sessions .nav{height:28px;font-size:var(--fs-sm)}
+.sessions .fold{height:28px}
 /* The footer dot already pulses; one animated element is enough. */
 .sessions .dot.working{animation:none}
 .pmark{width:16px;height:16px;border-radius:var(--r-xs);background:var(--s3);font-family:var(--font-mono);font-size:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
