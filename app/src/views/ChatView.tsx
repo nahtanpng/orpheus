@@ -18,11 +18,13 @@ const PAGE = 200;
 
 let nextPending = 1;
 
-export function ChatView({ agent, now, covered, drops, keys, field, footer, screen, onTerminal, onDiff }: {
+export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, field, footer, screen, onTerminal, onDiff }: {
   agent: Agent;
   now: number;
   /** The sidebar hides it: nothing is read. */
   covered: boolean;
+  /** Puts the focus in the composer whenever it can be written in. */
+  autoFocus?: boolean;
   /** Takes dropped files. */
   drops: boolean;
   /** Answers a question by number. */
@@ -102,8 +104,8 @@ export function ChatView({ agent, now, covered, drops, keys, field, footer, scre
   };
 
   useEffect(() => {
-    if (!disabled && composing && !covered) field.current?.focus();
-  }, [disabled, composing, covered, field]);
+    if (autoFocus && !disabled && composing && !covered) field.current?.focus();
+  }, [autoFocus, disabled, composing, covered, field]);
 
   const running = working ? [...chat.items].reverse().find((i) => i.type === "tool" && !i.result) : undefined;
 

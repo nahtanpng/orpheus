@@ -52,6 +52,8 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
   const stranded = claude && exited && gone && !!agent.transcript_path;
   const chat = claude && (mode === "chat" || stranded);
 
+  // Neither the chat nor the terminal takes the focus by itself: Esc interrupts the agent
+  // there, and right after a click on a card it has to close this instead.
   return (
     <>
       {!floating && (
@@ -96,6 +98,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
               agent={agent}
               now={now}
               covered={false}
+              autoFocus={false}
               drops={!covered && !demo}
               keys={!covered}
               field={field}
@@ -108,7 +111,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
           ) : (
             <>
               {/* A resumed agent has a new terminal: the key attaches again. */}
-              <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={agent.kind !== "shell"} hidden={covered} drops={!covered && !exited && !demo} onGone={() => setGone(true)} />
+              <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={agent.kind !== "shell"} hidden={covered} autoFocus={false} drops={!covered && !exited && !demo} onGone={() => setGone(true)} />
               {!exited && agent.kind !== "shell" && agent.question && (
                 <div className="composer">
                   <AgentQuestion key={agent.question.id} agent={agent} keys={!covered} />
