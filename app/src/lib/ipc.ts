@@ -156,6 +156,13 @@ export interface Tokens {
   cache_write_1h: number;
 }
 
+/** A shell opened on a project. It is not an agent. */
+export interface ProjectTerminal {
+  id: string;
+  project: string;
+  name: string;
+}
+
 /** Tokens added up and priced. The amount is an estimate from list prices. */
 export interface Sum {
   tokens: Tokens;
@@ -407,7 +414,9 @@ export type HubEvent =
   | { type: "agent"; agent: Agent }
   | { type: "removed"; id: string }
   | { type: "message"; message: Message }
-  | { type: "usage"; usage: Usage[] };
+  | { type: "usage"; usage: Usage[] }
+  | { type: "terminal_opened"; terminal: ProjectTerminal }
+  | { type: "terminal_closed"; id: string };
 
 /** Calls a method of the daemon. */
 const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<T>("rpc", { method, params });
@@ -420,6 +429,9 @@ export const api = {
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
   agents: () => rpc<Agent[]>("list_agents"),
+  terminals: () => rpc<ProjectTerminal[]>("list_terminals"),
+  openTerminal: (project: string) => rpc<ProjectTerminal>("open_terminal", { project }),
+  closeTerminal: (id: string) => rpc<void>("close_terminal", { id }),
   projectSetup: (project: string) => rpc<ProjectSetup>("project_setup", { project }),
   trustProject: (project: string, commands: Commands) => rpc<void>("trust_project", { project, commands }),
   createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),

@@ -39,7 +39,7 @@ export const pt: Copy = {
   },
   app: {
     loadFailed: "O Orpheus não carregou",
-    outdated: "O Orpheus foi atualizado, mas há agentes rodando na versão anterior.",
+    outdated: "O Orpheus foi atualizado, mas há agentes ou terminais rodando na versão anterior.",
     outdatedDetail: "Quando eles terminarem, use “Sair e parar os agentes” na bandeja e abra o Orpheus de novo.",
     noGitBash: "O Git for Windows não foi encontrado.",
     noGitBashDetail: "Os comandos do projeto e os agentes de terminal precisam do Git Bash dele. Instale em https://gitforwindows.org/ e abra o Orpheus de novo.",
@@ -62,6 +62,7 @@ export const pt: Copy = {
     newTask: "Nova tarefa",
     search: "Buscar",
     board: "Quadro",
+    orchestration: "Orquestração",
     yourTurn: "Sua vez",
     bots: "Bots",
     office: "Escritório",
@@ -73,6 +74,7 @@ export const pt: Copy = {
     addProject: "Adicionar projeto",
     addProjectFailed: "Não foi possível adicionar o projeto",
     settings: "Configurações",
+    closeTerminal: (name, project) => `Fechar ${name} de ${project}`,
     workingNow: (n) => `${n} trabalhando agora`,
   },
   card: {
@@ -383,10 +385,12 @@ export const pt: Copy = {
     archiveRunningTitle: "Arquivar um agente em andamento?",
     archiveRunningHint: "Ele para primeiro. Dá para trazê-lo de volta em Arquivados e retomar.",
     newTaskIn: (project: string) => `Nova tarefa em ${project}`,
+    newTerminal: "Novo terminal",
+    newTerminalIn: (project: string) => `Novo terminal em ${project}`,
     showOnBoard: "Mostrar só este projeto no quadro",
     removeProject: "Remover da lista",
     removeProjectTitle: (project: string) => `Remover ${project} da lista?`,
-    removeProjectHint: "A pasta, as worktrees e as tarefas não são tocadas. Iniciar uma tarefa na pasta a coloca de volta.",
+    removeProjectHint: "A pasta, as worktrees e as tarefas não são tocadas; os terminais abertos nele são fechados. Iniciar uma tarefa na pasta a coloca de volta.",
     projectRemoved: (project: string) => `${project} removido da lista.`,
     projectNotRemoved: "Não foi possível remover o projeto",
   },
@@ -475,6 +479,9 @@ export const pt: Copy = {
     exited: "o agente encerrou",
     drop: "Solte para inserir o caminho no terminal",
     dropHint: "ele vai para onde está o cursor do agente · nada é enviado até você apertar Enter",
+    shellDropHint: "ele vai para onde está o cursor · nada é enviado até você apertar Enter",
+    openFailed: "Não foi possível abrir um terminal",
+    closeFailed: "Não foi possível fechar o terminal",
   },
   archive: {
     restored: (title) => `“${title}” voltou para o quadro.`,
@@ -544,6 +551,7 @@ export const pt: Copy = {
   },
   palette: {
     goToBoard: "Ir para o quadro",
+    openOrchestration: "Abrir orquestração",
     openBots: "Abrir bots",
     openOffice: "Abrir o escritório",
     openArchive: "Abrir os arquivados",
@@ -610,6 +618,16 @@ export const pt: Copy = {
     summary: (bots, working, waiting) => `${bots} ${plural(bots, "bot", "bots")} · ${working} trabalhando · ${waiting} esperando por você`,
     empty: "O escritório está vazio",
     emptyHint: "Crie um bot e ele ganha uma mesa aqui.",
+  },
+  orchestration: {
+    summary: (trees, agents, waiting) =>
+      `${trees} ${plural(trees, "orquestração", "orquestrações")} · ${agents} ${plural(agents, "agente", "agentes")} · ${waiting} esperando por você`,
+    main: "principal",
+    fitAll: "Ver tudo",
+    tidy: "Arrumar: devolver ao lugar os cartões que você moveu",
+    fullScreen: "Abrir em tela cheia",
+    empty: "Nenhuma orquestração ainda",
+    emptyHint: "Os agentes aparecem aqui, ligados a quem os iniciou, quando um coordenador inicia workers ou um bot passa trabalho para outro.",
   },
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR" },

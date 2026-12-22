@@ -24,19 +24,27 @@ export function Palette() {
   const keys = bindings(useApp((s) => s.settings.shortcuts));
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const { open, jumpOldest } = useApp.getState();
+  const projects = useApp((s) => s.projects);
+  const { open, jumpOldest, openTerminal } = useApp.getState();
   const close = () => useApp.setState({ modal: null });
 
   const actions: Item[] = [
     { label: t.sidebar.newTask, hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
     { label: t.board.answerOldest, hint: keys.jump, run: () => (close(), jumpOldest()) },
     { label: t.palette.goToBoard, hint: keys.board, run: () => open({ name: "board" }) },
+    { label: t.palette.openOrchestration, hint: "", run: () => open({ name: "orchestration" }) },
     { label: t.palette.openBots, hint: "", run: () => open({ name: "bots" }) },
     { label: t.palette.openOffice, hint: "", run: () => open({ name: "office" }) },
     { label: t.palette.openArchive, hint: "", run: () => open({ name: "archive" }) },
     { label: t.palette.openAutomations, hint: keys.automations, run: () => open({ name: "automations" }) },
     { label: t.palette.openSpend, hint: "", run: () => open({ name: "spend" }) },
     { label: t.palette.openSettings, hint: "", run: () => open({ name: "settings" }) },
+    ...projects.map((p) => ({
+      label: t.menu.newTerminalIn(pname(p)),
+      // Tells apart two projects with the same name.
+      hint: projects.some((q) => q !== p && pname(q) === pname(p)) ? p : "",
+      run: () => void openTerminal(p),
+    })),
   ]
     .filter((a) => a.label.toLowerCase().includes(query.trim().toLowerCase()))
     .map((a) => ({ ...a, group: t.palette.actions, dot: "", run: () => (close(), a.run()) }));

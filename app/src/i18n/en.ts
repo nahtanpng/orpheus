@@ -38,7 +38,7 @@ export const en = {
   },
   app: {
     loadFailed: "Orpheus did not load",
-    outdated: "Orpheus was updated, but agents are still running on the previous version.",
+    outdated: "Orpheus was updated, but agents or terminals are still running on the previous version.",
     outdatedDetail: "Use “Quit and stop agents” in the tray when they finish, then open Orpheus again.",
     noGitBash: "Git for Windows was not found.",
     noGitBashDetail: "Project commands and shell agents need its Git Bash. Install it from https://gitforwindows.org/ and open Orpheus again.",
@@ -61,6 +61,7 @@ export const en = {
     newTask: "New task",
     search: "Search",
     board: "Board",
+    orchestration: "Orchestration",
     yourTurn: "Your turn",
     bots: "Bots",
     office: "Office",
@@ -72,6 +73,7 @@ export const en = {
     addProject: "Add project",
     addProjectFailed: "Could not add the project",
     settings: "Settings",
+    closeTerminal: (name: string, project: string) => `Close ${name} of ${project}`,
     workingNow: (n: number) => `${n} working now`,
   },
   card: {
@@ -390,10 +392,12 @@ export const en = {
     archiveRunningTitle: "Archive a running agent?",
     archiveRunningHint: "It stops first. You can bring it back from Archived and resume it.",
     newTaskIn: (project: string) => `New task in ${project}`,
+    newTerminal: "New terminal",
+    newTerminalIn: (project: string) => `New terminal in ${project}`,
     showOnBoard: "Show only this project on the board",
     removeProject: "Remove from the list",
     removeProjectTitle: (project: string) => `Remove ${project} from the list?`,
-    removeProjectHint: "Its folder, its worktrees and its tasks are not touched. Starting a task in the folder adds it back.",
+    removeProjectHint: "Its folder, its worktrees and its tasks are not touched; its open terminals are closed. Starting a task in the folder adds it back.",
     projectRemoved: (project: string) => `${project} removed from the list.`,
     projectNotRemoved: "Could not remove the project",
   },
@@ -482,6 +486,9 @@ export const en = {
     exited: "agent exited",
     drop: "Drop to insert the path into the terminal",
     dropHint: "it goes where the agent's cursor is · nothing is sent until you press Enter",
+    shellDropHint: "it goes where the cursor is · nothing is sent until you press Enter",
+    openFailed: "Could not open a terminal",
+    closeFailed: "Could not close the terminal",
   },
   archive: {
     restored: (title: string) => `“${title}” is back on the board.`,
@@ -551,6 +558,7 @@ export const en = {
   },
   palette: {
     goToBoard: "Go to the board",
+    openOrchestration: "Open orchestration",
     openBots: "Open bots",
     openOffice: "Open the office",
     openArchive: "Open the archive",
@@ -617,6 +625,16 @@ export const en = {
     summary: (bots: number, working: number, waiting: number) => `${bots} ${plural(bots, "bot", "bots")} · ${working} working · ${waiting} waiting for you`,
     empty: "The office is empty",
     emptyHint: "Create a bot and it gets a desk here.",
+  },
+  orchestration: {
+    summary: (trees: number, agents: number, waiting: number) =>
+      `${trees} ${plural(trees, "orchestration", "orchestrations")} · ${agents} ${plural(agents, "agent", "agents")} · ${waiting} waiting for you`,
+    main: "main",
+    fitAll: "Fit all",
+    tidy: "Tidy up: put the cards you moved back in place",
+    fullScreen: "Open full screen",
+    empty: "No orchestrations yet",
+    emptyHint: "Agents show up here, linked to the one that started them, when a coordinator starts workers or a bot hands work to another.",
   },
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR" },

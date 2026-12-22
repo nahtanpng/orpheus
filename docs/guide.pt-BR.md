@@ -7,7 +7,9 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 ## Recursos
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
+- **Orquestração:** Um canvas com cada agente principal ligado aos que ele iniciou, e o chat deles ao lado.
 - **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
+- **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
 - **Revisão:** Um diff com comentários por linha, pull requests, checks e comentários de revisão, e merge.
 - **Bots:** Agentes que você define, com instruções e memória próprias, que trocam mensagens.
 - **Equipes:** Coordenadores com workers, e disputas entre 2 a 4 agentes.
@@ -34,7 +36,7 @@ Não há bots prontos: crie os seus na tela Bots.
 
 Instalado a partir de um release, o Orpheus procura uma versão nova quando abre e a cada 6 horas, baixa em segundo plano e mostra “Restart to update” na barra lateral. Nada reinicia até você clicar. Instalado por `.deb` ou `.rpm`, ele pede a sua senha. Uma build do código não se atualiza sozinha: atualize o repositório e compile de novo.
 
-A atualização não para os agentes. Se ainda houver agentes rodando na versão anterior, o Orpheus avisa: quando terminarem, use “Quit and stop agents” na bandeja e abra o app de novo.
+A atualização não para os agentes nem os terminais de projeto. Se ainda houver algum rodando na versão anterior, o Orpheus avisa: quando terminarem, use “Quit and stop agents” na bandeja e abra o app de novo.
 
 ## Uso
 
@@ -59,6 +61,12 @@ A atualização não para os agentes. Se ainda houver agentes rodando na versão
 - Para editar na mão, a tarefa tem **Open in editor** (a seta escolhe outro editor; em Settings, Editor você define o comando, como `zed` ou `code -n`) e uma visão **Editor** ao lado de Chat e Terminal. A visão Editor é o VS Code (code-server) rodando no seu computador, na pasta da tarefa; na primeira vez ele é baixado na página Editor das Settings (uns 220 MB, conferido contra um checksum fixo). Ele escuta só em `127.0.0.1`, mantém até 3 tarefas abertas ao mesmo tempo e compartilha configurações e extensões entre elas. O agente e você editam os mesmos arquivos no disco, então o Diff e o pull request veem os dois; enquanto o agente trabalha, a visão Editor avisa e oferece Pause.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
 
+### Terminais de projeto
+
+- O ícone de terminal num projeto da barra lateral, “New terminal” no menu do botão direito dele, ou “New terminal in <projeto>” na busca (`Ctrl K`) abre um shell na raiz do projeto. Um projeto pode ter vários; eles são listados abaixo dele, depois das tarefas.
+- Eles não são tarefas: não têm cartão, não contam no limite de agentes e nunca notificam você. Para um terminal numa worktree ou com cartão próprio, crie uma tarefa com o agente Terminal.
+- “Close” na tela dele, ou o X na barra lateral, encerra na hora o shell e o que roda nele, sem perguntar. Um shell que termina sai da lista sozinho. Os terminais continuam abertos quando você fecha a janela, mas não quando o daemon para.
+
 ### Revisão, pull requests e merge
 
 - Os comentários deixados no diff são enviados ao agente como uma instrução só.
@@ -70,6 +78,12 @@ A atualização não para os agentes. Se ainda houver agentes rodando na versão
 
 - Um coordenador (“Coordinate” numa tarefa nova) divide a tarefa entre agentes workers com `orpheus worker` e encerra o turno. Cada worker reporta uma vez com `orpheus worker done`, o que acorda o coordenador; um worker que sai, fica calado, espera 10 minutos por uma resposta ou passa 30 minutos sem imprimir nada no meio do turno também o acorda (os dois tempos podem ser mudados em Settings). Os workers usam a pasta dele ou ganham um branch próprio, no máximo 4 ao mesmo tempo (2 economizando tokens).
 - Uma disputa dá a mesma tarefa a 2 a 4 agentes (2 economizando tokens), cada um no seu branch `race/`. Escolher um para e arquiva os outros e remove as worktrees deles; os branches ficam.
+
+### A tela Orchestration
+
+- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, da esquerda para a direita. Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
+- Arraste o fundo para se mover e use a roda do mouse para o zoom. Os cartões também podem ser arrastados e ficam onde você os deixar; os botões no canto controlam o zoom, mostram tudo ou devolvem ao lugar os cartões movidos.
+- Clique num cartão para abrir o agente numa barra lateral, sem sair do canvas: o chat do Claude, com um botão para o terminal dele, ou o terminal dos outros agentes. Enquanto o terminal aparece ali, ele fica com a largura da barra lateral. `Esc` fecha a barra, menos enquanto você digita.
 
 ### Automações
 
@@ -109,7 +123,7 @@ Eles podem ser mudados em Settings.
 ## Daemon em segundo plano
 
 - Os agentes rodam num daemon em segundo plano (`orpheus-app daemon`), iniciado pelo app e acessado por `orpheus.sock` na pasta de dados. O log dele é o `daemon.log`, ao lado.
-- "Quit" na bandeja, ou fechar a janela, deixa os agentes rodando. "Quit and stop agents" encerra os agentes e o daemon. As notificações só aparecem com o app aberto.
+- "Quit" na bandeja, ou fechar a janela, deixa os agentes e os terminais de projeto rodando. "Quit and stop agents" encerra todos eles e o daemon. As notificações só aparecem com o app aberto.
 
 ## Configuração
 

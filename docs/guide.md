@@ -5,7 +5,9 @@
 ## Features
 
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
+- **Orchestration:** A canvas with each main agent linked to the ones it started, and their chat beside it.
 - **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
+- **Project terminals:** Shells at the root of a project, apart from its tasks.
 - **Review:** A diff with line comments, pull requests, checks and review comments, and merging.
 - **Bots:** Agents you define, with their own instructions and memory, that message each other.
 - **Teams:** Coordinators with workers, and races between 2 to 4 agents.
@@ -32,7 +34,7 @@ There are no built-in bots: create yours on the Bots screen.
 
 Installed from a release, Orpheus looks for a new version when it opens and every 6 hours, downloads it in the background and shows “Restart to update” in the sidebar. Nothing restarts until you click it. A `.deb` or `.rpm` install asks for your password. A build from source doesn't update itself: pull the repository and build again.
 
-Updating doesn't stop agents. If some are still running on the previous version, Orpheus says so: use “Quit and stop agents” in the tray when they finish, then open it again.
+Updating doesn't stop agents or project terminals. If some are still running on the previous version, Orpheus says so: use “Quit and stop agents” in the tray when they finish, then open it again.
 
 ## Usage
 
@@ -57,6 +59,12 @@ Updating doesn't stop agents. If some are still running on the previous version,
 - To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
 
+### Project terminals
+
+- The terminal icon on a project in the sidebar, “New terminal” in its right-click menu, or “New terminal in <project>” in the search (`Ctrl K`) opens a shell at the root of the project. A project can have several; they are listed under it, after its tasks.
+- They are not tasks: they have no card, don't count towards the limit of agents and never notify you. For a terminal in a worktree or with a card of its own, create a task with the agent Terminal.
+- “Close” on its screen, or the X in the sidebar, ends the shell and what runs in it at once, without asking. A shell that exits leaves the list by itself. Terminals stay open when you close the window, but not when the daemon stops.
+
 ### Review, pull requests and merging
 
 - Comments left on the diff are sent to the agent as one instruction.
@@ -68,6 +76,12 @@ Updating doesn't stop agents. If some are still running on the previous version,
 
 - A coordinator (“Coordinate” on a new task) splits its task between worker agents with `orpheus worker`, then ends its turn. Each worker reports once with `orpheus worker done`, which wakes the coordinator; so does a worker that exits, stays silent, waits 10 minutes for an answer or prints nothing for 30 minutes mid-turn (both times can be changed in Settings). Workers share its folder or get a branch of their own, at most 4 at once (2 when saving tokens).
 - A race gives the same task to 2 to 4 agents (2 when saving tokens), each on its own `race/` branch. Picking one stops and archives the others and removes their worktrees; their branches stay.
+
+### The Orchestration screen
+
+- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from left to right. A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
+- Drag the background to move around and use the wheel to zoom. Cards can be dragged too, and stay where you leave them; the buttons in the corner zoom, fit everything, or put the moved cards back in place.
+- Click a card to open that agent in a sidebar, without leaving the canvas: Claude's chat, with a switch to its terminal, or the terminal of any other agent. While the terminal shows there, it takes the width of the sidebar. `Esc` closes the sidebar, except while you type.
 
 ### Automations
 
@@ -107,7 +121,7 @@ They can be changed in Settings.
 ## Background daemon
 
 - Agents run in a background daemon (`orpheus-app daemon`), started by the app and reached through `orpheus.sock` in the data folder. Its log is `daemon.log`, next to it.
-- "Quit" in the tray, or closing the window, leaves the agents running. "Quit and stop agents" ends them and the daemon. Notifications are only shown while the app is open.
+- "Quit" in the tray, or closing the window, leaves the agents and project terminals running. "Quit and stop agents" ends them and the daemon. Notifications are only shown while the app is open.
 
 ## Configuration
 
