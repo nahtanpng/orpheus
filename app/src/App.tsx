@@ -14,6 +14,7 @@ import { Board } from "./views/Board";
 import { Bots } from "./views/Bots";
 import { NewTask } from "./views/NewTask";
 import { Office } from "./views/Office";
+import { Orchestration } from "./views/Orchestration";
 import { Palette } from "./views/Palette";
 import { RaceView } from "./views/Race";
 import { SettingsView } from "./views/Settings";
@@ -97,6 +98,7 @@ export default function App() {
           {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "bots" && <Bots initial={view.bot} />}
           {view.name === "office" && <Office />}
+          {view.name === "orchestration" && <Orchestration selected={view.agent} />}
           {view.name === "archive" && <ArchiveView />}
           {view.name === "spend" && <SpendView />}
           {view.name === "automations" && <AutomationsView />}

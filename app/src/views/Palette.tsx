@@ -31,6 +31,7 @@ export function Palette() {
     { label: t.sidebar.newTask, hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
     { label: t.board.answerOldest, hint: keys.jump, run: () => (close(), jumpOldest()) },
     { label: t.palette.goToBoard, hint: keys.board, run: () => open({ name: "board" }) },
+    { label: t.palette.openOrchestration, hint: "", run: () => open({ name: "orchestration" }) },
     { label: t.palette.openBots, hint: "", run: () => open({ name: "bots" }) },
     { label: t.palette.openOffice, hint: "", run: () => open({ name: "office" }) },
     { label: t.palette.openArchive, hint: "", run: () => open({ name: "archive" }) },

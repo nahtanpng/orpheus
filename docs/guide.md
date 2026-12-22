@@ -5,6 +5,7 @@
 ## Features
 
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
+- **Orchestration:** A canvas with each main agent linked to the ones it started, and their chat beside it.
 - **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
 - **Review:** A diff with line comments, pull requests, checks and review comments, and merging.
 - **Bots:** Agents you define, with their own instructions and memory, that message each other.
@@ -68,6 +69,12 @@ Updating doesn't stop agents. If some are still running on the previous version,
 
 - A coordinator (“Coordinate” on a new task) splits its task between worker agents with `orpheus worker`, then ends its turn. Each worker reports once with `orpheus worker done`, which wakes the coordinator; so does a worker that exits, stays silent, waits 10 minutes for an answer or prints nothing for 30 minutes mid-turn (both times can be changed in Settings). Workers share its folder or get a branch of their own, at most 4 at once (2 when saving tokens).
 - A race gives the same task to 2 to 4 agents (2 when saving tokens), each on its own `race/` branch. Picking one stops and archives the others and removes their worktrees; their branches stay.
+
+### The Orchestration screen
+
+- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from left to right. A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
+- Drag the background to move around and use the wheel to zoom. Cards can be dragged too, and stay where you leave them; the buttons in the corner zoom, fit everything, or put the moved cards back in place.
+- Click a card to open that agent in a sidebar, without leaving the canvas: Claude's chat, with a switch to its terminal, or the terminal of any other agent. While the terminal shows there, it takes the width of the sidebar. `Esc` closes the sidebar, except while you type.
 
 ### Automations
 
