@@ -12,9 +12,9 @@ import type { Mode } from "../store/chat";
 import { DEFAULT_WIDTH, loadWidth, saveWidth } from "../store/orchestration";
 import { NARROW } from "../store/panel";
 import { ChatView } from "../views/ChatView";
+import { AgentAvatar } from "./AgentAvatar";
 import { Divider } from "./Divider";
 import { AgentQuestion } from "./QuestionActions";
-import { Avatar } from "./Sprite";
 import { Terminal } from "./Terminal";
 import { Dot } from "./ui";
 
@@ -61,7 +61,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
       )}
       <aside ref={box} aria-label={agent.title || t.common.untitled} className={`agent-panel ${floating ? "floating" : ""}`} style={{ width }}>
         <div className="row" style={{ flex: "none", gap: 10, padding: "10px 12px 0" }}>
-          <Avatar bot={agent.bot} />
+          <AgentAvatar agent={agent} />
           <div className="u-grow">
             <h2 className="ell" style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }} title={agent.title}>{agent.title || t.common.untitled}</h2>
             <div className="meta ell">{agent.bot ?? agent.kind} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}</div>

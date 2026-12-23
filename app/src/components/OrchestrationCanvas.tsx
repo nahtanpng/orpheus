@@ -8,7 +8,7 @@ import { columnOf, elapsed } from "../store/board";
 import {
   agentsIn, type Branch, type Camera, CARD, curve, fit, layout, loadPositions, type Point, type Positions, prune, reveal, savePositions, wheelFactor, zoomAt,
 } from "../store/orchestration";
-import { Avatar } from "./Sprite";
+import { AgentAvatar } from "./AgentAvatar";
 import { Dot } from "./ui";
 
 /** Pixels on screen before a press on a card or on the background is a drag. */
@@ -240,7 +240,7 @@ function Node({ agent, at, main, on, now, hold, onOpen, onMenu, onFocus }: {
       onFocus={(e) => onFocus(e.currentTarget)}
     >
       <span className="row">
-        <Avatar bot={agent.bot} />
+        <AgentAvatar agent={agent} />
         <span className="u-grow">
           <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>{agent.bot ?? agent.kind}</span>
           <span className="meta ell" style={{ display: "block" }}>{pname(agent.project)}{agent.branch && ` · ${agent.branch}`}</span>
